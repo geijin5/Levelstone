@@ -1,0 +1,138 @@
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+
+/** what a sales document PDF shows; built by the caller from the transaction (and the company) */
+export type DocPdf = {
+  kind: "Invoice" | "Sales receipt" | "Credit memo";
+  number: string | null;
+  company: { name: string; address: string[]; email?: string | null; phone?: string | null };
+  customer: { name: string; address: string[] };
+  date: string;          // already formatted for display
+  dueDate?: string | null;
+  terms?: string | null;
+  lines: { description: string; qty: string; rate: string; amount: string }[];
+  total: string;
+  paid?: string | null;  // payments and credits applied
+  balance?: string | null;
+  message?: string | null;
+  status?: string | null; // "Paid", "Void"
+};
+
+// Ink and rules in greys only: the PDF carries no brand colour until /replica-brand picks one.
+const INK = rgb(0.1, 0.11, 0.13);
+const MUTED = rgb(0.4, 0.42, 0.46);
+const RULE = rgb(0.85, 0.86, 0.88);
+
+/**
+ * The standard PDF fonts only cover Western European characters (WinAnsi). Anything else (emoji,
+ * most non-Latin scripts) becomes "?" rather than failing the whole document. Embedding a full
+ * Unicode font is the fix when it matters; noted in the build log.
+ */
+export const pdfSafe = (s: string) => s.normalize("NFC").replace(/[^\x20-\x7E\xA0-\xFF€–—‘’“”•…]/gu, "?");
+
+function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+  const out: string[] = [];
+  for (const para of pdfSafe(text).split(/\r?\n/)) {
+    let line = "";
+    for (const word of para.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(next, size) <= width) { line = next; continue; }
+      if (line) out.push(line);
+      // a single word longer than the column is cut, not allowed to run off the page
+      let w = word;
+      while (font.widthOfTextAtSize(w, size) > width && w.length > 1) {
+        let cut = w.length - 1;
+        while (cut > 1 && font.widthOfTextAtSize(w.slice(0, cut), size) > width) cut--;
+        out.push(w.slice(0, cut));
+        w = w.slice(cut);
+      }
+      line = w;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(pdfSafe(`${d.kind}${d.number ? ` ${d.number}` : ""} from ${d.company.name}`));
+  pdf.setProducer("Ledger");
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const W = 612, H = 792, M = 48; // US Letter, 2/3 inch margins
+  let page: PDFPage = pdf.addPage([W, H]);
+  let y = H - M;
+
+  const text = (s: string, x: number, yy: number, o: { size?: number; font?: PDFFont; color?: typeof INK; right?: boolean } = {}) => {
+    const size = o.size ?? 10, font = o.font ?? regular, t = pdfSafe(s);
+    page.drawText(t, { x: o.right ? x - font.widthOfTextAtSize(t, size) : x, y: yy, size, font, color: o.color ?? INK });
+  };
+  const newPage = () => { page = pdf.addPage([W, H]); y = H - M; };
+
+  // header: company left, document title right
+  text(d.company.name, M, y, { size: 14, font: bold });
+  text(d.kind.toUpperCase(), W - M, y, { size: 18, font: bold, right: true });
+  y -= 16;
+  for (const l of [...d.company.address, d.company.email ?? "", d.company.phone ?? ""].filter(Boolean)) { text(l, M, y, { color: MUTED }); y -= 12; }
+  if (d.status) text(d.status, W - M, H - M - 24, { size: 12, font: bold, color: MUTED, right: true });
+
+  // bill to + facts
+  y -= 16;
+  const top = y;
+  text(d.kind === "Credit memo" ? "Credit to" : "Bill to", M, y, { size: 8, font: bold, color: MUTED });
+  y -= 13;
+  for (const l of [d.customer.name, ...d.customer.address]) { text(l, M, y); y -= 12; }
+  const facts: [string, string][] = [
+    ["Number", d.number ?? ""], ["Date", d.date],
+    ...(d.terms ? [["Terms", d.terms] as [string, string]] : []),
+    ...(d.dueDate ? [["Due", d.dueDate] as [string, string]] : []),
+  ];
+  let fy = top;
+  for (const [k, v] of facts) { text(k, W - M - 150, fy, { color: MUTED }); text(v, W - M, fy, { right: true }); fy -= 13; }
+  y = Math.min(y, fy) - 20;
+
+  // line table
+  const cols = { desc: M, qty: W - M - 190, rate: W - M - 95, amount: W - M };
+  const header = () => {
+    page.drawLine({ start: { x: M, y: y + 12 }, end: { x: W - M, y: y + 12 }, thickness: 0.75, color: RULE });
+    text("Description", cols.desc, y, { size: 8, font: bold, color: MUTED });
+    text("Qty", cols.qty, y, { size: 8, font: bold, color: MUTED, right: true });
+    text("Rate", cols.rate, y, { size: 8, font: bold, color: MUTED, right: true });
+    text("Amount", cols.amount, y, { size: 8, font: bold, color: MUTED, right: true });
+    y -= 8;
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.75, color: RULE });
+    y -= 14;
+  };
+  header();
+  for (const l of d.lines) {
+    const rows = wrap(l.description || "", regular, 10, cols.qty - 60 - M);
+    if (y - rows.length * 12 < M + 90) { newPage(); header(); }
+    text(l.qty, cols.qty, y, { right: true });
+    text(l.rate, cols.rate, y, { right: true });
+    text(l.amount, cols.amount, y, { right: true });
+    for (const r of rows) { text(r, cols.desc, y); y -= 12; }
+    y -= 4;
+  }
+  page.drawLine({ start: { x: M, y: y + 6 }, end: { x: W - M, y: y + 6 }, thickness: 0.75, color: RULE });
+
+  // totals
+  y -= 12;
+  if (y < M + 80) newPage();
+  const totals: [string, string, boolean][] = [["Total", d.total, !d.balance]];
+  if (d.paid) totals.push(["Paid", d.paid, false]);
+  if (d.balance) totals.push([d.kind === "Credit memo" ? "Credit left" : "Balance due", d.balance, true]);
+  for (const [k, v, strong] of totals) {
+    text(k, W - M - 150, y, { font: strong ? bold : regular, size: strong ? 12 : 10 });
+    text(v, W - M, y, { font: strong ? bold : regular, size: strong ? 12 : 10, right: true });
+    y -= strong ? 18 : 14;
+  }
+
+  if (d.message) {
+    y -= 10;
+    for (const r of wrap(d.message, regular, 10, W - 2 * M)) {
+      if (y < M) newPage();
+      text(r, M, y, { color: MUTED });
+      y -= 12;
+    }
+  }
+  return pdf.save();
+}

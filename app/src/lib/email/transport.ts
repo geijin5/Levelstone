@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-export type OutgoingEmail = { to: string; subject: string; text: string; html: string; tag: string };
+export type Attachment = { name: string; contentType: string; content: Uint8Array };
+export type OutgoingEmail = { to: string; subject: string; text: string; html: string; tag: string; replyTo?: string; attachments?: Attachment[] };
 export interface Transport { name: string; send(m: OutgoingEmail): Promise<{ id: string }> }
 
 /** Postmark's official email API, with your own server token. https://postmarkapp.com/developer/api/email-api */
@@ -13,7 +14,11 @@ export function postmark(token: string, from: string): Transport {
       const res = await fetch("https://api.postmarkapp.com/email", {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", "X-Postmark-Server-Token": token },
-        body: JSON.stringify({ From: from, To: m.to, Subject: m.subject, TextBody: m.text, HtmlBody: m.html, Tag: m.tag, MessageStream: "outbound", TrackOpens: false, TrackLinks: "None" }),
+        body: JSON.stringify({
+          From: from, To: m.to, Subject: m.subject, TextBody: m.text, HtmlBody: m.html, Tag: m.tag, MessageStream: "outbound", TrackOpens: false, TrackLinks: "None",
+          ...(m.replyTo ? { ReplyTo: m.replyTo } : {}),
+          ...(m.attachments?.length ? { Attachments: m.attachments.map((a) => ({ Name: a.name, ContentType: a.contentType, Content: Buffer.from(a.content).toString("base64") })) } : {}),
+        }),
         signal: AbortSignal.timeout(10_000),
       });
       const body = (await res.json().catch(() => ({}))) as { MessageID?: string; ErrorCode?: number; Message?: string };
@@ -34,7 +39,14 @@ export function outbox(): Transport {
       fs.mkdirSync(dir, { recursive: true });
       const id = randomUUID();
       const links = [...m.text.matchAll(/https?:\/\/\S+/g)].map((x) => x[0]);
-      fs.writeFileSync(path.join(dir, `${Date.now()}-${id}.json`), JSON.stringify({ id, at: new Date().toISOString(), ...m, links }, null, 2));
+      const stem = `${Date.now()}-${id}`;
+      // attachments are written next to the message so you can open them; the JSON lists their names
+      const attachments = (m.attachments ?? []).map((a, i) => {
+        const file = `${stem}-${i}-${a.name.replace(/[^\w.-]+/g, "_")}`;
+        fs.writeFileSync(path.join(dir, file), a.content);
+        return { name: a.name, contentType: a.contentType, file, bytes: a.content.length };
+      });
+      fs.writeFileSync(path.join(dir, `${stem}.json`), JSON.stringify({ id, at: new Date().toISOString(), ...m, attachments, links }, null, 2));
       if (process.env.NODE_ENV !== "production") console.log(`[outbox] "${m.subject}" → ${m.to}${links[0] ? `\n         ${links[0]}` : ""}`);
       return { id };
     },

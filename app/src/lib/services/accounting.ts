@@ -445,17 +445,25 @@ async function blockers(tx: Queryable, id: string, txnType: string): Promise<str
     const n = await tx.query<{ n: number }>(`select count(*)::int as n from transaction_links where to_transaction_id = $1 and link_type in ('payment_application','credit_application') and amount_cents > 0`, [id]);
     if (n.rows[0].n > 0) return "Payments are applied to this invoice. Void or delete those payments first.";
   }
-  if (txnType === "payment") {
-    const d = await tx.query(`select 1 from transaction_links where from_transaction_id = $1 and link_type = 'deposit_item'`, [id]);
-    if (d.rows.length) return "This payment is in a bank deposit. Remove it from the deposit first.";
+  if (txnType === "payment" || txnType === "sales_receipt") {
+    const d = await tx.query(`select 1 from transaction_links where to_transaction_id = $1 and link_type = 'deposit_item'`, [id]);
+    if (d.rows.length) return "This is part of a bank deposit. Void or delete the deposit first.";
   }
   return null;
 }
 
 /** invoices a payment was applied to, so their balances can be recomputed after it goes */
 async function appliedTo(tx: Queryable, id: string): Promise<string[]> {
-  const r = await tx.query<{ to_transaction_id: string }>(`select to_transaction_id from transaction_links where from_transaction_id = $1 and link_type = 'payment_application'`, [id]);
+  const r = await tx.query<{ to_transaction_id: string }>(`select to_transaction_id from transaction_links where from_transaction_id = $1 and link_type in ('payment_application','credit_application')`, [id]);
   return r.rows.map((x) => x.to_transaction_id);
+}
+
+/** a deposit going away puts its payments back in Payments to deposit */
+async function releaseDeposit(tx: Queryable, id: string) {
+  await tx.query(
+    `update transactions set status = 'open' where id in (select to_transaction_id from transaction_links where from_transaction_id = $1 and link_type = 'deposit_item')`,
+    [id],
+  );
 }
 
 async function refreshBalances(tx: Queryable, invoiceIds: string[]) {
@@ -473,7 +481,7 @@ async function refreshBalances(tx: Queryable, invoiceIds: string[]) {
   }
 }
 
-const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer"]);
+const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit"]);
 
 /**
  * Void keeps the document (number, customer, lines) for the record but takes every amount out of
@@ -491,6 +499,7 @@ export async function voidTransaction(db: DbWithTx, companyId: string, id: strin
       const block = await blockers(tx, id, t.txn_type);
       if (block) throw new UserError(block);
       const invoices = await appliedTo(tx, id);
+      if (t.txn_type === "deposit") await releaseDeposit(tx, id);
       await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
       await tx.query(`delete from transaction_links where from_transaction_id = $1`, [id]);
       await tx.query(
@@ -516,6 +525,7 @@ export async function deleteTransaction(db: DbWithTx, companyId: string, id: str
       const block = await blockers(tx, id, t.txn_type);
       if (block) throw new UserError(block);
       const invoices = await appliedTo(tx, id);
+      if (t.txn_type === "deposit") await releaseDeposit(tx, id);
       await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]); // closing-date trigger checks each line
       await tx.query(`delete from transactions where id = $1`, [id]);
       await refreshBalances(tx, invoices);

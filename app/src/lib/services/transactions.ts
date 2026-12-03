@@ -47,6 +47,37 @@ function friendlyDbError(e: unknown): never {
   throw e;
 }
 
+export type SalesLineInput = z.input<typeof salesLineInput>;
+export const salesLineInput = z.object({
+  itemId: z.string().uuid().nullable().optional(),
+  description: z.string().max(4000).optional().nullable(),
+  qty: decimal4,
+  rateCents: decimal4,
+});
+export type ResolvedLine = { lineNo: number; itemId: string; incomeAccountId: string; description: string | null; qty: string; rate: string; amountCents: number };
+
+/** typed lines → lines with their income account and rounded amount (shared by invoices, receipts, credit memos) */
+export async function resolveSalesLines(tx: Tx, companyId: string, raw: z.output<typeof salesLineInput>[]): Promise<ResolvedLine[]> {
+  const items = new Map(
+    (await tx.query<{ id: string; income_account_id: string | null; name: string }>(`select id, income_account_id, name from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
+  );
+  const lines = raw
+    .filter((l) => l.itemId || (l.description && l.description.trim()))
+    .map((l, i) => {
+      const item = l.itemId ? items.get(l.itemId) : undefined;
+      if (l.itemId && !item) throw new UserError(`Line ${i + 1}: that product or service no longer exists`);
+      if (!item) throw new UserError(`Line ${i + 1}: choose a product or service`);
+      if (!item.income_account_id) throw new UserError(`${item.name} has no income account. Edit it first.`);
+      const amountCents = lineAmountCents(l.qty, l.rateCents);
+      if (!Number.isSafeInteger(amountCents) || Math.abs(amountCents) > 99_999_999_999_99) throw new UserError(`Line ${i + 1}: that amount is too large`);
+      return { lineNo: i + 1, itemId: item.id, incomeAccountId: item.income_account_id, description: l.description?.trim() || null, qty: l.qty, rate: l.rateCents, amountCents };
+    });
+  if (lines.length === 0) throw new UserError("Add at least one line with a product or service");
+  return lines;
+}
+
+export { insertEntries, refreshInvoiceBalance, friendlyDbError };
+
 // ---------------------------------------------------------------------------
 // invoice (S21, F04)
 // ---------------------------------------------------------------------------
@@ -59,16 +90,7 @@ export const invoiceInput = z.object({
   docNumber: z.string().trim().max(21).optional().nullable(),
   customerMemo: z.string().max(1000).optional().nullable(),
   privateNote: z.string().max(4000).optional().nullable(),
-  lines: z
-    .array(
-      z.object({
-        itemId: z.string().uuid().nullable().optional(),
-        description: z.string().max(4000).optional().nullable(),
-        qty: decimal4,
-        rateCents: decimal4,
-      }),
-    )
-    .min(1, "Add at least one line"),
+  lines: z.array(z.lazy(() => salesLineInput)).min(1, "Add at least one line").max(500, "That's too many lines"),
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
 
@@ -78,19 +100,7 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
   return db.transaction(async (tx) => {
     try {
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
-      const items = new Map(
-        (await tx.query<{ id: string; income_account_id: string | null; name: string }>(`select id, income_account_id, name from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
-      );
-      const lines = input.lines
-        .filter((l) => l.itemId || (l.description && l.description.trim()))
-        .map((l, i) => {
-          const item = l.itemId ? items.get(l.itemId) : undefined;
-          if (l.itemId && !item) throw new UserError(`Line ${i + 1}: that product or service no longer exists`);
-          if (!item) throw new UserError(`Line ${i + 1}: choose a product or service`);
-          if (!item.income_account_id) throw new UserError(`${item.name} has no income account. Edit it first.`);
-          return { lineNo: i + 1, itemId: item.id, incomeAccountId: item.income_account_id, description: l.description?.trim() || null, qty: l.qty, rate: l.rateCents, amountCents: lineAmountCents(l.qty, l.rateCents) };
-        });
-      if (lines.length === 0) throw new UserError("Add at least one line with a product or service");
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
       const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines });
       const total = lines.reduce((s, l) => s + l.amountCents, 0);
       const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'invoice') as n`, [companyId])).rows[0].n;

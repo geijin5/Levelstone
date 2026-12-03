@@ -1,0 +1,545 @@
+import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
+import type { Db, Queryable } from "@/lib/db/core";
+import { assertBalanced, autoApply, postInvoice, type Entry } from "@/lib/ledger/post";
+import { systemAccountId } from "./company";
+import { UserError } from "./lists";
+import { closingOverride, type Override } from "./accounting";
+import { friendlyDbError, insertEntries, refreshInvoiceBalance, resolveSalesLines, salesLineInput, type ResolvedLine } from "./transactions";
+
+export { closingOverride };
+type DbWithTx = Pick<Db, "transaction">;
+const noOverride: Override = async () => {};
+const uuid = z.string().uuid();
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
+const optText = (max: number) => z.string().trim().max(max).optional().nullable().transform((v) => v || null);
+const address = z.object({
+  line1: z.string().trim().max(200).optional(), line2: z.string().trim().max(200).optional(), city: z.string().trim().max(100).optional(),
+  region: z.string().trim().max(100).optional(), postal: z.string().trim().max(20).optional(), country: z.string().trim().max(60).optional(),
+}).optional().default({});
+const emailList = z.string().max(1000).optional().transform((v, ctx) => {
+  const list = (v ?? "").split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
+  for (const e of list) if (!z.string().email().safeParse(e).success) { ctx.addIssue({ code: "custom", message: `${e} isn't a valid email` }); return z.NEVER; }
+  if (list.length > 5) { ctx.addIssue({ code: "custom", message: "Up to 5 emails" }); return z.NEVER; }
+  return list;
+});
+
+// ---------------------------------------------------------------------------
+// customers (S16 S17 S18)
+// ---------------------------------------------------------------------------
+
+export const customerInput = z.object({
+  displayName: z.string().trim().min(1, "Enter a display name").max(200, "Keep it under 200 characters"),
+  companyName: optText(200),
+  givenName: optText(100),
+  familyName: optText(100),
+  emails: emailList,
+  phone: optText(40),
+  billingAddress: address,
+  shippingAddress: address,
+  termsId: uuid.nullable().optional().transform((v) => v ?? null),
+  paymentMethodId: uuid.nullable().optional().transform((v) => v ?? null),
+  notes: optText(4000),
+});
+export type CustomerInput = z.input<typeof customerInput>;
+
+function dupName(e: unknown): never {
+  if (String((e as Error)?.message).includes("contacts_display_name")) throw new UserError("A customer or vendor already has that display name", "displayName");
+  throw e;
+}
+
+export async function saveCustomer(db: Queryable, companyId: string, id: string | null, raw: CustomerInput): Promise<string> {
+  const i = customerInput.parse(raw);
+  const params = [companyId, i.displayName, i.companyName, i.givenName, i.familyName, i.emails, i.phone, JSON.stringify(i.billingAddress), JSON.stringify(i.shippingAddress), i.termsId, i.paymentMethodId, i.notes];
+  try {
+    if (!id) {
+      const r = await db.query<{ id: string }>(
+        `insert into contacts (company_id, kind, display_name, company_name, given_name, family_name, emails, phone, billing_address, shipping_address, terms_id, payment_method_id, notes)
+         values ($1,'customer',$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12) returning id`,
+        params,
+      );
+      return r.rows[0].id;
+    }
+    const r = await db.query<{ id: string }>(
+      `update contacts set display_name = $2, company_name = $3, given_name = $4, family_name = $5, emails = $6, phone = $7,
+              billing_address = $8::jsonb, shipping_address = $9::jsonb, terms_id = $10, payment_method_id = $11, notes = $12
+        where id = $13 and company_id = $1 and kind = 'customer' returning id`,
+      [...params, id],
+    );
+    if (r.rows.length === 0) throw new UserError("That customer no longer exists");
+    return id;
+  } catch (e) {
+    dupName(e);
+  }
+}
+
+export async function setCustomerActive(db: Queryable, companyId: string, id: string, active: boolean) {
+  if (!active) {
+    const open = await db.query<{ n: number }>(
+      `select coalesce(sum(balance_cents),0)::bigint as n from transactions where contact_id = $1 and company_id = $2 and txn_type = 'invoice' and voided_at is null`,
+      [id, companyId],
+    );
+    if (Number(open.rows[0].n) > 0) throw new UserError("This customer still owes you money. Settle or void their open invoices first.");
+  }
+  const r = await db.query(`update contacts set is_active = $3 where id = $1 and company_id = $2 and kind = 'customer' returning id`, [id, companyId, active]);
+  if (r.rows.length === 0) throw new UserError("That customer no longer exists");
+}
+
+export type CustomerDetail = {
+  id: string; display_name: string; company_name: string | null; given_name: string | null; family_name: string | null; emails: string[]; phone: string | null;
+  billing_address: Record<string, string>; shipping_address: Record<string, string>; terms_id: string | null; terms: string | null;
+  payment_method_id: string | null; notes: string | null; is_active: boolean;
+  open_cents: number; overdue_cents: number; credit_cents: number;
+};
+
+export async function getCustomer(db: Queryable, companyId: string, id: string, today: string): Promise<CustomerDetail | null> {
+  const r = await db.query<CustomerDetail>(
+    `select c.id, c.display_name, c.company_name, c.given_name, c.family_name, c.emails, c.phone, c.billing_address, c.shipping_address,
+            c.terms_id, te.name as terms, c.payment_method_id, c.notes, c.is_active,
+            coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null), 0)::bigint as open_cents,
+            coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null and t.due_date < $3::date), 0)::bigint as overdue_cents,
+            coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type in ('payment','credit_memo') and t.voided_at is null), 0)::bigint as credit_cents
+       from contacts c left join terms te on te.id = c.terms_id
+      where c.id = $2 and c.company_id = $1 and c.kind = 'customer'`,
+    [companyId, id, today],
+  );
+  const c = r.rows[0];
+  return c ? { ...c, open_cents: Number(c.open_cents), overdue_cents: Number(c.overdue_cents), credit_cents: Number(c.credit_cents) } : null;
+}
+
+export type CustomerTxn = { id: string; txn_type: string; doc_number: string | null; txn_date: string; due_date: string | null; total_cents: number; balance_cents: number; status: string; overdue: boolean };
+export async function customerTransactions(db: Queryable, companyId: string, id: string, today: string): Promise<CustomerTxn[]> {
+  const r = await db.query<CustomerTxn>(
+    `select t.id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, t.total_cents, t.balance_cents,
+            case when t.voided_at is not null then 'voided' else t.status end as status,
+            (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as overdue
+       from transactions t where t.company_id = $1 and t.contact_id = $2
+      order by t.txn_date desc, t.created_at desc limit 500`,
+    [companyId, id, today],
+  );
+  return r.rows;
+}
+
+// ---------------------------------------------------------------------------
+// products and services (S19 S20)
+// ---------------------------------------------------------------------------
+
+const cents4 = z.union([z.string(), z.number()]).nullable().optional().transform((v, ctx) => {
+  if (v == null || v === "") return null;
+  const s = String(v);
+  if (!/^\d{1,13}(\.\d{1,4})?$/.test(s)) { ctx.addIssue({ code: "custom", message: "Enter a price of zero or more" }); return z.NEVER; }
+  return s;
+});
+export const itemInput = z.object({
+  itemType: z.enum(["service", "non_inventory"], { message: "Choose a type" }),
+  name: z.string().trim().min(1, "Enter a name").max(100, "Keep it under 100 characters"),
+  sku: optText(100),
+  salesDescription: optText(4000),
+  unitPriceCents: cents4,
+  incomeAccountId: uuid.nullable().optional().transform((v) => v ?? null),
+  purchaseDescription: optText(4000),
+  purchaseCostCents: cents4,
+  expenseAccountId: uuid.nullable().optional().transform((v) => v ?? null),
+});
+export type ItemInput = z.input<typeof itemInput>;
+
+export async function saveItem(db: Queryable, companyId: string, id: string | null, raw: ItemInput): Promise<string> {
+  const i = itemInput.parse(raw);
+  if (!i.incomeAccountId && !i.expenseAccountId) throw new UserError("Choose an income account (to sell it) or an expense account (to buy it)", "incomeAccountId");
+  const accts = await db.query<{ id: string; account_type: string }>(`select id, account_type from accounts where company_id = $1 and id = any($2::uuid[]) and is_active`, [companyId, [i.incomeAccountId, i.expenseAccountId].filter(Boolean)]);
+  const type = (x: string | null) => accts.rows.find((a) => a.id === x)?.account_type;
+  if (i.incomeAccountId && !["income", "other_income"].includes(type(i.incomeAccountId) ?? "")) throw new UserError("Choose an income account", "incomeAccountId");
+  if (i.expenseAccountId && !["expense", "other_expense", "cost_of_goods_sold"].includes(type(i.expenseAccountId) ?? "")) throw new UserError("Choose an expense or cost of goods sold account", "expenseAccountId");
+  const params = [companyId, i.itemType, i.name, i.sku, i.salesDescription, i.unitPriceCents, i.incomeAccountId, i.purchaseDescription, i.purchaseCostCents, i.expenseAccountId];
+  try {
+    if (!id) {
+      const r = await db.query<{ id: string }>(
+        `insert into items (company_id, item_type, name, sku, sales_description, unit_price_cents, income_account_id, purchase_description, purchase_cost_cents, expense_account_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+        params,
+      );
+      return r.rows[0].id;
+    }
+    const r = await db.query<{ id: string }>(
+      `update items set item_type = $2, name = $3, sku = $4, sales_description = $5, unit_price_cents = $6, income_account_id = $7,
+              purchase_description = $8, purchase_cost_cents = $9, expense_account_id = $10
+        where id = $11 and company_id = $1 and item_type in ('service','non_inventory') returning id`,
+      [...params, id],
+    );
+    if (r.rows.length === 0) throw new UserError("That product or service no longer exists");
+    return id;
+  } catch (e) {
+    if (String((e as Error)?.message).includes("items_name_unique")) throw new UserError("You already have a product or service with that name", "name");
+    if (String((e as Error)?.message).includes("items_sku_unique")) throw new UserError("Another product or service uses that SKU", "sku");
+    throw e;
+  }
+}
+
+export async function setItemActive(db: Queryable, companyId: string, id: string, active: boolean) {
+  const r = await db.query(`update items set is_active = $3 where id = $1 and company_id = $2 returning id`, [id, companyId, active]);
+  if (r.rows.length === 0) throw new UserError("That product or service no longer exists");
+}
+
+export type ItemFull = {
+  id: string; item_type: string; name: string; sku: string | null; sales_description: string | null; unit_price_cents: string | null;
+  income_account_id: string | null; income_account: string | null; purchase_description: string | null; purchase_cost_cents: string | null;
+  expense_account_id: string | null; expense_account: string | null; is_active: boolean;
+};
+export async function listItemsFull(db: Queryable, companyId: string, opts: { includeInactive?: boolean; q?: string } = {}): Promise<ItemFull[]> {
+  const r = await db.query<ItemFull>(
+    `select i.id, i.item_type, i.name, i.sku, i.sales_description, i.unit_price_cents::text as unit_price_cents, i.income_account_id, ia.name as income_account,
+            i.purchase_description, i.purchase_cost_cents::text as purchase_cost_cents, i.expense_account_id, ea.name as expense_account, i.is_active
+       from items i left join accounts ia on ia.id = i.income_account_id left join accounts ea on ea.id = i.expense_account_id
+      where i.company_id = $1 and ($2 or i.is_active) and i.item_type <> 'category'
+        and ($3::text is null or i.name ilike '%' || $3 || '%' or i.sku ilike '%' || $3 || '%')
+      order by lower(i.name)`,
+    [companyId, !!opts.includeInactive, opts.q?.trim() || null],
+  );
+  return r.rows;
+}
+
+// ---------------------------------------------------------------------------
+// invoice edit (S21)
+// ---------------------------------------------------------------------------
+
+export const invoiceUpdate = z.object({
+  customerId: uuid,
+  txnDate: isoDate,
+  dueDate: isoDate,
+  termsId: uuid.nullable().optional(),
+  docNumber: z.string().trim().max(21).optional().nullable(),
+  customerMemo: z.string().max(1000).optional().nullable(),
+  privateNote: z.string().max(4000).optional().nullable(),
+  lines: z.array(salesLineInput).min(1).max(500),
+});
+
+async function rewriteLines(tx: Queryable, companyId: string, txnId: string, date: string, lines: ResolvedLine[], entries: Entry[]) {
+  await tx.query(`delete from ledger_entries where transaction_id = $1`, [txnId]);
+  await tx.query(`delete from transaction_lines where transaction_id = $1`, [txnId]);
+  const lineIds = new Map<number, string>();
+  for (const l of lines) {
+    const r = await tx.query<{ id: string }>(
+      `insert into transaction_lines (company_id, transaction_id, line_no, line_kind, item_id, account_id, description, qty, rate_cents, amount_cents)
+       values ($1,$2,$3,'item',$4,$5,$6,$7,$8,$9) returning id`,
+      [companyId, txnId, l.lineNo, l.itemId, l.incomeAccountId, l.description, l.qty, l.rate, l.amountCents],
+    );
+    lineIds.set(l.lineNo, r.rows[0].id);
+  }
+  await insertEntries(tx, companyId, txnId, date, entries, lineIds);
+}
+
+/** change a saved invoice: its lines and postings are rewritten in one transaction */
+export async function updateInvoice(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof invoiceUpdate>, override: Override = noOverride) {
+  const input = invoiceUpdate.parse(raw);
+  if (input.dueDate < input.txnDate) throw new UserError("The due date can't be before the invoice date", "dueDate");
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = (await tx.query<{ contact_id: string; voided_at: string | null; doc_number: string | null; applied: number }>(
+        `select contact_id, voided_at, doc_number,
+                coalesce((select sum(amount_cents) from transaction_links l where l.to_transaction_id = t.id and l.link_type in ('payment_application','credit_application')), 0)::bigint as applied
+           from transactions t where id = $1 and company_id = $2 and txn_type = 'invoice' for update`,
+        [id, companyId],
+      )).rows[0];
+      if (!cur) throw new UserError("That invoice no longer exists");
+      if (cur.voided_at) throw new UserError("A void invoice can't be changed");
+      const applied = Number(cur.applied);
+      if (applied > 0 && cur.contact_id !== input.customerId) throw new UserError("Payments are applied to this invoice, so its customer can't change", "customerId");
+      const ar = await systemAccountId(tx, companyId, "accounts_receivable");
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total < applied) throw new UserError(`${(applied / 100).toFixed(2)} has already been paid or credited on this invoice, so the total can't go below that`);
+      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines });
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $8, total_cents = $8, balance_cents = $8::bigint - $11::bigint,
+                customer_memo = $9, private_note = $10, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.dueDate, input.customerId, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null, applied],
+      );
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      await refreshInvoiceBalance(tx, id);
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      if (String((e as Error)?.message).includes("books are closed")) throw new UserError("That date is in a closed period. Enter the closing password to change it.", "closingPassword");
+      friendlyDbError(e);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// sales receipt (S25) and credit memo (S26)
+// ---------------------------------------------------------------------------
+
+export const salesReceiptInput = z.object({
+  customerId: uuid,
+  txnDate: isoDate,
+  docNumber: z.string().trim().max(21).optional().nullable(),
+  paymentMethodId: uuid.nullable().optional(),
+  refNo: optText(40),
+  depositToAccountId: uuid,
+  customerMemo: z.string().max(1000).optional().nullable(),
+  privateNote: z.string().max(4000).optional().nullable(),
+  lines: z.array(salesLineInput).min(1).max(500),
+});
+
+async function depositAccount(tx: Queryable, companyId: string, id: string) {
+  const r = await tx.query<{ account_type: string; system_role: string | null }>(`select account_type, system_role from accounts where id = $1 and company_id = $2 and is_active`, [id, companyId]);
+  const a = r.rows[0];
+  if (!a || !(a.account_type === "bank" || a.system_role === "undeposited_funds")) throw new UserError("Deposit to a bank account or to Payments to deposit", "depositToAccountId");
+  return a;
+}
+
+/** a sale paid on the spot: money in (bank or Payments to deposit), income out; nothing owed */
+export async function createSalesReceipt(db: DbWithTx, companyId: string, raw: z.input<typeof salesReceiptInput>, override: Override = noOverride): Promise<string> {
+  const input = salesReceiptInput.parse(raw);
+  return db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const dep = await depositAccount(tx, companyId, input.depositToAccountId);
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total <= 0) throw new UserError("A sales receipt total must be above zero. Use a refund for money going back.");
+      // same shape as an invoice, with the deposit account where A/R would be
+      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines });
+      const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'sales_receipt') as n`, [companyId])).rows[0].n;
+      const t = await tx.query<{ id: string }>(
+        `insert into transactions (company_id, txn_type, doc_number, txn_date, contact_id, account_id, payment_method_id, subtotal_cents, total_cents, balance_cents,
+                                   status, customer_memo, private_note, details, created_by, updated_by)
+         values ($1,'sales_receipt',$2,$3,$4,$5,$6,$7,$7,0,$8,$9,$10,$11::jsonb,app_auth.uid(),app_auth.uid()) returning id`,
+        [companyId, docNumber, input.txnDate, input.customerId, input.depositToAccountId, input.paymentMethodId ?? null, total,
+         dep.account_type === "bank" ? "deposited" : "open", input.customerMemo || null, input.privateNote || null, JSON.stringify(input.refNo ? { ref_no: input.refNo } : {})],
+      );
+      await rewriteLines(tx, companyId, t.rows[0].id, input.txnDate, lines, entries);
+      return t.rows[0].id;
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      if (String((e as Error)?.message).includes("books are closed")) throw new UserError("That date is in a closed period. Enter the closing password to change it.", "closingPassword");
+      friendlyDbError(e);
+    }
+  });
+}
+
+export const creditMemoInput = z.object({
+  customerId: uuid,
+  txnDate: isoDate,
+  docNumber: z.string().trim().max(21).optional().nullable(),
+  customerMemo: z.string().max(1000).optional().nullable(),
+  privateNote: z.string().max(4000).optional().nullable(),
+  lines: z.array(salesLineInput).min(1).max(500),
+  /** apply the credit to the customer's open invoices now, oldest due first */
+  applyNow: z.boolean().optional().default(true),
+});
+
+/** reduces what a customer owes: income down, A/R down. Unapplied credit stays on the customer. */
+export async function createCreditMemo(db: DbWithTx, companyId: string, raw: z.input<typeof creditMemoInput>, override: Override = noOverride): Promise<string> {
+  const input = creditMemoInput.parse(raw);
+  return db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const ar = await systemAccountId(tx, companyId, "accounts_receivable");
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total <= 0) throw new UserError("A credit memo total must be above zero");
+      // the mirror of an invoice: debit income, credit A/R
+      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
+      const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'credit_memo') as n`, [companyId])).rows[0].n;
+      const t = await tx.query<{ id: string }>(
+        `insert into transactions (company_id, txn_type, doc_number, txn_date, contact_id, account_id, subtotal_cents, total_cents, balance_cents,
+                                   status, customer_memo, private_note, created_by, updated_by)
+         values ($1,'credit_memo',$2,$3,$4,$5,$6,$6,$6,'open',$7,$8,app_auth.uid(),app_auth.uid()) returning id`,
+        [companyId, docNumber, input.txnDate, input.customerId, ar, total, input.customerMemo || null, input.privateNote || null],
+      );
+      const id = t.rows[0].id;
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      if (input.applyNow) await applyCredit(tx, companyId, id, input.customerId, total);
+      return id;
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      if (String((e as Error)?.message).includes("books are closed")) throw new UserError("That date is in a closed period. Enter the closing password to change it.", "closingPassword");
+      friendlyDbError(e);
+    }
+  });
+}
+
+/** spread a credit over the customer's open invoices, oldest due first; what's left stays as credit */
+async function applyCredit(tx: Queryable, companyId: string, creditId: string, customerId: string, amount: number) {
+  const open = await tx.query<{ id: string; txn_date: string; due_date: string | null; balance_cents: number }>(
+    `select id, txn_date::text as txn_date, due_date::text as due_date, balance_cents from transactions
+      where company_id = $1 and contact_id = $2 and txn_type = 'invoice' and voided_at is null and balance_cents > 0 for update`,
+    [companyId, customerId],
+  );
+  const plan = autoApply(amount, open.rows.map((r) => ({ id: r.id, txnDate: r.txn_date, dueDate: r.due_date, balanceCents: Number(r.balance_cents) })));
+  let used = 0;
+  for (const p of plan) {
+    await tx.query(
+      `insert into transaction_links (company_id, from_transaction_id, to_transaction_id, link_type, amount_cents) values ($1,$2,$3,'credit_application',$4)`,
+      [companyId, creditId, p.id, p.amountCents],
+    );
+    await refreshInvoiceBalance(tx, p.id);
+    used += p.amountCents;
+  }
+  await tx.query(`update transactions set balance_cents = total_cents - $2, status = case when total_cents - $2 = 0 then 'closed' else 'open' end where id = $1`, [creditId, used]);
+}
+
+/** apply a customer's unused credits (credit memos, overpayments) to their open invoices */
+export async function applyOpenCredits(db: DbWithTx, companyId: string, customerId: string) {
+  await db.transaction(async (tx) => {
+    const credits = await tx.query<{ id: string; txn_type: string; balance_cents: number }>(
+      `select id, txn_type, balance_cents from transactions where company_id = $1 and contact_id = $2 and txn_type = 'credit_memo' and voided_at is null and balance_cents > 0 order by txn_date for update`,
+      [companyId, customerId],
+    );
+    for (const c of credits.rows) {
+      const before = Number(c.balance_cents);
+      const already = Number((await tx.query<{ s: number }>(`select coalesce(sum(amount_cents),0)::bigint s from transaction_links where from_transaction_id = $1 and link_type = 'credit_application'`, [c.id])).rows[0].s);
+      await applyCreditTopUp(tx, companyId, c.id, customerId, before, already);
+    }
+  });
+}
+async function applyCreditTopUp(tx: Queryable, companyId: string, creditId: string, customerId: string, left: number, already: number) {
+  const open = await tx.query<{ id: string; txn_date: string; due_date: string | null; balance_cents: number }>(
+    `select id, txn_date::text as txn_date, due_date::text as due_date, balance_cents from transactions
+      where company_id = $1 and contact_id = $2 and txn_type = 'invoice' and voided_at is null and balance_cents > 0 for update`,
+    [companyId, customerId],
+  );
+  let used = 0;
+  for (const p of autoApply(left, open.rows.map((r) => ({ id: r.id, txnDate: r.txn_date, dueDate: r.due_date, balanceCents: Number(r.balance_cents) })))) {
+    await tx.query(
+      `insert into transaction_links (company_id, from_transaction_id, to_transaction_id, link_type, amount_cents) values ($1,$2,$3,'credit_application',$4)
+       on conflict (from_transaction_id, to_transaction_id, link_type) do update set amount_cents = transaction_links.amount_cents + excluded.amount_cents`,
+      [companyId, creditId, p.id, p.amountCents],
+    );
+    await refreshInvoiceBalance(tx, p.id);
+    used += p.amountCents;
+  }
+  await tx.query(`update transactions set balance_cents = total_cents - $2, status = case when total_cents - $2 = 0 then 'closed' else 'open' end where id = $1`, [creditId, already + used]);
+}
+
+// ---------------------------------------------------------------------------
+// bank deposit (S37)
+// ---------------------------------------------------------------------------
+
+export type PendingDeposit = { id: string; txn_type: string; doc_number: string | null; txn_date: string; contact: string | null; method: string | null; total_cents: number };
+
+/** payments and sales receipts sitting in Payments to deposit, not yet in a deposit */
+export async function pendingDeposits(db: Queryable, companyId: string): Promise<PendingDeposit[]> {
+  const r = await db.query<PendingDeposit>(
+    `select t.id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, c.display_name as contact, pm.name as method, t.total_cents
+       from transactions t
+       join accounts a on a.id = t.account_id and a.system_role = 'undeposited_funds'
+       left join contacts c on c.id = t.contact_id left join payment_methods pm on pm.id = t.payment_method_id
+      where t.company_id = $1 and t.txn_type in ('payment','sales_receipt') and t.voided_at is null
+        and not exists (select 1 from transaction_links l where l.to_transaction_id = t.id and l.link_type = 'deposit_item')
+      order by t.txn_date, t.created_at`,
+    [companyId],
+  );
+  return r.rows.map((x) => ({ ...x, total_cents: Number(x.total_cents) }));
+}
+
+export const depositInput = z.object({
+  accountId: uuid,
+  txnDate: isoDate,
+  memo: optText(4000),
+  itemIds: z.array(uuid).min(1, "Choose at least one payment to deposit").max(500),
+});
+
+/** moves the chosen payments from Payments to deposit into a bank account, as one deposit */
+export async function createDeposit(db: DbWithTx, companyId: string, raw: z.input<typeof depositInput>, override: Override = noOverride): Promise<string> {
+  const input = depositInput.parse(raw);
+  return db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const bank = await tx.query<{ account_type: string }>(`select account_type from accounts where id = $1 and company_id = $2 and is_active`, [input.accountId, companyId]);
+      if (bank.rows[0]?.account_type !== "bank") throw new UserError("Choose the bank account the money went into", "accountId");
+      const uf = await systemAccountId(tx, companyId, "undeposited_funds");
+      const ids = [...new Set(input.itemIds)];
+      const items = await tx.query<{ id: string; total_cents: number; contact_id: string | null; txn_date: string }>(
+        `select t.id, t.total_cents, t.contact_id, t.txn_date::text as txn_date from transactions t
+          where t.company_id = $1 and t.id = any($2::uuid[]) and t.account_id = $3 and t.voided_at is null and t.txn_type in ('payment','sales_receipt')
+            and not exists (select 1 from transaction_links l where l.to_transaction_id = t.id and l.link_type = 'deposit_item')
+          for update`,
+        [companyId, ids, uf],
+      );
+      if (items.rows.length !== ids.length) throw new UserError("One of those payments was already deposited or changed. Reload and try again.");
+      if (items.rows.some((i) => i.txn_date > input.txnDate)) throw new UserError("The deposit date can't be before the payments in it", "txnDate");
+      const total = items.rows.reduce((s, i) => s + Number(i.total_cents), 0);
+      const entries = assertBalanced([
+        { accountId: input.accountId, debitCents: total, creditCents: 0 },
+        ...items.rows.map((i) => ({ accountId: uf, debitCents: 0, creditCents: Number(i.total_cents), contactId: i.contact_id })),
+      ]);
+      const t = await tx.query<{ id: string }>(
+        `insert into transactions (company_id, txn_type, txn_date, account_id, total_cents, status, private_note, created_by, updated_by)
+         values ($1,'deposit',$2,$3,$4,'closed',$5,app_auth.uid(),app_auth.uid()) returning id`,
+        [companyId, input.txnDate, input.accountId, total, input.memo],
+      );
+      const id = t.rows[0].id;
+      await insertEntries(tx, companyId, id, input.txnDate, entries, new Map());
+      for (const i of items.rows) {
+        await tx.query(`insert into transaction_links (company_id, from_transaction_id, to_transaction_id, link_type, amount_cents) values ($1,$2,$3,'deposit_item',$4)`, [companyId, id, i.id, i.total_cents]);
+        await tx.query(`update transactions set status = 'deposited' where id = $1`, [i.id]);
+      }
+      return id;
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      if (String((e as Error)?.message).includes("books are closed")) throw new UserError("That date is in a closed period. Enter the closing password to change it.", "closingPassword");
+      friendlyDbError(e);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// send and the customer view (S22)
+// ---------------------------------------------------------------------------
+
+const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
+
+/** a fresh link for the customer; only its hash is stored, so each send makes a new one and the old link stops working */
+export async function issueViewToken(tx: Queryable, companyId: string, txnId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const r = await tx.query(`update transactions set public_token_hash = $3 where id = $1 and company_id = $2 and voided_at is null returning id`, [txnId, companyId, hashToken(token)]);
+  if (r.rows.length === 0) throw new UserError("A void invoice can't be sent");
+  return token;
+}
+
+export const sendInput = z.object({
+  to: emailList.refine((l) => l.length > 0, "Enter at least one email"),
+  subject: z.string().trim().min(1, "Enter a subject").max(200),
+  message: z.string().trim().max(4000).optional().default(""),
+});
+
+export type PublicDoc = {
+  id: string; company_id: string; txn_type: string; doc_number: string | null; txn_date: string; due_date: string | null; terms: string | null;
+  total_cents: number; balance_cents: number; status: string; voided: boolean; customer_memo: string | null;
+  customer: string; customer_address: Record<string, string>; company: string; company_address: Record<string, string>; company_email: string | null; company_phone: string | null;
+  lines: { description: string | null; item: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
+  paid_cents: number; timezone: string;
+};
+
+/** the customer's view, looked up by link token with the owner connection (the customer has no login) */
+export async function docByToken(base: Queryable, token: string): Promise<PublicDoc | null> {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
+  const r = await base.query<Omit<PublicDoc, "lines" | "paid_cents">>(
+    `select t.id, t.company_id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, te.name as terms,
+            t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, t.customer_memo,
+            c.display_name as customer, c.billing_address as customer_address, co.name as company, co.address as company_address,
+            co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.timezone
+       from transactions t join contacts c on c.id = t.contact_id join companies co on co.id = t.company_id left join terms te on te.id = t.terms_id
+      where t.public_token_hash = $1 and t.txn_type = 'invoice'`,
+    [hashToken(token)],
+  );
+  const d = r.rows[0];
+  if (!d) return null;
+  const lines = await base.query<PublicDoc["lines"][number]>(
+    `select l.description, i.name as item, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
+       from transaction_lines l left join items i on i.id = l.item_id where l.transaction_id = $1 order by l.line_no`,
+    [d.id],
+  );
+  return { ...d, total_cents: Number(d.total_cents), balance_cents: Number(d.balance_cents), lines: lines.rows, paid_cents: Number(d.total_cents) - Number(d.balance_cents) };
+}
+
+/** first view only; the owner sees "Viewed" on the invoice */
+export async function markViewed(base: Queryable, id: string) {
+  await base.query(`update transactions set viewed_at = now() where id = $1 and viewed_at is null`, [id]);
+}
+
+export const fmtAddress = (a: Record<string, string> | null | undefined) =>
+  !a ? [] : [a.line1, a.line2, [a.city, a.region, a.postal].filter(Boolean).join(", "), a.country].filter((x): x is string => !!x && x.trim() !== "");
