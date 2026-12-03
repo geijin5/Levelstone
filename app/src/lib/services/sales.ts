@@ -511,7 +511,7 @@ export type PublicDoc = {
   total_cents: number; balance_cents: number; status: string; voided: boolean; customer_memo: string | null;
   customer: string; customer_address: Record<string, string>; company: string; company_address: Record<string, string>; company_email: string | null; company_phone: string | null;
   lines: { description: string | null; item: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
-  paid_cents: number; timezone: string;
+  paid_cents: number; timezone: string; today: string;
 };
 
 /** the customer's view, looked up by link token with the owner connection (the customer has no login) */
@@ -521,7 +521,8 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
     `select t.id, t.company_id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, te.name as terms,
             t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, t.customer_memo,
             c.display_name as customer, c.billing_address as customer_address, co.name as company, co.address as company_address,
-            co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.timezone
+            co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.timezone,
+            (now() at time zone co.timezone)::date::text as today
        from transactions t join contacts c on c.id = t.contact_id join companies co on co.id = t.company_id left join terms te on te.id = t.terms_id
       where t.public_token_hash = $1 and t.txn_type = 'invoice'`,
     [hashToken(token)],
