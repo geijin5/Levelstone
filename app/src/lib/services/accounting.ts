@@ -614,6 +614,12 @@ function describe(entity: string, row: Record<string, unknown> | null): { what: 
   return { what: name ? `${TABLE_LABEL[entity] ?? entity}: ${name}` : TABLE_LABEL[entity] ?? entity, amount: null };
 }
 
+/** plain names for columns whose own names mean nothing to a bookkeeper */
+const FIELD_LABEL: Record<string, string> = {
+  public_token_hash: "customer link", sent_at: "sent date", viewed_at: "opened date", bill_email: "invoice email",
+  txn_date: "date", doc_number: "number", customer_memo: "message to customer", private_note: "internal note",
+};
+
 export async function auditLog(db: Queryable, companyId: string, opts: { entity?: string; before?: string; limit?: number } = {}): Promise<AuditRow[]> {
   const r = await db.query<{ id: string; created_at: string; user_id: string | null; entity_type: string; entity_id: string; action: string; closing_override: boolean; diff: { old: Record<string, unknown> | null; new: Record<string, unknown> | null } | null }>(
     `select id, created_at::text as created_at, user_id, entity_type, entity_id, action, closing_override, diff
@@ -628,7 +634,7 @@ export async function auditLog(db: Queryable, companyId: string, opts: { entity?
     if (e.action === "update" && e.diff?.old && e.diff?.new) {
       for (const k of Object.keys(e.diff.new)) {
         if (NOISE.has(k)) continue;
-        if (JSON.stringify(e.diff.old[k]) !== JSON.stringify(e.diff.new[k])) changes.push(k.replace(/_cents$/, "").replace(/_id$/, "").replace(/_/g, " "));
+        if (JSON.stringify(e.diff.old[k]) !== JSON.stringify(e.diff.new[k])) changes.push(FIELD_LABEL[k] ?? k.replace(/_cents$/, "").replace(/_id$/, "").replace(/_/g, " "));
       }
     }
     return { id: e.id, created_at: e.created_at, user_id: e.user_id, entity_type: e.entity_type, entity_id: e.entity_id, action: e.action, closing_override: e.closing_override, what, amount_cents: amount, changes };
