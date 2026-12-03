@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { Missing } from "@/components/app/missing";
 import { Hammer } from "lucide-react";
 import { EmptyState, buttonStyles } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/app/page-header";
@@ -14,7 +14,7 @@ export function generateStaticParams() {
 async function Stub({ params }: { params: Promise<{ stub: string[] }> }) {
   const { stub } = await params;
   const screen = screenForPath("/" + stub.join("/"));
-  if (!screen || screen.built) notFound();
+  if (!screen || screen.built) return <Missing what="page" back={{ href: "/", label: "Back to home" }} body="There’s nothing at this address. Check the link, or use the menu to find what you need." />;
   return (
     <>
       <PageHeader title={screen.title} description={screen.purpose} />

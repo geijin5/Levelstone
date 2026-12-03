@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { Missing } from "@/components/app/missing";
 import { Hammer } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { balanceSheet, profitAndLoss, type Report } from "@/lib/services/reports";
@@ -45,7 +45,7 @@ function ReportTable({ report, subtitle }: { report: Report; subtitle: string })
 async function ReportBody({ params, searchParams }: { params: Params; searchParams: SP }) {
   const [{ key }, sp] = await Promise.all([params, searchParams]);
   const meta = REPORTS.flatMap((g) => g.items).find((r) => r.key === key);
-  if (!meta) notFound();
+  if (!meta) return <Missing what="report" back={{ href: "/reports", label: "All reports" }} body="There’s no report at this address. Pick one from the list." />;
   if (!meta.built) {
     return (
       <>
