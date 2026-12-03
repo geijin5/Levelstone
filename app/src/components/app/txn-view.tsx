@@ -1,20 +1,23 @@
+import { Missing } from "./missing";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { appContext } from "@/lib/context";
 import { getTransaction } from "@/lib/services/transactions";
 import { Amount, Banner, Card, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, type Status } from "@/components/ui";
 import { formatDate } from "@/components/ui";
 import { PageBody, PageHeader } from "./page-header";
+import { TxnActions } from "./txn-actions";
+import { can } from "@/lib/auth/permissions";
 
 const TYPE_LABEL: Record<string, string> = { invoice: "Invoice", payment: "Payment", sales_receipt: "Sales receipt", credit_memo: "Credit memo", estimate: "Estimate" };
 export const txnHref = (type: string, id: string) =>
-  type === "invoice" ? `/sales/invoices/${id}` : type === "payment" ? `/sales/payments/${id}` : `/sales`;
+  type === "invoice" ? `/sales/invoices/${id}` : type === "payment" ? `/sales/payments/${id}`
+  : type === "journal_entry" ? `/accounting/journal-entries/${id}` : type === "transfer" ? `/accounting/transfers/${id}` : `/sales`;
 
 export async function TxnView({ id, expect, saved }: { id: string; expect: "invoice" | "payment"; saved: boolean }) {
   const { db, company, today } = await appContext();
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const t = await getTransaction(db, company.id, id, today);
-  if (!t || t.txn_type !== expect) notFound();
+  if (!t || t.txn_type !== expect) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const status = (t.is_overdue ? "overdue" : t.status) as Status;
   const title = `${TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
   return (
@@ -23,14 +26,18 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: "invo
         title={title}
         description={<>{t.contact.display_name} · {formatDate(t.txn_date)}</>}
         actions={
-          t.txn_type === "invoice" && t.balance_cents > 0 ? (
-            <Link href={`/sales/payments/new?customer=${t.contact.id}&invoice=${t.id}`} className={buttonStyles()}>Receive payment</Link>
-          ) : (
-            <Link href="/sales/invoices/new" className={buttonStyles({ variant: "secondary" })}>New invoice</Link>
-          )
+          <>
+            {can(company.role, "write") && <TxnActions id={t.id} label={title} voided={t.status === "voided"} afterDelete="/sales" />}
+            {t.txn_type === "invoice" && t.balance_cents > 0 && t.status !== "voided" ? (
+              <Link href={`/sales/payments/new?customer=${t.contact.id}&invoice=${t.id}`} className={buttonStyles()}>Receive payment</Link>
+            ) : (
+              <Link href="/sales/invoices/new" className={buttonStyles({ variant: "secondary" })}>New invoice</Link>
+            )}
+          </>
         }
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
+        {t.status === "voided" && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status"><StatusPill status={status} label={t.txn_type === "payment" && t.status === "open" ? "Not deposited" : undefined} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} /></Card>
