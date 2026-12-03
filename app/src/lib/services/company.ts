@@ -1,5 +1,4 @@
-import type { Queryable } from "@/lib/db/core";
-import { DEV_USER_ID } from "@/lib/db/core";
+import type { Db, Queryable } from "@/lib/db/core";
 
 export type Company = {
   id: string;
@@ -10,15 +9,15 @@ export type Company = {
   home_currency: string;
   closing_date: string | null;
   industry: string | null;
+  role: import("@/lib/auth/permissions").Role;
 };
 
+/** the signed-in user's company (one per user for now; a company switcher comes with S45). Needs userDb(). */
 export async function getCompany(db: Queryable): Promise<Company | null> {
-  // one company per user for now; RLS (replica-backend) scopes this to the signed-in user's membership
   const r = await db.query<Company>(
-    `select c.id, c.name, c.timezone, c.fiscal_year_start_month, c.accounting_method, c.home_currency, c.closing_date, c.industry
+    `select c.id, c.name, c.timezone, c.fiscal_year_start_month, c.accounting_method, c.home_currency, c.closing_date, c.industry, m.role
        from companies c join company_members m on m.company_id = c.id
-      where m.user_id = $1 and m.status = 'active' order by c.created_at limit 1`,
-    [DEV_USER_ID],
+      where m.user_id = app_auth.uid() and m.status = 'active' order by c.created_at limit 1`,
   );
   return r.rows[0] ?? null;
 }
@@ -78,7 +77,7 @@ export type CreateCompanyInput = {
 };
 
 /** F01: company + admin membership (create_company), then the starter lists. One DB transaction. */
-export async function createCompany(db: { transaction: <T>(fn: (tx: Queryable) => Promise<T>) => Promise<T> }, input: CreateCompanyInput) {
+export async function createCompany(db: Pick<Db, "transaction">, input: CreateCompanyInput) {
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<{ id: string }>(`select create_company($1, $2) as id`, [input.name.trim(), input.timezone]);
     const id = rows[0].id;

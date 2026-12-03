@@ -14,7 +14,7 @@ Date: 2026-12-02
 | mobile (phase 3) | Expo (React Native) | one TypeScript codebase. Camera, background location and secure storage are first-party modules |
 | database | Postgres on Supabase (Pro, point-in-time recovery on) | the ledger needs real transactions, constraint triggers and RLS. PITR because these are your books |
 | ORM | Drizzle | SQL-shaped, so the reports stay readable SQL. Migrations come from `schema.sql` |
-| auth | Supabase Auth (email + magic link, TOTP 2FA) | RLS reads `auth.uid()` directly. 2FA because the app holds bank connections |
+| auth | Own auth in Postgres (`app_auth` schema): email + password with verification, magic link, reset; TOTP 2FA still to come | Changed 2026-12-02 from Supabase Auth: no Docker on the dev machine, and this runs and is tested locally while working unchanged on Supabase or Neon Postgres. RLS reads `app_auth.uid()`. See backend.md |
 | money in | Stripe (Payment Element on the invoice page, ACH + card) | official API, replaces QuickBooks Payments. Fees and payouts come back by webhook |
 | bank feeds (phase 2) | Plaid Transactions (`/transactions/sync`) | a licensed aggregator under your own contract. CSV/OFX import is the phase-1 source and stays as a fallback |
 | email | Postmark (transactional + inbound) | invoice emails have to land. Inbound parsing gives the receipt forwarding address (S09) |
@@ -33,7 +33,7 @@ One database, one deployable. No microservices.
 - **Access rule: Postgres RLS.** Every company-owned table has `company_id` plus two policies, generated in `schema.sql`:
   - read: any active member;
   - write: `admin`, `standard`, `accountant`. `reports_only` only reads. `time_only` writes only `time_activities`. Members, invitations and company settings are admin-only.
-- **Drizzle through RLS.** Drizzle connects as a pooled Postgres user that would bypass RLS. So every request runs inside `withUser(jwt, fn)`: `begin; set local role authenticated; set local request.jwt.claims = '<verified claims>'; ...; commit`. There is no query path that skips it. The service role is used only by webhooks, jobs and the public invoice page, each in its own small module.
+- **Queries through RLS.** The app connects as the database owner, which would bypass RLS. So every user request goes through `userDb(base, userId)` (`src/lib/db/core.ts`): each statement or transaction runs with `set_config('role','authenticated',true)` and `set_config('app.user_id', <session user>, true)`. There is no other query path for screens and actions. The owner connection is used only by auth, webhooks, cron, migrations and the seed. (Built with plain SQL over PGlite / node-postgres rather than Drizzle: the reports are SQL anyway.)
 - **Posting lives in TypeScript; invariants live in the database.** `ledger/post.ts` turns a validated transaction into ledger entries (rules below), in the same DB transaction as the header and lines. The database refuses anything that breaks the books, whatever the app does (tested in PGlite, see below):
   1. a deferred constraint trigger rejects any transaction whose entries don't sum to zero;
   2. a trigger rejects any ledger write dated on or before `closing_date` unless the server has verified the closing password and set `app.closing_override` for that DB transaction;

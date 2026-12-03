@@ -1,11 +1,11 @@
 import { z } from "zod";
-import type { Queryable } from "@/lib/db/core";
+import type { Db, Queryable } from "@/lib/db/core";
 import { lineAmountCents, postInvoice, postPayment, invoiceStatus, type Entry } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
 import { UserError } from "./lists";
 
 type Tx = Queryable;
-type DbWithTx = { transaction: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T> };
+type DbWithTx = Pick<Db, "transaction">;
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
 const decimal4 = z.union([z.number(), z.string()]).transform((v) => String(v).trim()).refine((v) => /^-?\d*(\.\d{0,4})?$/.test(v) && v !== "" && v !== "-", "Enter a number");
@@ -98,7 +98,7 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
       const { rows } = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, due_date, contact_id, account_id, terms_id,
                                    subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, created_by, updated_by)
-         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$8,$8,$8,'open',$9,$10,auth.uid(),auth.uid()) returning id`,
+         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$8,$8,$8,'open',$9,$10,app_auth.uid(),app_auth.uid()) returning id`,
         [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null],
       );
       const id = rows[0].id;
@@ -148,7 +148,8 @@ export async function createPayment(db: DbWithTx, companyId: string, raw: Paymen
         [input.depositToAccountId, companyId],
       );
       const depAcct = dep.rows[0];
-      if (!depAcct || !(depAcct.account_type === "bank" || depAcct.system_role === "undeposited_funds")) {
+      // card payments (Stripe webhook) land in the processor's clearing account until the payout reaches the bank
+      if (!depAcct || !(depAcct.account_type === "bank" || depAcct.system_role === "undeposited_funds" || depAcct.system_role === "stripe_clearing")) {
         throw new UserError("Deposit to a bank account or to Payments to deposit", "depositToAccountId");
       }
       // lock the invoices being paid so two payments can't both take the same open balance
@@ -163,11 +164,11 @@ export async function createPayment(db: DbWithTx, companyId: string, raw: Paymen
         if (a.amountCents > inv.balance_cents) throw new UserError(`Invoice ${inv.doc_number} only has ${inv.balance_cents / 100} left to pay`);
       }
       const entries = postPayment({ arAccountId: ar, depositToAccountId: input.depositToAccountId, contactId: input.customerId, amountCents: input.amountCents });
-      const status = depAcct.system_role === "undeposited_funds" ? "open" : "deposited";
+      const status = depAcct.account_type === "bank" ? "deposited" : "open";
       const { rows } = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, contact_id, account_id, payment_method_id,
                                    total_cents, balance_cents, status, private_note, created_by, updated_by)
-         values ($1,'payment',$2,$3,$4,$5,$6,$7,$8,$9,$10,auth.uid(),auth.uid()) returning id`,
+         values ($1,'payment',$2,$3,$4,$5,$6,$7,$8,$9,$10,app_auth.uid(),app_auth.uid()) returning id`,
         [companyId, input.refNo || null, input.txnDate, input.customerId, input.depositToAccountId, input.paymentMethodId ?? null,
          input.amountCents, input.amountCents - applied, status, input.memo || null],
       );

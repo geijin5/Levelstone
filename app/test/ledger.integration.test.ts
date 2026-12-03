@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { PGlite } from "@electric-sql/pglite";
-import { openDb } from "@/lib/db/core";
+import type { Db } from "@/lib/db/core";
+import { asUser, freshDb, makeUser } from "./helpers";
 import { createCompany, systemAccountId } from "@/lib/services/company";
 import { createContact, createItem, listAccounts, UserError } from "@/lib/services/lists";
 import { createInvoice, createPayment, getTransaction, listSales, openInvoices } from "@/lib/services/transactions";
 import { balanceSheet, profitAndLoss } from "@/lib/services/reports";
 
-let db: PGlite;
+let db: Db;
 let co: string;
 let customer: string;
 let service: string;
@@ -16,7 +16,8 @@ let undeposited: string;
 const today = "2026-12-02";
 
 beforeAll(async () => {
-  db = await openDb(); // in memory, real migrations
+  const base = await freshDb(); // in memory, real migrations
+  db = asUser(base, await makeUser(base)); // every query runs as that user, through RLS
   co = await createCompany(db, { name: "Test Books", timezone: "America/Chicago" });
   customer = await createContact(db, co, { kind: "customer", displayName: "Harbor Dental" });
   const income = (await db.query<{ id: string }>(`select id from accounts where company_id = $1 and name = 'Service income'`, [co])).rows[0].id;

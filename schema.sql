@@ -61,7 +61,7 @@ create table company_secrets (
 create table company_members (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references app_auth.users(id) on delete cascade,
   role text not null check (role in ('admin','standard','accountant','reports_only','time_only')),
   status text not null default 'active' check (status in ('active','removed')),
   created_at timestamptz not null default now(),
@@ -76,7 +76,7 @@ create table invitations (
   email text not null,
   role text not null check (role in ('admin','standard','accountant','reports_only','time_only')),
   token_hash text not null unique,       -- sha256 of the emailed token
-  invited_by uuid references auth.users(id) on delete set null,
+  invited_by uuid references app_auth.users(id) on delete set null,
   expires_at timestamptz not null,
   accepted_at timestamptz,
   created_at timestamptz not null default now(),
@@ -91,7 +91,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (
     select 1 from company_members m
     where m.company_id = cid
-      and m.user_id = auth.uid()
+      and m.user_id = app_auth.uid()
       and m.status = 'active'
       and (roles is null or m.role = any (roles))
   );
@@ -103,9 +103,9 @@ create or replace function create_company(p_name text, p_timezone text default '
 returns uuid language plpgsql security definer set search_path = public as $$
 declare cid uuid;
 begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if app_auth.uid() is null then raise exception 'not signed in'; end if;
   insert into companies (name, timezone) values (p_name, p_timezone) returning id into cid;
-  insert into company_members (company_id, user_id, role) values (cid, auth.uid(), 'admin');
+  insert into company_members (company_id, user_id, role) values (cid, app_auth.uid(), 'admin');
   return cid;
 end $$;
 
@@ -116,7 +116,7 @@ end $$;
 create table accounts (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  parent_id uuid references accounts(id) on delete restrict,   -- sub-accounts; app checks same type
+  parent_id uuid references accounts(id) on delete no action,   -- sub-accounts; app checks same type
   name text not null,
   number text,
   account_type text not null check (account_type in (
@@ -172,7 +172,7 @@ create table payment_methods (
 create table classes (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  parent_id uuid references classes(id) on delete restrict,
+  parent_id uuid references classes(id) on delete no action,
   name text not null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -184,7 +184,7 @@ create index on classes (parent_id);
 create table locations (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  parent_id uuid references locations(id) on delete restrict,
+  parent_id uuid references locations(id) on delete no action,
   name text not null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -198,7 +198,7 @@ create table tax_agencies (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   name text not null,
-  liability_account_id uuid not null references accounts(id) on delete restrict,
+  liability_account_id uuid not null references accounts(id) on delete no action,
   filing_frequency text not null check (filing_frequency in ('monthly','quarterly','semiannual','annual')),
   start_date date not null,
   is_active boolean not null default true,
@@ -211,7 +211,7 @@ create index on tax_agencies (liability_account_id);
 create table tax_rates (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  agency_id uuid not null references tax_agencies(id) on delete restrict,
+  agency_id uuid not null references tax_agencies(id) on delete no action,
   name text not null,
   rate_percent numeric(7,4) not null check (rate_percent >= 0 and rate_percent < 100),
   is_active boolean not null default true,
@@ -235,7 +235,7 @@ create table tax_code_rates (   -- combined rates: a code is one or more agency 
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   tax_code_id uuid not null references tax_codes(id) on delete cascade,
-  tax_rate_id uuid not null references tax_rates(id) on delete restrict,
+  tax_rate_id uuid not null references tax_rates(id) on delete no action,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (tax_code_id, tax_rate_id)
@@ -258,7 +258,7 @@ create table contacts (
   shipping_address jsonb not null default '{}',
   terms_id uuid references terms(id) on delete set null,
   payment_method_id uuid references payment_methods(id) on delete set null,
-  parent_id uuid references contacts(id) on delete restrict,     -- sub-customer / project
+  parent_id uuid references contacts(id) on delete no action,     -- sub-customer / project
   is_project boolean not null default false,
   project_status text check (project_status in ('not_started','in_progress','completed','canceled')),
   taxable boolean not null default true,
@@ -292,11 +292,11 @@ create table items (
   sku text,
   sales_description text,
   unit_price_cents numeric(18,4),            -- fractional cents allowed on rates; amounts are bigint
-  income_account_id uuid references accounts(id) on delete restrict,
+  income_account_id uuid references accounts(id) on delete no action,
   purchase_description text,
   purchase_cost_cents numeric(18,4),
-  expense_account_id uuid references accounts(id) on delete restrict,
-  asset_account_id uuid references accounts(id) on delete restrict,
+  expense_account_id uuid references accounts(id) on delete no action,
+  asset_account_id uuid references accounts(id) on delete no action,
   taxable boolean not null default true,
   qty_on_hand numeric(18,4),
   qty_as_of date,
@@ -318,7 +318,7 @@ create table bundle_components (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   bundle_id uuid not null references items(id) on delete cascade,
-  item_id uuid not null references items(id) on delete restrict,
+  item_id uuid not null references items(id) on delete no action,
   qty numeric(18,4) not null check (qty > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -384,13 +384,13 @@ create table transactions (
   txn_date date not null,
   due_date date,
   expires_on date,                                  -- estimates
-  contact_id uuid references contacts(id) on delete restrict,
-  account_id uuid references accounts(id) on delete restrict,      -- deposit-to / pay-from / A/R / A/P / transfer-from
-  to_account_id uuid references accounts(id) on delete restrict,   -- transfer-to
+  contact_id uuid references contacts(id) on delete no action,
+  account_id uuid references accounts(id) on delete no action,      -- deposit-to / pay-from / A/R / A/P / transfer-from
+  to_account_id uuid references accounts(id) on delete no action,   -- transfer-to
   terms_id uuid references terms(id) on delete set null,
   payment_method_id uuid references payment_methods(id) on delete set null,
   location_id uuid references locations(id) on delete set null,
-  tax_agency_id uuid references tax_agencies(id) on delete restrict,   -- tax_payment
+  tax_agency_id uuid references tax_agencies(id) on delete no action,   -- tax_payment
   currency char(3) not null default 'USD',
   subtotal_cents bigint not null default 0,
   discount_cents bigint not null default 0 check (discount_cents >= 0),
@@ -414,8 +414,8 @@ create table transactions (
   form_style_id uuid references form_styles(id) on delete set null,
   details jsonb not null default '{}',              -- type-specific extras (shipping, check printed, statement range...)
   version integer not null default 1,               -- optimistic locking: PATCH sends If-Match
-  created_by uuid references auth.users(id) on delete set null,
-  updated_by uuid references auth.users(id) on delete set null,
+  created_by uuid references app_auth.users(id) on delete set null,
+  updated_by uuid references app_auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (balance_cents >= 0 and balance_cents <= greatest(total_cents, 0)),
@@ -448,8 +448,8 @@ create table transaction_lines (       -- the document lines the user typed (S21
   transaction_id uuid not null references transactions(id) on delete cascade,
   line_no integer not null,
   line_kind text not null check (line_kind in ('item','category','journal','subtotal','description','deposit')),
-  item_id uuid references items(id) on delete restrict,
-  account_id uuid references accounts(id) on delete restrict,
+  item_id uuid references items(id) on delete no action,
+  account_id uuid references accounts(id) on delete no action,
   description text,
   service_date date,
   qty numeric(18,4),
@@ -457,9 +457,9 @@ create table transaction_lines (       -- the document lines the user typed (S21
   amount_cents bigint not null default 0,
   side text check (side in ('debit','credit')),          -- journal lines only
   taxable boolean not null default false,
-  tax_code_id uuid references tax_codes(id) on delete restrict,
+  tax_code_id uuid references tax_codes(id) on delete no action,
   class_id uuid references classes(id) on delete set null,
-  contact_id uuid references contacts(id) on delete restrict,  -- billable customer, or JE name
+  contact_id uuid references contacts(id) on delete no action,  -- billable customer, or JE name
   billable boolean not null default false,
   billed_transaction_id uuid references transactions(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -482,15 +482,15 @@ create table ledger_entries (          -- what the transaction posted; reports r
   company_id uuid not null references companies(id) on delete cascade,
   transaction_id uuid not null references transactions(id) on delete cascade,
   transaction_line_id uuid references transaction_lines(id) on delete set null,
-  account_id uuid not null references accounts(id) on delete restrict,
+  account_id uuid not null references accounts(id) on delete no action,
   txn_date date not null,
   debit_cents bigint not null default 0 check (debit_cents >= 0),
   credit_cents bigint not null default 0 check (credit_cents >= 0),
-  contact_id uuid references contacts(id) on delete restrict,
-  item_id uuid references items(id) on delete restrict,
+  contact_id uuid references contacts(id) on delete no action,
+  item_id uuid references items(id) on delete no action,
   class_id uuid references classes(id) on delete set null,
   location_id uuid references locations(id) on delete set null,
-  tax_rate_id uuid references tax_rates(id) on delete restrict,   -- tax lines, for the tax liability report
+  tax_rate_id uuid references tax_rates(id) on delete no action,   -- tax lines, for the tax liability report
   memo text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -569,7 +569,7 @@ create table bank_accounts (            -- a feed (aggregator or file import) ma
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   connection_id uuid references bank_connections(id) on delete set null,   -- null = file import only
-  account_id uuid not null unique references accounts(id) on delete restrict,
+  account_id uuid not null unique references accounts(id) on delete no action,
   external_account_id text,
   name text not null,
   mask text,
@@ -594,7 +594,7 @@ create table import_jobs (
   row_count integer,
   imported_count integer,
   error_rows jsonb not null default '[]',
-  created_by uuid references auth.users(id) on delete set null,
+  created_by uuid references app_auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -634,7 +634,7 @@ create table bank_feed_txns (
   suggestion jsonb,                      -- {kind: categorize|match|transfer, account_id, contact_id, transaction_ids[], confidence}
   rule_id uuid references bank_rules(id) on delete set null,
   resolved_transaction_id uuid references transactions(id) on delete set null,
-  resolved_by uuid references auth.users(id) on delete set null,
+  resolved_by uuid references app_auth.users(id) on delete set null,
   resolved_at timestamptz,
   import_job_id uuid references import_jobs(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -663,13 +663,13 @@ create index on bank_feed_matches (transaction_id);
 create table reconciliations (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  account_id uuid not null references accounts(id) on delete restrict,
+  account_id uuid not null references accounts(id) on delete no action,
   statement_end_date date not null,
   beginning_balance_cents bigint not null,
   ending_balance_cents bigint not null,
   status text not null default 'in_progress' check (status in ('in_progress','completed','undone')),
   adjustment_transaction_id uuid references transactions(id) on delete set null,
-  completed_by uuid references auth.users(id) on delete set null,
+  completed_by uuid references app_auth.users(id) on delete set null,
   completed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -685,7 +685,7 @@ create table cleared_items (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   transaction_id uuid not null references transactions(id) on delete cascade,
-  account_id uuid not null references accounts(id) on delete restrict,
+  account_id uuid not null references accounts(id) on delete no action,
   status text not null check (status in ('cleared','reconciled')),
   reconciliation_id uuid references reconciliations(id) on delete set null,
   cleared_amount_cents bigint not null,  -- signed net effect on the account when it was ticked
@@ -705,7 +705,7 @@ create index on cleared_items (reconciliation_id);
 create table tax_returns (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  agency_id uuid not null references tax_agencies(id) on delete restrict,
+  agency_id uuid not null references tax_agencies(id) on delete no action,
   period_start date not null,
   period_end date not null,
   due_date date not null,
@@ -730,7 +730,7 @@ create table attachments (
   source text not null default 'upload' check (source in ('upload','email','mobile')),
   receipt_status text not null default 'none' check (receipt_status in ('none','processing','needs_review','matched','failed')),
   extracted jsonb,                       -- {vendor, date, total_cents, tax_cents, currency, confidence}
-  uploaded_by uuid references auth.users(id) on delete set null,
+  uploaded_by uuid references app_auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -773,7 +773,7 @@ create index on email_messages (transaction_id);
 create table online_payments (           -- invoices paid on the customer view through Stripe (F05)
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  invoice_id uuid not null references transactions(id) on delete restrict,
+  invoice_id uuid not null references transactions(id) on delete no action,
   stripe_payment_intent_id text not null unique,
   amount_cents bigint not null check (amount_cents > 0),
   fee_cents bigint,
@@ -807,7 +807,7 @@ create table saved_reports (
   name text not null,
   report_key text not null,
   params jsonb not null,
-  created_by uuid references auth.users(id) on delete set null,
+  created_by uuid references app_auth.users(id) on delete set null,
   is_shared boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -818,7 +818,7 @@ create index on saved_reports (created_by);
 create table audit_events (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  user_id uuid references auth.users(id) on delete set null,
+  user_id uuid references app_auth.users(id) on delete set null,
   entity_type text not null,
   entity_id uuid not null,
   action text not null check (action in ('insert','update','delete','login','export','closing_password_used')),
@@ -838,9 +838,9 @@ create index on audit_events (user_id);
 create table time_activities (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  worker_id uuid not null references contacts(id) on delete restrict,       -- employee or vendor
-  customer_id uuid references contacts(id) on delete restrict,
-  item_id uuid references items(id) on delete restrict,
+  worker_id uuid not null references contacts(id) on delete no action,       -- employee or vendor
+  customer_id uuid references contacts(id) on delete no action,
+  item_id uuid references items(id) on delete no action,
   activity_date date not null,
   minutes integer not null check (minutes > 0 and minutes <= 24 * 60),
   billable boolean not null default false,
@@ -871,7 +871,7 @@ create table budget_lines (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
   budget_id uuid not null references budgets(id) on delete cascade,
-  account_id uuid not null references accounts(id) on delete restrict,
+  account_id uuid not null references accounts(id) on delete no action,
   dimension_id uuid,                     -- class/location/customer id per budgets.subdivide_by
   month date not null check (extract(day from month) = 1),
   amount_cents bigint not null,
@@ -884,7 +884,7 @@ create index on budget_lines (account_id);
 create table trips (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references companies(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references app_auth.users(id) on delete cascade,
   started_at timestamptz not null,
   ended_at timestamptz not null,
   start_place text,
@@ -974,8 +974,10 @@ declare
   row_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
   cid uuid := coalesce((coalesce(row_new, row_old) ->> 'company_id')::uuid, (coalesce(row_new, row_old) ->> 'id')::uuid);
 begin
+  -- erasing a whole company (account deletion): its audit trail goes with it, so don't write to it
+  if coalesce(current_setting('app.erasing_company', true), '') = cid::text then return null; end if;
   insert into audit_events (company_id, user_id, entity_type, entity_id, action, closing_override, diff)
-  values (cid, auth.uid(), tg_table_name, (coalesce(row_new, row_old) ->> 'id')::uuid, lower(tg_op),
+  values (cid, app_auth.uid(), tg_table_name, (coalesce(row_new, row_old) ->> 'id')::uuid, lower(tg_op),
           coalesce(current_setting('app.closing_override', true), '') = 'on',
           jsonb_build_object('old', row_old, 'new', row_new));
   return null;
