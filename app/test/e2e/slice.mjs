@@ -1,9 +1,29 @@
-// End-to-end check of the vertical slice against a running server (fresh database):
-// setup → invoice (new customer added inline) → receive payment → reports.
+// End-to-end check against a running server on a fresh database, emails going to OUTBOX_DIR:
+// sign up → confirm by email → setup → invoice (customer and product added inline) → receive
+// payment → reports → sign out/in → a second user sees none of it → reset password → delete account.
 // Mostly keyboard-driven. Fails on any console error or page error.
 //
-//   node test/e2e/slice.mjs http://localhost:3100 [msedge|chrome]
+//   npm run e2e    (starts the server for you; see scripts/e2e.mjs)
+import fs from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright-core";
+
+const outbox = process.env.OUTBOX_DIR;
+if (!outbox) throw new Error("OUTBOX_DIR is not set; run through `npm run e2e`");
+/** newest email to this address, waiting briefly for it */
+async function lastEmail(to) {
+  for (let i = 0; i < 40; i++) {
+    const files = fs.existsSync(outbox) ? fs.readdirSync(outbox).filter((f) => f.endsWith(".json")).sort().reverse() : [];
+    for (const f of files) {
+      const m = JSON.parse(fs.readFileSync(path.join(outbox, f), "utf8"));
+      if (m.to === to) return m;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("no email to " + to);
+}
+const PW = "a long test password";
+// Note: Next 16 keeps visited pages mounted but hidden, so every getByLabel below is narrowed to visible fields.
 
 const base = process.argv[2] ?? "http://localhost:3100";
 const channel = process.argv[3] ?? "msedge";
@@ -17,15 +37,45 @@ page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${
 page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
 
 try {
-  step("home redirects to setup on an empty database");
-  await page.goto(base + "/");
+  step("signed out: the books redirect to sign-in");
+  await page.goto(base + "/sales");
+  await page.waitForURL(/\/sign-in\?next=%2Fsales/);
+
+  step("sign up: weak password refused, then a confirmation email");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.waitForURL("**/sign-up");
+  await page.getByRole("heading", { name: "Create your account" }).waitFor();
+  await page.getByLabel("Email").locator("visible=true").fill("owner@example.test");
+  await page.getByLabel("Password").locator("visible=true").fill("short");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByText("Use at least 10 characters").first().waitFor();
+  await page.getByLabel("Password").locator("visible=true").fill(PW);
+  await page.getByLabel("Password").locator("visible=true").press("Enter");
+  await page.waitForURL("**/check-email?for=sign-up");
+
+  step("can't sign in before confirming");
+  await page.goto(base + "/sign-in");
+  await page.getByLabel("Email").locator("visible=true").fill("owner@example.test");
+  await page.getByLabel("Password").locator("visible=true").fill(PW);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByText("Confirm your email first").waitFor();
+
+  step("the email link signs in and lands on setup");
+  const verify = await lastEmail("owner@example.test");
+  assert(/Confirm your email/.test(verify.subject), "verify subject");
+  await page.goto(verify.links[0]);
+  await page.getByRole("button", { name: "Confirm and continue" }).click();
   await page.waitForURL("**/setup");
+  await page.goto(verify.links[0]);
+  await page.getByRole("button", { name: "Confirm and continue" }).click();
+  await page.getByText("This link has expired or was already used").waitFor();
+  await page.goto(base + "/setup");
 
   step("S01 setup: submit empty shows an error, then create the company");
   await page.getByRole("button", { name: "Create my books" }).click();
   await page.getByText("Enter your business name").waitFor();
-  await page.getByLabel("Business name").fill("Test Workshop");
-  await page.getByLabel("Time zone").selectOption("America/Chicago");
+  await page.getByLabel("Business name").locator("visible=true").fill("Test Workshop");
+  await page.getByLabel("Time zone").locator("visible=true").selectOption("America/Chicago");
   await page.getByRole("button", { name: "Create my books" }).click();
   await page.waitForURL(base + "/");
   await page.getByText("Test Workshop").first().waitFor();
@@ -41,8 +91,8 @@ try {
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Add a customer" });
   await dialog.waitFor();
-  assert((await dialog.getByLabel("Display name").inputValue()) === "Maple Clinic", "typed name carried into the dialog");
-  await dialog.getByLabel("Display name").press("Enter"); // focus starts in the name field; Enter submits
+  assert((await dialog.getByLabel("Display name").locator("visible=true").inputValue()) === "Maple Clinic", "typed name carried into the dialog");
+  await dialog.getByLabel("Display name").locator("visible=true").press("Enter"); // focus starts in the name field; Enter submits
   await dialog.waitFor({ state: "hidden" });
   assert((await customer.textContent())?.includes("Maple Clinic"), "new customer is selected");
 
@@ -55,12 +105,12 @@ try {
   await page.keyboard.press("Enter");
   const itemDialog = page.getByRole("dialog", { name: "Add a product or service" });
   await itemDialog.waitFor();
-  assert(await itemDialog.getByLabel("Name").evaluate((el) => el === document.activeElement), "focus starts in the Name field");
-  await itemDialog.getByLabel("Price").fill("400");
-  await itemDialog.getByLabel("Price").press("Enter");
+  assert(await itemDialog.getByLabel("Name").locator("visible=true").evaluate((el) => el === document.activeElement), "focus starts in the Name field");
+  await itemDialog.getByLabel("Price").locator("visible=true").fill("400");
+  await itemDialog.getByLabel("Price").locator("visible=true").press("Enter");
   await itemDialog.waitFor({ state: "hidden" });
-  assert((await page.getByLabel("Line 1 rate").inputValue()) === "400.00", "rate filled from the new product");
-  await page.getByLabel("Line 1 quantity").fill("2.5");
+  assert((await page.getByLabel("Line 1 rate").locator("visible=true").inputValue()) === "400.00", "rate filled from the new product");
+  await page.getByLabel("Line 1 quantity").locator("visible=true").fill("2.5");
   await page.getByText("$1,000.00").first().waitFor();
 
   step("S21: save with the keyboard");
@@ -74,8 +124,8 @@ try {
   step("S24: receive payment from the invoice, deposit straight to Checking");
   await page.getByRole("link", { name: "Receive payment" }).click();
   await page.waitForURL(/\/sales\/payments\/new\?customer=/);
-  assert((await page.getByLabel("Amount received").inputValue()) === "1,000.00", "amount defaults to the invoice balance");
-  await page.getByLabel("Deposit to").selectOption({ label: "Checking" });
+  assert((await page.getByLabel("Amount received").locator("visible=true").inputValue()) === "1,000.00", "amount defaults to the invoice balance");
+  await page.getByLabel("Deposit to").locator("visible=true").selectOption({ label: "Checking" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/sales\/payments\/[0-9a-f-]{36}\?saved=1/);
   await page.getByRole("link", { name: /Invoice 1001/ }).waitFor();
@@ -99,6 +149,87 @@ try {
   await page.goto(base + "/");
   await page.getByText("Checking").first().waitFor();
 
+  step("sign out from the account menu, sign back in with the password");
+  await page.goto(base + "/");
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await page.goto(base + invoiceUrl.replace(base, ""));
+  await page.waitForURL(/\/sign-in\?next=/);
+  await page.getByLabel("Email").locator("visible=true").fill("owner@example.test");
+  await page.getByLabel("Password").locator("visible=true").fill("wrong password!!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByText("don't match an account").waitFor();
+  await page.getByLabel("Password").locator("visible=true").fill(PW);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(invoiceUrl); // back where they were going
+  await page.getByRole("heading", { name: "Invoice 1001" }).waitFor();
+
+  step("a second user, in a separate browser, sees none of it");
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p2 = await ctx2.newPage();
+  p2.on("pageerror", (e) => problems.push(`p2 pageerror: ${e.message}`));
+  await p2.goto(base + "/sign-up");
+  await p2.getByLabel("Email").locator("visible=true").fill("other@example.test");
+  await p2.getByLabel("Password").locator("visible=true").fill(PW);
+  await p2.getByRole("button", { name: "Create account" }).click();
+  await p2.waitForURL("**/check-email?for=sign-up");
+  await p2.goto((await lastEmail("other@example.test")).links[0]);
+  await p2.getByRole("button", { name: "Confirm and continue" }).click();
+  await p2.waitForURL("**/setup");
+  await p2.goto(invoiceUrl);
+  await p2.waitForURL("**/setup"); // no company of their own yet, and none of the owner's
+  await p2.getByLabel("Business name").locator("visible=true").fill("Other Business");
+  await p2.getByRole("button", { name: "Create my books" }).click();
+  await p2.waitForURL(base + "/");
+  await p2.goto(invoiceUrl);
+  await p2.getByText(/could not be found/i).waitFor();
+  await p2.goto(base + "/sales");
+  assert((await p2.getByText("Maple Clinic").count()) === 0, "other user can't see the owner's customer");
+
+  step("magic link, then password reset signs out the other device");
+  await p2.goto(base + "/sign-in"); // already signed in → home
+  await p2.waitForURL(base + "/");
+  const anon = await browser.newContext();
+  const p3 = await anon.newPage();
+  await p3.goto(base + "/sign-in/link");
+  await p3.getByLabel("Email").locator("visible=true").fill("other@example.test");
+  await p3.getByRole("button", { name: "Send me a link" }).click();
+  await p3.waitForURL("**/check-email?for=sign-in");
+  await p3.goto((await lastEmail("other@example.test")).links[0]);
+  await p3.getByRole("button", { name: "Sign in" }).click();
+  await p3.waitForURL(base + "/");
+  await p3.goto(base + "/forgot-password");
+  await p3.getByLabel("Email").locator("visible=true").fill("other@example.test");
+  await p3.getByRole("button", { name: "Send reset link" }).click();
+  await p3.waitForURL("**/check-email?for=reset");
+  await p3.goto((await lastEmail("other@example.test")).links[0]);
+  await p3.locator("input[name=password]:visible").fill("a brand new password");
+  await p3.getByLabel("Type it again").locator("visible=true").fill("a brand new password");
+  await p3.getByRole("button", { name: "Save and sign in" }).click();
+  await p3.waitForURL(base + "/");
+  await p2.goto(base + "/sales");
+  await p2.waitForURL(/\/sign-in/); // the phone was signed out by the reset
+  assert(/password was changed/.test((await lastEmail("other@example.test")).subject), "change notice sent");
+
+  step("delete the second account: books erased, can't sign in again");
+  await p3.goto(base + "/account");
+  await p3.getByText("permanently erases Other Business").waitFor();
+  await p3.getByLabel("Your password").locator("visible=true").fill("a brand new password");
+  await p3.getByLabel("Type DELETE to confirm").locator("visible=true").fill("DELETE");
+  await p3.getByRole("button", { name: "Delete my account" }).click();
+  await p3.waitForURL("**/sign-in?deleted=1");
+  await p3.getByLabel("Email").locator("visible=true").fill("other@example.test");
+  await p3.getByLabel("Password").locator("visible=true").fill("a brand new password");
+  await p3.getByRole("button", { name: "Sign in" }).click();
+  await p3.getByText("don't match an account").waitFor();
+  await ctx2.close();
+  await anon.close();
+
+  step("the owner's books are untouched");
+  await page.goto(base + "/sales");
+  await page.getByRole("link", { name: /1001/ }).waitFor();
+
   step("unknown invoice id shows the not-found page, not a crash");
   // with streaming (Partial Prerender) the shell is already sent with 200; notFound() then renders the 404 UI
   await page.goto(base + "/sales/invoices/00000000-0000-4000-8000-0000000000ff");
@@ -109,7 +240,12 @@ try {
 
   await browser.close();
 } catch (e) {
-  await page.screenshot({ path: "test/e2e/failure.png", fullPage: true }).catch(() => {});
+  let i = 0;
+  for (const c of browser.contexts()) for (const pg of c.pages()) {
+    await pg.screenshot({ path: `test/e2e/failure${i ? "-" + i : ""}.png`, fullPage: true }).catch(() => {});
+    console.error(`failure${i ? "-" + i : ""}.png: ${pg.url()}`);
+    i++;
+  }
   await browser.close();
   console.error(e);
   process.exit(1);

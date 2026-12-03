@@ -11,15 +11,32 @@ fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-shots-"));
 const problems = [];
 
+const PASSWORD = "screenshot-password-1";
+const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, SEED_PASSWORD: PASSWORD, DATABASE_URL: "", ...extra }, stdio: "inherit" });
+
 async function server(dbDir, port) {
-  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir }, stdio: "ignore" });
+  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
   for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${port}/setup`); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   return p;
 }
 
-async function shoot(browser, base, id, url, prep) {
+/** a browser context signed in as the seeded demo user */
+async function signedIn(browser, base) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(base + "/sign-in");
+  await page.locator("input[name=email]:visible").fill("demo@example.test");
+  await page.locator("input[name=password]:visible").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
+  await page.close();
+  return ctx;
+}
+
+async function shoot(ctx, base, id, url, prep) {
   for (const [w, suffix] of [[1440, ""], [390, "-390"]]) {
-    const page = await browser.newPage({ viewport: { width: w, height: w === 390 ? 844 : 900 } });
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
     page.on("console", (m) => { if (m.type() === "error") problems.push(`${id}@${w}: ${m.text()}`); });
     page.on("pageerror", (e) => problems.push(`${id}@${w}: ${e.message}`));
     await page.goto(base + url, { waitUntil: "networkidle" });
@@ -34,33 +51,44 @@ async function shoot(browser, base, id, url, prep) {
 }
 
 const browser = await chromium.launch({ channel: process.env.BROWSER === "chrome" ? "chrome" : "msedge", headless: true });
-// 1) empty database: S01
-const emptyDir = path.join(tmp, "empty");
+// 1) a user with no company yet: S01, and the signed-out pages
+const emptyDir = path.join(tmp, "empty", "db");
+seed(emptyDir, { SEED_EMPTY: "1" });
 let s = await server(emptyDir, 3301);
-await shoot(browser, "http://localhost:3301", "S01", "/setup");
+const anon = await browser.newContext();
+await shoot(anon, "http://localhost:3301", "auth-sign-in", "/sign-in");
+await shoot(anon, "http://localhost:3301", "auth-sign-up", "/sign-up");
+await shoot(anon, "http://localhost:3301", "auth-check-email", "/check-email?for=sign-up");
+await shoot(anon, "http://localhost:3301", "auth-reset", "/reset-password?token=x");
+await anon.close();
+const fresh = await signedIn(browser, "http://localhost:3301");
+await shoot(fresh, "http://localhost:3301", "S01", "/setup");
+await fresh.close();
 s.kill();
 // 2) seeded database: everything else
-const seeded = path.join(tmp, "seeded");
-execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: seeded }, stdio: "inherit" });
+const seeded = path.join(tmp, "seeded", "db");
+seed(seeded);
 s = await server(seeded, 3302);
 const base = "http://localhost:3302";
-const probe = await browser.newPage();
+const ctx = await signedIn(browser, base);
+const probe = await ctx.newPage();
 await probe.goto(base + "/sales?status=overdue");
 const invoiceHref = await probe.locator('tbody a[href^="/sales/invoices/"]').first().getAttribute("href");
 await probe.goto(base + "/sales/customers");
 const payHref = await probe.getByRole("link", { name: /Receive payment/ }).nth(1).getAttribute("href");
 await probe.close();
-await shoot(browser, base, "S02", "/");
-await shoot(browser, base, "S13", "/accounting/accounts");
-await shoot(browser, base, "S16", "/sales/customers");
-await shoot(browser, base, "S21", "/sales/invoices/new");
-await shoot(browser, base, "S21-view", invoiceHref);
-await shoot(browser, base, "S24", payHref);
-await shoot(browser, base, "S27", "/sales");
-await shoot(browser, base, "S39", "/reports");
-await shoot(browser, base, "S40", "/reports/profit-and-loss?preset=last-fy".replace("last-fy", "this-fy"));
-await shoot(browser, base, "S40-balance-sheet", "/reports/balance-sheet");
-await shoot(browser, base, "stub", "/banking");
+await shoot(ctx, base, "S02", "/");
+await shoot(ctx, base, "S13", "/accounting/accounts");
+await shoot(ctx, base, "S16", "/sales/customers");
+await shoot(ctx, base, "S21", "/sales/invoices/new");
+await shoot(ctx, base, "S21-view", invoiceHref);
+await shoot(ctx, base, "S24", payHref);
+await shoot(ctx, base, "S27", "/sales");
+await shoot(ctx, base, "S39", "/reports");
+await shoot(ctx, base, "S40", "/reports/profit-and-loss?preset=last-fy".replace("last-fy", "this-fy"));
+await shoot(ctx, base, "S40-balance-sheet", "/reports/balance-sheet");
+await shoot(ctx, base, "stub", "/banking");
+await shoot(ctx, base, "account", "/account");
 await browser.close();
 s.kill();
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -22,3 +22,14 @@ Cross-cutting fixes found while building:
 - Primitive files marked `"use client"` exported plain helpers (`buttonStyles`, `formatMoney`); server pages can't call those. Moved them to `styles.ts` and `format.ts`.
 - Screen-reader-only text in table cells is `position: absolute`. With no positioned ancestor it escaped the table's scroll box and made pages 400–650px too wide on phones. Fixed with `relative` on the table wrapper.
 - Dialogs now focus their first field on open, so typing and Enter work without a mouse.
+
+## Backend (/replica-backend, 2026-12-02)
+
+| piece | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| auth pages (sign in, sign up, link, reset, confirm, check email) | 2026-12-02 | done | Google/Apple sign-in, 2FA | Next 16 keeps visited pages mounted but hidden, so tests must ignore hidden duplicate fields |
+| account page (/account) | 2026-12-02 | done | list of signed-in devices | had to live outside the app shell: a user without a company must still be able to delete their account |
+| RLS through userDb | 2026-12-02 | done | none | the app had been connecting as the owner, which skips RLS; the 19 ledger tests now run as a real user |
+| Stripe webhook | 2026-12-02 | partial | pay page and intent route (M7), refunds, payouts | none |
+
+Schema changes made here (nothing was deployed yet, so 0001 was edited in place): `auth.*` → `app_auth.*`; `on delete restrict` → `no action`, so erasing a company cascades in any order while deleting an account that's in use is still refused; the audit trigger skips the company being erased.

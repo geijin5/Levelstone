@@ -43,3 +43,7 @@ next-env.d.ts
 # local dev database (PGlite)
 /.data/
 /test/e2e/failure.png
+
+# the template of variable names is committed; real values never are
+!.env.example
+/test/e2e/failure*.png
