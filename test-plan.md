@@ -1,0 +1,174 @@
+# Test plan
+
+Ledger (working name). Written 2026-12-02 by /replica-test. Case IDs: H = happy path, E = edge, N = negative.
+**auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
+
+Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
+
+Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users, runs in Edge). `npm test` for unit tests.
+
+## Cross-cutting edge list, and where each is covered
+
+| edge | how it's covered |
+| --- | --- |
+| empty input | AUTH-E1, F01-E1, F04-N1, F06-N1 |
+| very long input | F01-E1 (66 chars), F04-E7 (680-char line) |
+| emoji and accents | F01-E1, F04-E1, AUTH-E2 |
+| two tabs | F06-E2 |
+| double click on submit | AUTH-E3, F01-E2, F04-E2, F06-E4 |
+| back button | F04-E9 |
+| refresh mid-flow | F01-E3 |
+| slow network, offline | manual M-6 (the app has no offline mode; checks it fails visibly) |
+| expired session | F04-E11, AUTH-E4 |
+| second user's data | ISO-1 (browser), `test/rls.test.ts` (unit, every table) |
+| time zones and DST | F11-E6 (browser at UTC+14), manual M-7 (DST) |
+| mobile width | every screen at 390px (A11Y-*), F01-A11Y, F04-E12, F06-E5, F11-E7 |
+| keyboard only | KBD-1, F01-A11Y |
+| screen reader labels | axe on every screen; manual M-5 with a real screen reader |
+
+## AUTH Accounts (added in /replica-backend)
+
+| id | case | how |
+| --- | --- | --- |
+| AUTH-H1 | Sign up, confirm by the emailed link, land on setup | auto |
+| AUTH-H2 | Sign in, sign out, magic link, reset, change password, delete account | auto (`npm run e2e` slice), unit `test/auth.test.ts` |
+| AUTH-E1 | Empty email, short password: field messages, typed email kept | auto |
+| AUTH-E2 | Plus-addressing in the email | auto |
+| AUTH-E3 | Double click Create account: one email | auto |
+| AUTH-E4 | Signed-out deep link → sign in with `?next=` | auto |
+| AUTH-E5 | Session cookie is http-only, SameSite=Lax | auto |
+| AUTH-N1 | Wrong password: one generic message | auto |
+| AUTH-N2 | `?next=//evil`, `/\evil`, `https://evil` are dropped | auto |
+| AUTH-N3 | Junk or used confirm link says so | auto |
+| AUTH-N4 | Rate limits on sign-in, sign-up and email sends | unit |
+| AUTH-A11Y | All six auth pages pass axe and fit 390px | auto |
+
+## F01 Owner sets up the company and connects a bank
+
+| id | case | how |
+| --- | --- | --- |
+| F01-H1 | Setup creates the company with a starter chart of accounts | auto |
+| F01-H2 | Connect a bank (Plaid Link) | blocked (M7) |
+| F01-E1 | Empty name refused; 66-char name with emoji and accents kept exactly, fits 390px | auto |
+| F01-E2 | Double click Create my books: one company | auto |
+| F01-E3 | Refresh mid-setup: still on setup, still signed in | auto |
+| F01-A11Y | 390px, Enter submits | auto |
+| F01-N1 | Bank login fails / user cancels Link | blocked (M7) |
+
+## F02 Categorize a downloaded transaction — blocked (M2 bank feed)
+
+F02-H1 categorize and add; F02-E1 split across two categories; F02-E2 two tabs categorizing the same line; F02-E3 match to an existing payment; F02-N1 the account was deleted meanwhile.
+
+## F03 Create a bank rule — blocked (M2)
+
+F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (priority); F03-E2 rule text with accents; F03-N1 rule pointing to a deleted category.
+
+## F04 Create and send an invoice
+
+| id | case | how |
+| --- | --- | --- |
+| F04-H1 | Invoice an existing customer; on Sales and on the customer's balance | auto |
+| F04-H2 | Send by email, customer opens it | blocked (M3) |
+| F04-E1 | New customer inline, name with emoji and accents kept | auto |
+| F04-E2 | Double click Save: one invoice | auto |
+| F04-E3 | Terms change the due date | auto |
+| F04-E4 | Number already used: refused with a message | auto |
+| F04-E5 | Sales tax line | blocked (M5) |
+| F04-E6 | Discount | blocked (M3) |
+| F04-E7 | 680-char description, qty 999,999,999 × rate 99,999,999: refused or saved, never a crash | auto |
+| F04-E8 | Date inside a closed period asks for the closing password | blocked (F13 UI) |
+| F04-E9 | Back then forward after saving: no second invoice | auto |
+| F04-E10 | Junk `?saved=` / `?customer=` ignored | auto |
+| F04-E11 | Session expired mid-form: Save goes to sign in | auto |
+| F04-E12 | 390px: form fits, Save visible without scrolling | auto |
+| F04-N1 | No customer: refused with a message | auto |
+| F04-N2 | Totals are re-derived on the server (client total ignored) | unit |
+
+## F05 Customer pays online
+
+| id | case | how |
+| --- | --- | --- |
+| F05-H1 | Pay page with Stripe test card `4242…`; invoice paid, money in clearing | blocked (M7 pay page); webhook half is unit-tested |
+| F05-N1 | Unsigned or badly signed webhook: 400 | auto |
+| F05-E1 | Signed event for an unknown invoice is ignored; replay answers "duplicate" | auto |
+| F05-N2 | Card declined `4000 0000 0000 0002`: invoice stays open, customer sees why | blocked (M7) |
+| F05-N3 | `payment_failed` / `processing` update the online payment | unit |
+| CRON-N1 | Cleanup job needs its secret | auto |
+
+## F06 Record a cheque/cash payment and deposit it
+
+| id | case | how |
+| --- | --- | --- |
+| F06-H1 | Partial payment to Payments to deposit: "Not deposited" | auto |
+| F06-H2 | Bank deposit groups payments | blocked (M2) |
+| F06-E1 | Overpayment leaves a credit | auto |
+| F06-E2 | Two tabs pay the same invoice in full: second refused | auto |
+| F06-E3 | Match the deposit to a bank line | blocked (M2) |
+| F06-E4 | Double click Save: one payment | auto |
+| F06-E5 | 390px, axe | auto |
+| F06-N1 | Zero amount refused | auto |
+| F06-N2 | Junk `?customer=` / `?invoice=` ignored | auto |
+| F06-N3 | Paying an invoice that was voided meanwhile | blocked (void UI, M3) |
+
+## F07 Estimate to invoice — blocked (M3)
+F07-H1 estimate → accepted → invoice copies lines; F07-E1 convert twice; F07-N1 estimate deleted meanwhile.
+
+## F08 Enter a bill and pay it — blocked (M4)
+F08-H1 bill then pay bill; F08-E1 partial; F08-E2 two bills one cheque; F08-N1 vendor deleted.
+
+## F09 Expense with a receipt (mobile) — blocked (M4/M7)
+F09-H1 photo → expense; F09-E1 25 MB limit; F09-E2 HEIC; F09-E3 offline capture; F09-N1 OCR fails.
+
+## F10 Monthly reconciliation — blocked (M6)
+F10-H1 difference reaches zero; F10-E1 undo; F10-E2 edit a reconciled line warns; F10-N1 wrong statement balance.
+
+## F11 Run the P&L, drill in, export
+
+| id | case | how |
+| --- | --- | --- |
+| F11-H1 | P&L shows income; balance sheet balances; axe | auto |
+| F11-H2 | Drill into a line | blocked (M6) |
+| F11-E1 | Cash basis | blocked (M6) |
+| F11-E2 | Export CSV / PDF | blocked (M6) |
+| F11-E3 | Empty period says so | auto |
+| F11-E4 | Saved custom report | blocked |
+| F11-E5 | Start after end: warning | auto |
+| F11-E6 | Browser at UTC+14 shows the same dates as Chicago | auto |
+| F11-E7 | 390px fits | auto |
+| F11-N1 | `2026-02-30`, month 13, `abc`, `9999-99-99` in the URL: page still renders | auto |
+| F11-N2 | Unknown report: not-found page | auto |
+
+## F12 Adjusting journal entry — blocked (M5)
+F12-H1 balanced entry posts; F12-N1 unbalanced refused (database constraint, unit-tested in `ledger.integration.test.ts`).
+
+## F13 Close the books — partly unit-tested
+F13-H1 set closing date (no UI yet); F13-N1 posting into a closed period without the password is refused (unit).
+
+## F14 Sales tax — blocked (M5). F15 Mileage — blocked (M7). F16 Recurring invoice — blocked (M7). F17 CSV import — blocked (M2). F18 Credit memo / refund — blocked (M3). F20 Customer statements — blocked (M7).
+
+## F19 Invite a user or accountant — partly unit-tested
+F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes only what it may: unit (`rls.test.ts`, all 5 roles against `can()`). F19-N2 last admin can't delete their account: unit.
+
+## ISO Second user (applies to every flow)
+
+| id | case | how |
+| --- | --- | --- |
+| ISO-1 | Second user opens the first user's invoice and payment links: not found; their customer id isn't preselected; no names leak | auto |
+| ISO-2 | Every company table returns zero rows to an outsider, writes refused even with the id | unit |
+
+## Screens
+
+A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,banking stub,account}@{1440,390}: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
+
+## Manual checklist (can't be automated here)
+
+You run these; tell me what you see and I'll file anything that fails.
+
+- [ ] **M-1 Real email.** With Postmark set up: sign up with your own address. The confirm email arrives (not spam), the link works once, the second click says "expired or already used".
+- [ ] **M-2 Reset from a phone.** Request a reset on desktop, open the email on your phone: the page works at phone width and signs other sessions out.
+- [ ] **M-3 Stripe webhook end to end.** `stripe listen --forward-to localhost:3000/api/webhooks/stripe`, then `stripe trigger payment_intent.succeeded`: it's logged as ignored (no invoice metadata), not an error. Full card payments wait for the pay page (M7), including the declined card `4000 0000 0000 0002`.
+- [ ] **M-4 OAuth.** Not built; nothing to test.
+- [ ] **M-5 Screen reader.** Narrator (Win+Ctrl+Enter): create an invoice by keyboard alone. Every field is announced with its name, the line total is read, errors are read when Save is refused.
+- [ ] **M-6 Slow and offline.** DevTools → Network → Slow 3G, save an invoice: the button shows it's working and nothing saves twice. Then Offline, Save: you see an error, not a silent nothing.
+- [ ] **M-7 Daylight saving.** On 2027-03-14 (US spring forward) and 2026-11-01 (fall back), dates around midnight Chicago time on Sales and reports match the day you entered.
+- [ ] **M-8 Visual pass.** Look over `replica/clone-screens/` at both widths for anything clipped or overlapping.

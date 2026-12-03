@@ -90,6 +90,7 @@ or a hosted database. Create every account yourself and paste the keys into `app
 cd app
 npm run dev                 # PGlite in .data/pglite unless DATABASE_URL is set
 npm run db:reset && SEED_PASSWORD=pick-one npm run seed   # sample books + a demo login
-npm test                    # 51 unit and integration tests (ledger, RLS, auth, Stripe)
+npm test                    # 54 unit and integration tests (ledger, RLS, auth, Stripe, validators)
+npm run test:e2e            # 67 Playwright cases per flow, axe on every screen (see replica/test-plan.md)
 npm run build && npm run e2e   # browser run: sign up → books → second user → reset → delete
 ```
