@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app/app-shell";
+import { AccountMenu } from "@/components/app/account-menu";
 import { appContext } from "@/lib/context";
 
 async function CompanyName() {
@@ -7,9 +8,17 @@ async function CompanyName() {
   return <>{company.name}</>;
 }
 
+async function Account() {
+  const { user } = await appContext();
+  return <AccountMenu email={user.email} />;
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AppShell company={<Suspense fallback={<span className="text-muted">Loading</span>}><CompanyName /></Suspense>}>
+    <AppShell
+      company={<Suspense fallback={<span className="text-muted">Loading</span>}><CompanyName /></Suspense>}
+      account={<Suspense fallback={<span className="size-control-md" />}><Account /></Suspense>}
+    >
       {children}
     </AppShell>
   );

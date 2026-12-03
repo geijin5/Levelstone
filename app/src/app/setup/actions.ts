@@ -1,7 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getDb } from "@/lib/db/client";
+import { getBaseDb } from "@/lib/db/client";
+import { userDb } from "@/lib/db/core";
+import { requireUser } from "@/lib/auth/session";
 import { createCompany, getCompany } from "@/lib/services/company";
 
 const schema = z.object({
@@ -21,7 +23,8 @@ export async function setupCompany(_prev: SetupState, form: FormData): Promise<S
     for (const i of parsed.error.issues) errors[i.path[0] as keyof typeof errors] ??= i.message;
     return { errors };
   }
-  const db = await getDb();
+  const user = await requireUser();
+  const db = userDb(await getBaseDb(), user.id);
   if (await getCompany(db)) redirect("/");
   await createCompany(db, parsed.data);
   redirect("/");

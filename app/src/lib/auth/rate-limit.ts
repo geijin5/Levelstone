@@ -1,0 +1,34 @@
+import type { Queryable } from "@/lib/db/core";
+import { UserError } from "@/lib/services/lists";
+
+export type Limit = { key: string; max: number; windowSec: number };
+
+/** the limits, in one place so they're easy to review */
+export const LIMITS = {
+  signInPerEmail: (email: string): Limit => ({ key: `signin:email:${email}`, max: 10, windowSec: 15 * 60 }),
+  signInPerIp: (ip: string): Limit => ({ key: `signin:ip:${ip}`, max: 30, windowSec: 15 * 60 }),
+  signUpPerIp: (ip: string): Limit => ({ key: `signup:ip:${ip}`, max: 10, windowSec: 60 * 60 }),
+  emailPerAddress: (email: string): Limit => ({ key: `email:to:${email}`, max: 5, windowSec: 60 * 60 }),
+  emailPerIp: (ip: string): Limit => ({ key: `email:ip:${ip}`, max: 20, windowSec: 60 * 60 }),
+  passwordCheckPerUser: (userId: string): Limit => ({ key: `password:user:${userId}`, max: 10, windowSec: 15 * 60 }),
+};
+
+export class RateLimited extends UserError {
+  constructor(public retryAfterSec: number) {
+    super(`Too many attempts. Try again in ${retryAfterSec >= 120 ? `${Math.ceil(retryAfterSec / 60)} minutes` : "a minute"}.`);
+  }
+}
+
+/** counts a hit; throws RateLimited when the window is full. Fixed windows, stored in Postgres. */
+export async function hit(db: Queryable, limit: Limit, now = Date.now()): Promise<void> {
+  const start = new Date(Math.floor(now / 1000 / limit.windowSec) * limit.windowSec * 1000);
+  const { rows } = await db.query<{ hits: number }>(
+    `insert into app_auth.rate_limits (key, window_start, hits) values ($1, $2, 1)
+     on conflict (key, window_start) do update set hits = app_auth.rate_limits.hits + 1
+     returning hits`,
+    [limit.key, start.toISOString()],
+  );
+  if (rows[0].hits > limit.max) {
+    throw new RateLimited(Math.max(1, Math.round((start.getTime() + limit.windowSec * 1000 - now) / 1000)));
+  }
+}

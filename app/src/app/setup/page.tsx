@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { getDb } from "@/lib/db/client";
+import Link from "next/link";
+import { getBaseDb } from "@/lib/db/client";
+import { userDb } from "@/lib/db/core";
+import { requireUser } from "@/lib/auth/session";
+import { signOutAction } from "@/app/(auth)/actions";
 import { getCompany } from "@/lib/services/company";
 import { SetupForm } from "./setup-form";
 
@@ -16,8 +20,18 @@ const ZONES = [
 
 async function Gate() {
   await connection();
-  if (await getCompany(await getDb())) redirect("/");
-  return <SetupForm zones={ZONES} defaultZone="America/New_York" />;
+  const user = await requireUser();
+  if (await getCompany(userDb(await getBaseDb(), user.id))) redirect("/");
+  return (
+    <>
+      <SetupForm zones={ZONES} defaultZone="America/New_York" />
+      <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-4 text-xs text-muted">
+        <span>Signed in as {user.email}</span>
+        <form action={signOutAction}><button type="submit" className="text-accent hover:underline">Sign out</button></form>
+        <Link href="/account" className="text-accent hover:underline">Account</Link>
+      </div>
+    </>
+  );
 }
 
 export default function SetupPage() {

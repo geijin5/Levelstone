@@ -64,7 +64,7 @@ function NavLinks({ onNavigate, active }: { onNavigate?: () => void; active?: st
   );
 }
 
-export function AppShell({ company, children }: { company: React.ReactNode; children: React.ReactNode }) {
+export function AppShell({ company, account, children }: { company: React.ReactNode; account?: React.ReactNode; children: React.ReactNode }) {
   const [drawer, setDrawer] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const closeAll = React.useCallback(() => { setDrawer(false); setCreateOpen(false); }, []);
@@ -98,6 +98,7 @@ export function AppShell({ company, children }: { company: React.ReactNode; chil
           <Link href="/settings" aria-label="Settings" title="Settings" className={cn("grid size-control-md place-items-center rounded-md text-fg hover:bg-surface-sunken", focusRing)}>
             <Settings aria-hidden className="size-4" />
           </Link>
+          {account}
         </div>
       </header>
 

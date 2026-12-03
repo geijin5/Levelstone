@@ -6,8 +6,10 @@
  */
 import path from "node:path";
 import fs from "node:fs";
-import { openDb } from "../src/lib/db/core";
-import { companyToday, createCompany, getCompany, systemAccountId } from "../src/lib/services/company";
+import { randomBytes } from "node:crypto";
+import { openDb, userDb } from "../src/lib/db/core";
+import { hashPassword } from "../src/lib/auth/password";
+import { companyToday, createCompany, systemAccountId } from "../src/lib/services/company";
 import { createContact, createItem } from "../src/lib/services/lists";
 import { createInvoice, createPayment } from "../src/lib/services/transactions";
 
@@ -17,14 +19,33 @@ const addDays = (iso: string, n: number) => {
 };
 
 async function main() {
-  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite");
-  fs.mkdirSync(dir, { recursive: true });
-  const db = await openDb(dir);
-  if (await getCompany(db)) {
-    console.log("A company already exists. Run `npm run db:reset` first for a clean sample.");
-    await db.close();
+  let base;
+  if (process.env.DATABASE_URL) {
+    if (process.env.ALLOW_SEED !== "1") throw new Error("Refusing to seed DATABASE_URL. Set ALLOW_SEED=1 if this really is a scratch database.");
+    base = await openDb();
+  } else {
+    const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite");
+    fs.mkdirSync(dir, { recursive: true });
+    base = await openDb(dir);
+  }
+  const email = process.env.SEED_EMAIL ?? "demo@example.test";
+  if ((await base.query(`select 1 from app_auth.users where email = $1`, [email])).rows.length) {
+    console.log(`${email} already exists. Run \`npm run db:reset\` first for a clean sample.`);
+    await base.close();
     return;
   }
+  // a fictional demo login; the password is printed once and only its hash is stored
+  const password = process.env.SEED_PASSWORD ?? randomBytes(9).toString("base64url");
+  const userId = (await base.query<{ id: string }>(
+    `insert into app_auth.users (email, password_hash, email_verified_at) values ($1, $2, now()) returning id`,
+    [email, await hashPassword(password)],
+  )).rows[0].id;
+  if (process.env.SEED_EMPTY === "1") {
+    console.log(`Created ${email} with no company (setup screen). Password: ${password}`);
+    await base.close();
+    return;
+  }
+  const db = userDb(base, userId);
   const co = await createCompany(db, { name: "Juniper Lane Design Co.", timezone: "America/Chicago", industry: "Design studio" });
   const today = companyToday({ timezone: "America/Chicago" });
   const acct = async (name: string) => (await db.query<{ id: string }>(`select id from accounts where company_id = $1 and name = $2`, [co, name])).rows[0].id;
@@ -76,7 +97,8 @@ async function main() {
   await inv(c.north, 1, [{ itemId: i.hours, qty: "10", rate: "12500" }, { itemId: i.hours, qty: "0.25", rate: "12500", description: "Quick fix to the order form" }]);
 
   console.log(`Seeded "Juniper Lane Design Co." (today is ${today} in America/Chicago).`);
-  await db.close();
+  console.log(`Sign in as ${email} with password: ${password}`);
+  await base.close();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

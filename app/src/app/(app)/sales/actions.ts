@@ -1,23 +1,18 @@
 "use server";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
-import { getDb } from "@/lib/db/client";
-import { getCompany } from "@/lib/services/company";
+import { actionContext } from "@/lib/context";
 import { createContact, createItem, UserError } from "@/lib/services/lists";
 import { PostingError } from "@/lib/ledger/post";
 import { createInvoice, createPayment, openInvoices, type InvoiceInput, type OpenInvoice, type PaymentInput } from "@/lib/services/transactions";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
 
-async function ctx() {
-  const db = await getDb();
-  const company = await getCompany(db);
-  if (!company) redirect("/setup");
-  return { db, companyId: company.id };
-}
+const ctx = (action: "read" | "write" = "write") => actionContext(action);
 
 /** turn validation and business errors into a message the form can show; anything else is a real bug */
 function toResult(e: unknown): ActionResult<never> {
+  unstable_rethrow(e); // sign-in or setup redirects must reach Next, not the form
   if (e instanceof UserError) return { ok: false, message: e.message, field: e.field };
   if (e instanceof PostingError) return { ok: false, message: e.message };
   if (e instanceof ZodError) {
@@ -73,7 +68,7 @@ export async function addItem(input: { name: string; rateCents: string | null; i
 }
 
 export async function loadOpenInvoices(customerId: string): Promise<OpenInvoice[]> {
-  const { db, companyId } = await ctx();
+  const { db, companyId } = await ctx("read");
   return openInvoices(db, companyId, customerId);
 }
 
