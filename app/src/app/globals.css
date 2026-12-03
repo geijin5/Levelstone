@@ -1,0 +1,11 @@
+@import "tailwindcss";
+/* design tokens: generated from replica/design/tokens.json (npm run tokens) */
+@import "./tokens.css";
+@import "./tailwind-theme.css";
+
+html { background: var(--ds-color-bg); color: var(--ds-color-text); }
+body { font-family: var(--ds-font-sans); font-size: var(--ds-text-sm); line-height: var(--ds-text-sm-line); -webkit-font-smoothing: antialiased; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

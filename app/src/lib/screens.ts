@@ -1,0 +1,119 @@
+/**
+ * Every web screen from replica/recon.md, with its route. The nav, the "+ New" menu and the
+ * stub pages read from here. `built` flips when a real page replaces the stub; replica-diff and
+ * the build log use the IDs. Mobile screens (S56-S61) are the Expo app (phase 3), not web routes.
+ */
+export type Screen = {
+  id: string;
+  title: string;
+  path: string; // may contain [param] segments
+  purpose: string;
+  milestone: "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8";
+  built?: boolean;
+};
+
+export const SCREENS: Screen[] = [
+  { id: "S01", title: "Set up your company", path: "/setup", purpose: "Name, time zone and fiscal year for a new company", milestone: "M1", built: true },
+  { id: "S02", title: "Home", path: "/", purpose: "Cash, money owed to you and this month's profit at a glance", milestone: "M2", built: true },
+  { id: "S04", title: "Search", path: "/search", purpose: "Find transactions, contacts and amounts", milestone: "M7" },
+  { id: "S05", title: "Bank transactions", path: "/banking", purpose: "Review, categorize and match imported bank lines", milestone: "M5" },
+  { id: "S06", title: "Connect a bank", path: "/banking/connect", purpose: "Link a bank through an aggregator", milestone: "M7" },
+  { id: "S07", title: "Upload bank transactions", path: "/banking/upload", purpose: "Import a CSV, QFX or OFX statement file", milestone: "M5" },
+  { id: "S08", title: "Bank rules", path: "/banking/rules", purpose: "Categorize repeat transactions automatically", milestone: "M5" },
+  { id: "S09", title: "Receipts", path: "/banking/receipts", purpose: "Uploaded and emailed receipts waiting for review", milestone: "M7" },
+  { id: "S10", title: "Reconcile", path: "/reconcile", purpose: "Pick an account and enter the statement's ending balance", milestone: "M6" },
+  { id: "S11", title: "Reconcile account", path: "/reconcile/[id]", purpose: "Tick cleared items until the difference is zero", milestone: "M6" },
+  { id: "S12", title: "Reconciliation history", path: "/reconcile/history", purpose: "Past reconciliations and their reports", milestone: "M6" },
+  { id: "S13", title: "Chart of accounts", path: "/accounting/accounts", purpose: "Every account and its balance", milestone: "M1", built: true },
+  { id: "S14", title: "New account", path: "/accounting/accounts/new", purpose: "Create or edit an account", milestone: "M2" },
+  { id: "S15", title: "Account register", path: "/accounting/accounts/[id]/register", purpose: "Ledger lines for one account with a running balance", milestone: "M2" },
+  { id: "S16", title: "Customers", path: "/sales/customers", purpose: "Customers and what they owe", milestone: "M3", built: true },
+  { id: "S17", title: "Customer", path: "/sales/customers/[id]", purpose: "One customer's transactions and details", milestone: "M3" },
+  { id: "S18", title: "New customer", path: "/sales/customers/new", purpose: "Add a customer", milestone: "M3" },
+  { id: "S19", title: "Products and services", path: "/sales/products", purpose: "Things you sell and buy", milestone: "M3" },
+  { id: "S20", title: "New product or service", path: "/sales/products/new", purpose: "Define an item, its price and accounts", milestone: "M3" },
+  { id: "S21", title: "Invoice", path: "/sales/invoices/new", purpose: "Bill a customer", milestone: "M1", built: true },
+  { id: "S22", title: "Invoice (customer view)", path: "/pay/[token]", purpose: "What your customer sees, and where they pay", milestone: "M3" },
+  { id: "S23", title: "Estimate", path: "/sales/estimates/new", purpose: "Send a quote that can become an invoice", milestone: "M7" },
+  { id: "S24", title: "Receive payment", path: "/sales/payments/new", purpose: "Apply money received to open invoices", milestone: "M1", built: true },
+  { id: "S25", title: "Sales receipt", path: "/sales/receipts/new", purpose: "Record a sale paid on the spot", milestone: "M3" },
+  { id: "S26", title: "Credit memo", path: "/sales/credit-memos/new", purpose: "Reduce what a customer owes, or refund them", milestone: "M3" },
+  { id: "S27", title: "Sales", path: "/sales", purpose: "Every invoice, payment and sales document", milestone: "M1", built: true },
+  { id: "S28", title: "Vendors", path: "/expenses/vendors", purpose: "Who you pay and what you owe them", milestone: "M4" },
+  { id: "S29", title: "Vendor", path: "/expenses/vendors/[id]", purpose: "One vendor's transactions and details", milestone: "M4" },
+  { id: "S30", title: "Bill", path: "/expenses/bills/new", purpose: "Record money you owe a vendor", milestone: "M4" },
+  { id: "S31", title: "Pay bills", path: "/expenses/pay-bills", purpose: "Pay several bills at once", milestone: "M4" },
+  { id: "S32", title: "Expense", path: "/expenses/expenses/new", purpose: "Record money already spent", milestone: "M4" },
+  { id: "S33", title: "Vendor credit", path: "/expenses/vendor-credits/new", purpose: "Record a credit from a vendor", milestone: "M4" },
+  { id: "S34", title: "Purchase order", path: "/expenses/purchase-orders/new", purpose: "Order from a vendor", milestone: "M8" },
+  { id: "S35", title: "Journal entry", path: "/accounting/journal-entries/new", purpose: "Manual debits and credits", milestone: "M2" },
+  { id: "S36", title: "Transfer", path: "/accounting/transfers/new", purpose: "Move money between your accounts", milestone: "M2" },
+  { id: "S37", title: "Bank deposit", path: "/sales/deposits/new", purpose: "Group received payments into one deposit", milestone: "M3" },
+  { id: "S38", title: "Recurring transactions", path: "/settings/recurring", purpose: "Templates that run on a schedule", milestone: "M7" },
+  { id: "S39", title: "Reports", path: "/reports", purpose: "Find a report", milestone: "M1", built: true },
+  { id: "S40", title: "Report", path: "/reports/[key]", purpose: "Read, slice and export a report", milestone: "M1", built: true },
+  { id: "S41", title: "Sales tax", path: "/taxes", purpose: "What you owe each tax agency and when", milestone: "M7" },
+  { id: "S42", title: "Sales tax setup", path: "/taxes/setup", purpose: "Agencies, rates and combined rates", milestone: "M7" },
+  { id: "S43", title: "Settings", path: "/settings", purpose: "Company details, preferences and closing the books", milestone: "M2" },
+  { id: "S44", title: "Invoice styles", path: "/settings/form-styles", purpose: "Logo, colours and fields on your documents", milestone: "M7" },
+  { id: "S45", title: "Users", path: "/settings/users", purpose: "Who can use these books and what they can do", milestone: "M7" },
+  { id: "S46", title: "Audit log", path: "/settings/audit-log", purpose: "Every change, who made it and when", milestone: "M2" },
+  { id: "S47", title: "Import data", path: "/settings/import", purpose: "Bring in customers, vendors, items or accounts from a file", milestone: "M7" },
+  { id: "S48", title: "Budgets", path: "/reports/budgets", purpose: "Plan against actuals", milestone: "M8" },
+  { id: "S49", title: "Projects", path: "/projects", purpose: "Income and costs per job", milestone: "M8" },
+  { id: "S50", title: "Classes and locations", path: "/settings/lists/classes", purpose: "Tags for slicing reports", milestone: "M8" },
+  { id: "S51", title: "Lists", path: "/settings/lists", purpose: "Terms, payment methods and other lists", milestone: "M7" },
+  { id: "S52", title: "Attachments", path: "/settings/lists/attachments", purpose: "Every uploaded document", milestone: "M4" },
+  { id: "S53", title: "Time entry", path: "/time/new", purpose: "Record billable hours", milestone: "M8" },
+  { id: "S54", title: "Inventory adjustment", path: "/inventory/adjustments/new", purpose: "Correct quantities on hand", milestone: "M8" },
+  { id: "S55", title: "Statements", path: "/sales/statements/new", purpose: "Send customers a statement of their account", milestone: "M7" },
+];
+
+/** match a URL path to a screen; [param] segments match anything */
+export function screenForPath(pathname: string): Screen | undefined {
+  const parts = pathname.replace(/\/+$/, "").split("/");
+  return SCREENS.find((s) => {
+    const p = s.path.split("/");
+    return p.length === parts.length && p.every((seg, i) => seg.startsWith("[") || seg === parts[i]);
+  });
+}
+
+export const NAV: { label?: string; items: { label: string; href: string; icon: string }[] }[] = [
+  { items: [{ label: "Home", href: "/", icon: "home" }] },
+  {
+    label: "Money",
+    items: [
+      { label: "Banking", href: "/banking", icon: "bank" },
+      { label: "Sales", href: "/sales", icon: "receipt" },
+      { label: "Customers", href: "/sales/customers", icon: "users" },
+      { label: "Expenses", href: "/expenses/vendors", icon: "file" },
+    ],
+  },
+  {
+    label: "Books",
+    items: [
+      { label: "Reports", href: "/reports", icon: "chart" },
+      { label: "Chart of accounts", href: "/accounting/accounts", icon: "list" },
+      { label: "Reconcile", href: "/reconcile", icon: "check" },
+      { label: "Sales tax", href: "/taxes", icon: "percent" },
+    ],
+  },
+];
+
+export const CREATE_MENU = [
+  { heading: "Customers", items: [
+    { label: "Invoice", href: "/sales/invoices/new" }, { label: "Receive payment", href: "/sales/payments/new" },
+    { label: "Estimate", href: "/sales/estimates/new" }, { label: "Sales receipt", href: "/sales/receipts/new" },
+    { label: "Credit memo", href: "/sales/credit-memos/new" }, { label: "Statement", href: "/sales/statements/new" },
+  ] },
+  { heading: "Vendors", items: [
+    { label: "Expense", href: "/expenses/expenses/new" }, { label: "Bill", href: "/expenses/bills/new" },
+    { label: "Pay bills", href: "/expenses/pay-bills" }, { label: "Vendor credit", href: "/expenses/vendor-credits/new" },
+    { label: "Purchase order", href: "/expenses/purchase-orders/new" },
+  ] },
+  { heading: "Other", items: [
+    { label: "Bank deposit", href: "/sales/deposits/new" }, { label: "Transfer", href: "/accounting/transfers/new" },
+    { label: "Journal entry", href: "/accounting/journal-entries/new" }, { label: "Time entry", href: "/time/new" },
+    { label: "Inventory adjustment", href: "/inventory/adjustments/new" },
+  ] },
+];

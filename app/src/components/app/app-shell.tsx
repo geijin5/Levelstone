@@ -1,0 +1,123 @@
+"use client";
+import * as React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BarChart3, CheckSquare, FileText, Home, Landmark, ListTree, Menu, Percent, Plus, Receipt, Search, Settings, Users, X } from "lucide-react";
+import { Button, CreateMenuPanel, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Sidebar, SidebarGroup, cn, focusRing } from "@/components/ui";
+import { CREATE_MENU, NAV } from "@/lib/screens";
+
+const ICONS: Record<string, React.ReactNode> = {
+  home: <Home />, bank: <Landmark />, receipt: <Receipt />, users: <Users />, file: <FileText />,
+  chart: <BarChart3 />, list: <ListTree />, check: <CheckSquare />, percent: <Percent />,
+};
+
+/** longest nav href that prefixes the current path is the active one */
+function activeHrefFor(pathname: string) {
+  const hrefs = NAV.flatMap((g) => g.items.map((i) => i.href));
+  return hrefs
+    .filter((h) => (h === "/" ? pathname === "/" : pathname === h || pathname.startsWith(h + "/")))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+/** reads the URL, so it lives under <Suspense> (Cache Components); the fallback is the same nav without a highlight */
+function ActiveNavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  return <NavLinks onNavigate={onNavigate} active={activeHrefFor(usePathname() ?? "/")} />;
+}
+
+function Nav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <React.Suspense fallback={<NavLinks onNavigate={onNavigate} />}>
+      <ActiveNavLinks onNavigate={onNavigate} />
+    </React.Suspense>
+  );
+}
+
+function CloseOnNavigate({ onNavigate }: { onNavigate: () => void }) {
+  const pathname = usePathname();
+  React.useEffect(() => { onNavigate(); }, [pathname, onNavigate]);
+  return null;
+}
+
+function NavLinks({ onNavigate, active }: { onNavigate?: () => void; active?: string }) {
+  return (
+    <>
+      {NAV.map((g, gi) => {
+        const items = g.items.map((i) => (
+          <Link
+            key={i.href}
+            href={i.href}
+            onClick={onNavigate}
+            aria-current={active === i.href ? "page" : undefined}
+            className={cn(
+              "flex h-control-md items-center gap-3 rounded-md px-3 text-sm text-fg hover:bg-surface-sunken",
+              "aria-[current=page]:bg-nav-active aria-[current=page]:font-semibold aria-[current=page]:text-accent",
+              focusRing,
+            )}
+          >
+            <span aria-hidden className="[&>svg]:size-4">{ICONS[i.icon]}</span>
+            {i.label}
+          </Link>
+        ));
+        return g.label ? <SidebarGroup key={gi} label={g.label}>{items}</SidebarGroup> : <React.Fragment key={gi}>{items}</React.Fragment>;
+      })}
+    </>
+  );
+}
+
+export function AppShell({ company, children }: { company: React.ReactNode; children: React.ReactNode }) {
+  const [drawer, setDrawer] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const closeAll = React.useCallback(() => { setDrawer(false); setCreateOpen(false); }, []);
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <React.Suspense fallback={null}><CloseOnNavigate onNavigate={closeAll} /></React.Suspense>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-(--ds-z-toast) focus:rounded-md focus:bg-bg focus:p-2">
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-(--ds-z-nav) flex h-topbar items-center gap-3 border-b border-border bg-bg px-3 lg:px-4">
+        <IconButton className="lg:hidden" label="Open navigation" icon={<Menu />} onClick={() => setDrawer(true)} aria-expanded={drawer} />
+        <div className="min-w-0 truncate text-sm font-semibold">{company}</div>
+        <Popover open={createOpen} onOpenChange={setCreateOpen}>
+          <PopoverTrigger asChild>
+            <Button size="sm"><Plus aria-hidden className="size-4" />New</Button>
+          </PopoverTrigger>
+          <PopoverContent className="max-h-[80dvh] overflow-auto border-0 p-0 shadow-none">
+            <CreateMenuPanel columns={CREATE_MENU} />
+          </PopoverContent>
+        </Popover>
+        <form action="/search" role="search" className="mx-auto hidden w-full max-w-md md:block">
+          <label htmlFor="global-search" className="sr-only">Search</label>
+          <div className="relative">
+            <Search aria-hidden className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted" />
+            <Input id="global-search" name="q" placeholder="Search transactions, contacts, amounts" className="pl-9" />
+          </div>
+        </form>
+        <div className="ml-auto flex items-center gap-1">
+          <IconButton className="md:hidden" label="Search" icon={<Search />} onClick={() => (window.location.href = "/search")} />
+          <Link href="/settings" aria-label="Settings" title="Settings" className={cn("grid size-control-md place-items-center rounded-md text-fg hover:bg-surface-sunken", focusRing)}>
+            <Settings aria-hidden className="size-4" />
+          </Link>
+        </div>
+      </header>
+
+      <div className="flex flex-1">
+        <div className="sticky top-topbar hidden h-[calc(100dvh-var(--ds-size-topbar))] lg:block">
+          <Sidebar><Nav /></Sidebar>
+        </div>
+        {drawer && (
+          <div className="fixed inset-0 z-(--ds-z-modal) lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+            <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-overlay" onClick={() => setDrawer(false)} />
+            <div className="relative h-full w-sidebar bg-nav-bg shadow-overlay">
+              <div className="flex h-topbar items-center justify-end px-2">
+                <IconButton label="Close navigation" icon={<X />} onClick={() => setDrawer(false)} autoFocus />
+              </div>
+              <Sidebar><Nav onNavigate={() => setDrawer(false)} /></Sidebar>
+            </div>
+          </div>
+        )}
+        <main id="main" className="min-w-0 flex-1">{children}</main>
+      </div>
+    </div>
+  );
+}
