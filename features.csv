@@ -26,12 +26,12 @@ Undeposited funds and bank deposit,sales,must,yes,yes,S37 F06; build: payments a
 Sales receipt,sales,must,yes,yes,S25; build: same line table as invoices; deposit to a bank or Payments to deposit; payment method and reference; PDF
 Credit memo and applying credits,sales,must,yes,yes,"S26 F18; build: applies to open invoices oldest due first, or kept as credit; apply later from the customer or the memo; void releases the invoices"
 Sales transactions list with filters,sales,must,yes,yes,"S27; build: money bar, status (overdue, unpaid, paid, not deposited, void), type, date range, customer or number search; New menu for every sales form"
-Vendors list and detail,expenses,must,yes,no,S28 S29
-Expense check and credit card charge entry,expenses,must,yes,no,S32
-Bill entry with category and item lines,expenses,must,yes,no,S30 F08
-Pay bills in a batch,expenses,must,yes,no,S31 F08
-Vendor credit,expenses,must,yes,no,S33
-Attach files to transactions,expenses,must,yes,no,S52
+Vendors list and detail,expenses,must,yes,yes,"S28 S29; build: list with money bar (overdue, open, paid 30 days), search, inactive toggle, quick Enter bill and Pay links; detail with open, overdue, credit and paid-30 totals, transactions tab, details tab, New transaction menu, apply credit, make inactive (refused while bills are open); accented names sort in place"
+Expense check and credit card charge entry,expenses,must,yes,yes,"S32; build: one form for expense, check (numbered, bank only) and card charge (from a card account); payee optional and can be any vendor or customer; category and product lines; balance shown under Paid from; save and new. Card credits (refunds) not yet"
+Bill entry with category and item lines,expenses,must,yes,partial,"S30 F08; build: vendor terms fill the due date, category and product lines, duplicate bill number per vendor refused, add vendor and product inline, save and new. Missing: editing a saved bill (void and re-enter for now), billable lines"
+Pay bills in a batch,expenses,must,yes,yes,"S31 F08; build: tick bills across vendors, one payment per vendor, part payments, vendor credits used first (oldest), numbered checks in sequence, warning when it's more than the bank balance in your books, overpay refused"
+Vendor credit,expenses,must,yes,yes,"S33; build: category and product lines; applied from its page, the vendor page, or automatically in Pay bills"
+Attach files to transactions,expenses,must,yes,partial,"S52; build: drop zone on every saved purchase, list with download and remove, Attachments page with unlinked uploads and delete; type checked by file bytes in the browser and again on the server, 25 MB cap; local disk in dev, your Supabase Storage bucket in production. Missing: attach on sales forms and while filling a form, signed direct uploads past Vercel's 4.5 MB request limit"
 Bank transactions screen For review Categorized Excluded,banking,must,yes,no,S05 F02
 Import bank transactions from CSV QFX OFX,banking,must,yes,no,S07; phase 1 bank source
 Categorize transaction with split,banking,must,yes,no,F02
@@ -46,7 +46,7 @@ General ledger and transaction detail by account,reports,must,yes,no,S40
 A/R and A/P aging reports,reports,must,yes,no,S40
 Report date ranges drill-down and PDF/CSV export,reports,must,yes,partial,S40 F11; build: date presets and custom range; no drill-down or export
 Home dashboard with bank balances P&L and invoice status,dashboard,should,yes,partial,"S02; build: money owed (open/overdue), book balances of bank accounts, this month's P&L, shortcuts; no live bank balances (no feed yet) or charts"
-Global + New menu,navigation,should,yes,partial,"S03; build: menu with every create action grouped by area; every sales and accounting form works (invoice, payment, sales receipt, credit memo, deposit, journal entry, transfer, customer, product, account); expense, bill and vendor items open stub pages until M4"
+Global + New menu,navigation,should,yes,partial,"S03; build: menu with every create action grouped by area; every sales and accounting form works (invoice, payment, sales receipt, credit memo, deposit, journal entry, transfer, customer, product, account); expense, bill, pay bills, vendor credit and vendor work too (M4); purchase order opens a stub until M8"
 Global search across transactions and contacts,navigation,should,yes,no,S04
 Connect bank via licensed aggregator (Plaid MX Teller),banking,should,yes,no,S06 F01; your own aggregator contract
 Receipt upload and email-in with field extraction,banking,should,yes,no,S09; OCR via your own provider
@@ -66,7 +66,7 @@ Refund receipt,sales,should,yes,no,S26
 Sales tax setup with agencies and combined rates,taxes,should,yes,no,S42 F14
 Sales tax on invoice lines and customer exemptions,taxes,should,yes,no,S21
 Sales tax returns and record tax payment,taxes,should,yes,no,S41 F14
-Vendor 1099 tracking and 1099 summary report,taxes,should,yes,no,report only; no e-file
+Vendor 1099 tracking and 1099 summary report,taxes,should,yes,partial,"build: track-1099 flag and a tax ID stored encrypted (AES-256-GCM, your DATA_ENCRYPTION_KEY) and only ever shown as the last 4; the 1099 summary report is not built yet"
 Company settings (address EIN logo fiscal year accounting method),settings,should,yes,partial,"S43; build: name, legal name, EIN, business type, industry, email, phone, address, fiscal year, report basis, time zone; no logo upload yet (M4 uploads); cash basis reports M6"
 Numbering preferences and custom transaction numbers,settings,should,yes,no,S43 Advanced
 Users and roles (admin standard reports-only accountant),settings,should,yes,partial,"S45 F19; build: 5 roles enforced by RLS and can(), tested per role; no invite or members screen yet (S45)"

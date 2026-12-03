@@ -202,6 +202,17 @@ Evidence: test F04-E18 (`scrollWidth - innerWidth = 109`), screenshot in the tes
 Suspected cause: `break-words` (`overflow-wrap: break-word`) doesn't let a grid or flex item shrink below its longest word; the page header had no wrapping at all.
 Status: fixed in 12a2993 (`wrap-anywhere` everywhere user text is shown, and on the page header).
 
+### BUG-013: Names that start with an accent sort after Z
+
+Severity: S4
+Found: 2026-12-03, while building M4 (seeded vendor list), also present in customers and products since M3.
+Steps: add a customer "Ćurić Studio" and one called "Zephyr". Open Customers.
+Expected: Ćurić sorts with the Cs.
+Actual: it's last, after Zephyr. Same on Products and services and on vendor pickers.
+Evidence: the vendor-list assertion in `test/purchases.test.ts` ("saves a vendor with an encrypted, masked tax ID…": Ćurić before Landlord); e2e M4-V1 (Ćurić before Maple Row).
+Cause: `order by lower(display_name)` compares bytes under the database's C collation.
+Status: fixed in the M4 back-end commit (a01fd17): every name list sorts with `Intl.Collator`.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.

@@ -12,10 +12,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-shots-"));
 const problems = [];
 
 const PASSWORD = "screenshot-password-1";
-const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, SEED_PASSWORD: PASSWORD, DATABASE_URL: "", ...extra }, stdio: "inherit" });
+const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, SEED_PASSWORD: PASSWORD, DATABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", ...extra }, stdio: "inherit" });
 
 async function server(dbDir, port) {
-  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
+  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", SUPABASE_URL: "", FILES_DIR: path.join(dbDir, "..", "files"), DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
   for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${port}/setup`); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   return p;
 }
@@ -115,6 +115,28 @@ await shoot(ctx, base, "S25", "/sales/receipts/new");
 await shoot(ctx, base, "S26", "/sales/credit-memos/new");
 await shoot(ctx, base, "S37", "/sales/deposits/new");
 await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
+// M4 purchases: the seeded vendors, bills and expenses
+{
+  const p = await ctx.newPage();
+  await p.goto(base + "/expenses/vendors", { waitUntil: "networkidle" });
+  const vendorHref = await p.getByRole("link", { name: /^Ćurić Paper/ }).first().getAttribute("href");
+  await p.goto(base + "/expenses?type=bill", { waitUntil: "networkidle" });
+  const billHref = await p.getByRole("table").getByRole("link").first().getAttribute("href");
+  await p.goto(base + "/expenses?type=bill_payment", { waitUntil: "networkidle" });
+  const payHref2 = await p.getByRole("table").getByRole("link").first().getAttribute("href");
+  await p.close();
+  await shoot(ctx, base, "S28", "/expenses/vendors");
+  await shoot(ctx, base, "S29", vendorHref);
+  await shoot(ctx, base, "S29-edit", vendorHref + "/edit");
+  await shoot(ctx, base, "S30", "/expenses/bills/new");
+  await shoot(ctx, base, "S30-view", billHref);
+  await shoot(ctx, base, "S31", "/expenses/pay-bills", async (pg) => { await pg.getByRole("checkbox", { name: /^Ćurić/ }).first().check(); });
+  await shoot(ctx, base, "S31-view", payHref2);
+  await shoot(ctx, base, "S32", "/expenses/expenses/new");
+  await shoot(ctx, base, "S32-list", "/expenses");
+  await shoot(ctx, base, "S33", "/expenses/vendor-credits/new");
+  await shoot(ctx, base, "S52", "/settings/lists/attachments");
+}
 {
   const stranger = await browser.newContext();
   await shoot(stranger, base, "S22", payLink);

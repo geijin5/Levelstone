@@ -86,3 +86,30 @@ Testing note: the e2e server runs `next start` on the last production build, so 
 Known small gap: the invoice line table still scrolls sideways inside its box on phones (as on S35).
 
 Must-haves: 21 of 46 done (was 14). Parity 37.7 (was 29.4).
+
+## M4 purchases (/replica-build, 2026-12-03)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S28 vendors | 2026-12-03 | done | CSV import (S47), bulk actions | sorting: Postgres `lower()` put "Ćurić" after "Z"; every name list now sorts with `Intl.Collator` (BUG-013, also fixed for customers and products) |
+| S29 vendor | 2026-12-03 | done | 1099 summary report, notes history, attachments on the vendor | the tax ID is never sent back to the browser, only its last four; a blank field keeps the stored one |
+| S30 bill | 2026-12-03 | partial | edit after saving (void and re-enter), billable lines, recurring bills (M7) | one money-out engine posts bills, expenses, checks, card charges and vendor credits; a duplicate bill number is per vendor, not per company |
+| S31 pay bills | 2026-12-03 | done | print checks, pay by card credit | one payment per vendor across many bills, credits first, check numbers in sequence, all in one database transaction with the bills locked, so two tabs can't overpay; on phones the row needed its own layout |
+| S32 expense | 2026-12-03 | partial | card credits (refunds), edit after saving, billable lines | check vs expense vs card charge is decided by the account, not a separate form |
+| S33 vendor credit | 2026-12-03 | done | refund of a credit (money back from the vendor) | none |
+| S52 attachments | 2026-12-03 | partial | attach on sales forms and while filling a form; signed direct uploads (Vercel caps a request at 4.5 MB, so files over that need them before deploy) | uploads go through a route, not a server action (actions cap bodies at 1 MB); the file type is decided by its bytes, in the browser first (so a refused file isn't uploaded) and again on the server; downloads are always "attachment" with a sandbox policy, or a 60-second signed URL from your own Supabase bucket |
+
+Expenses list: every money-out transaction with type, status, date and payee filters and a money bar
+(overdue, not yet due, paid in 30 days). Nav: Expenses and Vendors.
+
+Keys (in `.env.example`, values yours): `DATA_ENCRYPTION_KEY` (encrypts vendor tax IDs; production
+refuses to start encrypting without it), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+`SUPABASE_BUCKET` (a private bucket). Without Supabase keys, files stay in `.data/files`.
+
+Seed: four vendors (one with an accented name, one 1099 contractor), bills (overdue, partly paid,
+paid, not yet due), a vendor credit, card charges, a check and a payee-less expense.
+
+Tests: 11 new browser tests (`e2e/m4-purchases.spec.ts`), 15 new unit tests; 149 browser and 95 unit
+tests pass.
+
+Must-haves: 25 of 46 done (was 21), 2 more partial. Parity 45.1 (was 37.7).
