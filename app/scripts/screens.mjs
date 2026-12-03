@@ -78,6 +78,17 @@ await probe.goto(base + "/sales/customers");
 const payHref = await probe.getByRole("link", { name: /Receive payment/ }).nth(1).getAttribute("href");
 await probe.goto(base + "/accounting/accounts");
 const registerHref = await probe.getByRole("link", { name: "Checking", exact: true }).getAttribute("href");
+// M3: a customer page, and an invoice sent to them so there's a customer-view link
+await probe.goto(base + "/sales/customers");
+const customerHref = await probe.locator('tbody a[href^="/sales/customers/"]').first().getAttribute("href");
+await probe.goto(base + invoiceHref);
+await probe.getByRole("button", { name: /^Send/ }).click();
+await probe.getByRole("dialog").getByLabel(/^To/).fill("billing@example.test");
+await probe.getByRole("dialog").getByRole("button", { name: "Send" }).click();
+await probe.getByRole("dialog").waitFor({ state: "hidden" });
+const outDir = path.join(seeded, "..", "outbox");
+const sent = fs.readdirSync(outDir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(outDir, f), "utf8"))).find((m) => m.tag === "invoice");
+const payLink = new URL(sent.links.find((l) => l.includes("/pay/"))).pathname;
 await probe.close();
 await shoot(ctx, base, "S02", "/");
 await shoot(ctx, base, "S13", "/accounting/accounts");
@@ -95,6 +106,20 @@ await shoot(ctx, base, "S35", "/accounting/journal-entries/new");
 await shoot(ctx, base, "S36", "/accounting/transfers/new");
 await shoot(ctx, base, "S43", "/settings");
 await shoot(ctx, base, "S46", "/settings/audit-log");
+await shoot(ctx, base, "S17", customerHref);
+await shoot(ctx, base, "S18", "/sales/customers/new");
+await shoot(ctx, base, "S19", "/sales/products");
+await shoot(ctx, base, "S20", "/sales/products/new");
+await shoot(ctx, base, "S21-edit", invoiceHref + "/edit");
+await shoot(ctx, base, "S25", "/sales/receipts/new");
+await shoot(ctx, base, "S26", "/sales/credit-memos/new");
+await shoot(ctx, base, "S37", "/sales/deposits/new");
+await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
+{
+  const stranger = await browser.newContext();
+  await shoot(stranger, base, "S22", payLink);
+  await stranger.close();
+}
 await shoot(ctx, base, "stub", "/banking");
 await shoot(ctx, base, "account", "/account");
 await browser.close();

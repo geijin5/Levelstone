@@ -10,22 +10,22 @@ Double-entry ledger posting for every transaction,accounting,must,yes,yes,hard p
 Account register with running balance,accounting,must,yes,partial,"S15; build: every line with running balance, date filter, C/R column, links to each transaction; no inline edit row yet"
 Journal entry with balance check,accounting,must,yes,yes,"S35 F12; build: debit/credit lines, live difference, auto-balance on new line, A/R and A/P lines need a name, adjusting flag, save and new; on phones the line table scrolls sideways"
 Transfer between accounts,accounting,must,yes,yes,"S36; build: between bank, card, asset, liability and equity accounts"
-Void and delete transactions with ledger reversal,accounting,must,yes,partial,"all forms; build: void and delete for invoices, payments, journal entries and transfers; refused while payments or deposits depend on it; closing password inside a closed period; no edit-and-repost of a saved invoice yet"
+Void and delete transactions with ledger reversal,accounting,must,yes,partial,"all forms; build: void and delete for invoices, payments, sales receipts, credit memos, deposits, journal entries and transfers; refused while payments or deposits depend on it; closing password inside a closed period; saved invoices can be edited and re-posted; payments, receipts and credits can't be edited yet (void and redo)"
 Close the books with closing date and password,accounting,must,yes,yes,"S43 F13; build: closing date + password (scrypt, server-only); posting, voiding and deleting in the closed period need it; overrides flagged in the audit log"
 Audit log of every change,accounting,must,yes,yes,"S46; build: database trigger records every change; screen lists who, when, what changed, overrides; admins and accountants only"
-Customers list with money bar,sales,must,yes,partial,S16; build: list with open and overdue balances and search; money bar is on Sales
-Customer detail with transaction history,sales,must,yes,no,S17
-Customer form with terms and tax status,sales,must,yes,no,S18
-Products and services (service and non-inventory),sales,must,yes,partial,S19 S20; build: created inline from the invoice; no S19/S20 screens yet
-Invoice create edit send by email,sales,must,yes,partial,S21 F04; build: create only; no edit or email yet
-Invoice PDF,sales,must,yes,no,own template design
-Invoice statuses (draft sent viewed partial paid overdue voided),sales,must,yes,partial,S27; build: open partial paid overdue; no sent/viewed/voided yet
+Customers list with money bar,sales,must,yes,yes,"S16; build: list with open and overdue balances per customer, overdue and open totals above the list, search, show inactive, links to S17"
+Customer detail with transaction history,sales,must,yes,yes,"S17; build: open, overdue and unused-credit totals; apply credit; every transaction with status; details tab; new transaction menu; make inactive (refused while they owe)"
+Customer form with terms and tax status,sales,must,yes,partial,"S18; build: names, display name (unique, follows the name until typed), several emails, phone, billing and shipping address, terms (used on new invoices), payment method, notes; no tax exemption yet (sales tax is M6)"
+Products and services (service and non-inventory),sales,must,yes,yes,"S19 S20; build: list with search and show inactive, create and edit, selling and buying sides with accounts, price fills invoice lines, unique name and SKU"
+Invoice create edit send by email,sales,must,yes,yes,"S21 F04; build: create, edit (lines and postings rewritten; can't go below what's paid; customer locked once paid), send by email with a fresh link and the PDF, one copy per recipient, send history, retries and a failure log"
+Invoice PDF,sales,must,yes,partial,"own layout with pdf-lib; invoices, sales receipts and credit memos; multi-page; download from the view page and the customer link; standard PDF fonts only, so emoji and non-Latin text print as ?; no logo or form styles yet"
+Invoice statuses (draft sent viewed partial paid overdue voided),sales,must,yes,partial,"S27; build: open, sent, viewed (first open of the link by someone outside the books), partial, paid, overdue, void; no drafts (an invoice is saved straight into the books)"
 Payment terms and due date calculation,sales,must,yes,yes,Term entity; build: 4 starter terms; due date follows the terms
 Receive payment applied to one or more invoices,sales,must,yes,yes,"S24 F06; build: auto-apply oldest first, manual amounts, credit left over"
-Undeposited funds and bank deposit,sales,must,yes,partial,S37 F06; build: payments can wait in Payments to deposit; deposit screen S37 not built
-Sales receipt,sales,must,yes,no,S25
-Credit memo and applying credits,sales,must,yes,no,S26 F18
-Sales transactions list with filters,sales,must,yes,yes,S27; build: money bar plus overdue/unpaid/paid filters
+Undeposited funds and bank deposit,sales,must,yes,yes,S37 F06; build: payments and sales receipts wait in Payments to deposit; deposit picks any of them into a bank account as one deposit; voiding or deleting the deposit puts them back
+Sales receipt,sales,must,yes,yes,S25; build: same line table as invoices; deposit to a bank or Payments to deposit; payment method and reference; PDF
+Credit memo and applying credits,sales,must,yes,yes,"S26 F18; build: applies to open invoices oldest due first, or kept as credit; apply later from the customer or the memo; void releases the invoices"
+Sales transactions list with filters,sales,must,yes,yes,"S27; build: money bar, status (overdue, unpaid, paid, not deposited, void), type, date range, customer or number search; New menu for every sales form"
 Vendors list and detail,expenses,must,yes,no,S28 S29
 Expense check and credit card charge entry,expenses,must,yes,no,S32
 Bill entry with category and item lines,expenses,must,yes,no,S30 F08
@@ -55,7 +55,7 @@ Undo a reconciliation,banking,should,yes,no,S12
 Finish reconciliation with adjusting entry,banking,should,yes,no,help article 8
 Warn on editing reconciled transactions,banking,should,yes,no,hard part 3
 Estimates with accept and convert to invoice,sales,should,yes,no,S23 F07
-Online invoice payment page (card and ACH via Stripe),sales,should,yes,partial,S22 F05; replaces QuickBooks Payments; build: Stripe webhook records card/ACH payments into clearing and pays the invoice (signed-event tests); no pay page or PaymentIntent route yet (M7)
+Online invoice payment page (card and ACH via Stripe),sales,should,yes,partial,"S22 F05; build: customer view by private link (no login, token hashed), PDF download, view tracking, phone layout; the Stripe webhook records card/ACH payments; no Pay button or PaymentIntent route yet (M7)"
 Payment payout matching with fees,sales,should,yes,no,F05
 Automatic invoice reminders and late fees,sales,should,yes,no,S43 Sales
 Recurring transactions (scheduled reminder unscheduled),sales,should,yes,no,S38 F16
