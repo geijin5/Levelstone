@@ -46,7 +46,7 @@ async function main() {
     return;
   }
   const db = userDb(base, userId);
-  const co = await createCompany(db, { name: "Juniper Lane Design Co.", timezone: "America/Chicago", industry: "Design studio" });
+  const co = await createCompany(db, { name: process.env.SEED_COMPANY ?? "Juniper Lane Design Co.", timezone: "America/Chicago", industry: "Design studio" });
   const today = companyToday({ timezone: "America/Chicago" });
   const acct = async (name: string) => (await db.query<{ id: string }>(`select id from accounts where company_id = $1 and name = $2`, [co, name])).rows[0].id;
   const services = await acct("Service income");
@@ -96,7 +96,7 @@ async function main() {
   // not due yet
   await inv(c.north, 1, [{ itemId: i.hours, qty: "10", rate: "12500" }, { itemId: i.hours, qty: "0.25", rate: "12500", description: "Quick fix to the order form" }]);
 
-  console.log(`Seeded "Juniper Lane Design Co." (today is ${today} in America/Chicago).`);
+  console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);
   await base.close();
 }

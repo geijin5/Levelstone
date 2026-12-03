@@ -1,0 +1,80 @@
+import fs from "node:fs";
+import path from "node:path";
+import { test as base, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { USERS } from "./global-setup";
+
+export { expect, USERS };
+
+/**
+ * Every test fails on a console error, an uncaught page error, or any 5xx response.
+ * Expected 404s (not-found pages) are the only console noise allowed.
+ */
+export const test = base.extend<{ guard: void }>({
+  guard: [
+    async ({ page }, use) => {
+      const problems: string[] = [];
+      page.on("console", (m) => {
+        if (m.type() === "error" && !/status of 404/.test(m.text())) problems.push(`console: ${m.text()}`);
+      });
+      page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+      page.on("response", (r) => { if (r.status() >= 500) problems.push(`${r.status()} ${r.request().method()} ${r.url()}`); });
+      await use();
+      expect(problems, "console errors, page errors or 5xx responses").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+/** a signed-in page for one of the seeded users */
+export const asDemo = { storageState: USERS.demo.state };
+export const asSecond = { storageState: USERS.second.state };
+
+/** WCAG 2.1 A/AA scan of what's on screen now */
+export async function expectAccessible(page: Page) {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const summary = r.violations.map((v) => `${v.impact} ${v.id}: ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  expect(summary, `axe on ${page.url()}`).toEqual([]);
+}
+
+export async function expectNoSideScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(1);
+}
+
+const OUTBOX = path.resolve("e2e", ".outbox");
+/** newest captured email to this address (the e2e server writes them as JSON) */
+export async function lastEmail(to: string): Promise<{ subject: string; text: string; links: string[] }> {
+  for (let i = 0; i < 50; i++) {
+    const files = fs.existsSync(OUTBOX) ? fs.readdirSync(OUTBOX).filter((f) => f.endsWith(".json")).sort().reverse() : [];
+    for (const f of files) {
+      const m = JSON.parse(fs.readFileSync(path.join(OUTBOX, f), "utf8"));
+      if (m.to === to) return m;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no email to ${to}`);
+}
+
+let n = 0;
+/** a unique address per call, so specs can sign up without colliding */
+export const freshEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-${++n}@example.test`;
+
+/** sign up through the UI and confirm via the captured email; ends on /setup */
+export async function signUpAndConfirm(page: Page, email: string, password = "a long e2e password") {
+  await page.goto("/sign-up");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/check-email?for=sign-up");
+  await page.goto((await lastEmail(email)).links[0]);
+  await page.getByRole("button", { name: "Confirm and continue" }).click();
+  await page.waitForURL("**/setup");
+}
+
+/** invoice count for a customer, read from the Sales list */
+export async function invoiceRowsFor(page: Page, customer: string) {
+  await page.goto("/sales?type=invoice");
+  await page.getByRole("table").or(page.getByText(/No sales yet|Nothing here/)).first().waitFor(); // rows stream in after the shell
+  return page.getByRole("row").filter({ hasText: customer }).count();
+}
