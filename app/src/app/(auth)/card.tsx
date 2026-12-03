@@ -9,4 +9,4 @@ export function AuthCard({ title, intro, children }: { title: string; intro?: Re
 }
 
 /** placeholder while a page that reads the URL or cookie streams in */
-export const CardSkeleton = () => <div aria-busy="true" aria-label="Loading" className="h-80 animate-pulse rounded-lg bg-surface-sunken" />;
+export const CardSkeleton = () => <div role="status" aria-busy="true" aria-label="Loading" className="h-80 animate-pulse rounded-lg bg-surface-sunken" />;

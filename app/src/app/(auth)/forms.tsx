@@ -22,7 +22,7 @@ export function SignUpForm() {
         <Input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} />
       </Field>
       <Button type="submit" loading={pending}>Create account</Button>
-      <p className="text-sm text-muted">Already have one? <Link className="text-accent hover:underline" href="/sign-in">Sign in</Link></p>
+      <p className="text-sm text-muted">Already have one? <Link className="text-accent underline underline-offset-2" href="/sign-in">Sign in</Link></p>
     </form>
   );
 }
@@ -44,7 +44,7 @@ export function SignInForm({ next }: { next?: string }) {
         <Link className="text-accent hover:underline" href="/sign-in/link">Email me a sign-in link instead</Link>
         <Link className="text-accent hover:underline" href="/forgot-password">Forgot your password?</Link>
       </div>
-      <p className="text-sm text-muted">New here? <Link className="text-accent hover:underline" href="/sign-up">Create an account</Link></p>
+      <p className="text-sm text-muted">New here? <Link className="text-accent underline underline-offset-2" href="/sign-up">Create an account</Link></p>
     </form>
   );
 }

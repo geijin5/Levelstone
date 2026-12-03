@@ -73,7 +73,7 @@ export function FormShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div className="flex min-h-full flex-col bg-surface">
       <header className="flex h-form-header shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
         <div className="flex items-baseline gap-3">
           <h1 className="text-lg">{title}</h1>
@@ -82,8 +82,10 @@ export function FormShell({
         {balance && <div className="text-right">{balance}</div>}
       </header>
       {banner && <div className="px-6 pt-4">{banner}</div>}
-      <main className="flex-1 overflow-y-auto px-6 py-5">{children}</main>
-      <footer className="flex h-form-footer shrink-0 items-center justify-between gap-3 border-t border-border bg-bg px-6">
+      {/* not <main>: the app shell already has the page's one main landmark */}
+      <div className="flex-1 px-6 py-5">{children}</div>
+      {/* pinned to the bottom of the screen so Save is always in reach, however long the form */}
+      <footer className="sticky bottom-0 z-(--ds-z-nav) flex h-form-footer shrink-0 items-center justify-between gap-3 border-t border-border bg-bg px-6">
         <div className="flex items-center gap-2">{footerLeft}</div>
         <div className="flex items-center gap-2">{footerRight}</div>
       </footer>

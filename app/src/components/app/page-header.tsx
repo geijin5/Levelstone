@@ -19,7 +19,7 @@ export function PageBody({ children, className = "" }: { children: React.ReactNo
 /** skeleton used as the Suspense fallback for list pages */
 export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">
+    <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex gap-4">
           <div className="h-5 w-24 animate-pulse rounded-sm bg-surface-sunken" />

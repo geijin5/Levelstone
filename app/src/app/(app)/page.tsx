@@ -68,7 +68,7 @@ async function Dashboard() {
 
 function DashboardSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="grid gap-6 lg:grid-cols-3">
+    <div role="status" aria-busy="true" aria-label="Loading" className="grid gap-6 lg:grid-cols-3">
       <Skeleton className="h-36 lg:col-span-3" /><Skeleton className="h-48" /><Skeleton className="h-48" /><Skeleton className="h-48" />
     </div>
   );

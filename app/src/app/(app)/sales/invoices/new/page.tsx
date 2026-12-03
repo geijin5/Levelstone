@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isUuid } from "@/lib/util/periods";
 import { Suspense } from "react";
 import { appContext } from "@/lib/context";
 import { listAccounts, listContacts, listItems, listTerms } from "@/lib/services/lists";
@@ -22,12 +23,12 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   const incomeAccounts = accounts
     .filter((a) => a.account_type === "income" || a.account_type === "other_income")
     .sort((a, b) => Number(!!a.system_role) - Number(!!b.system_role));
-  const savedNo = sp.saved
+  const savedNo = isUuid(sp.saved)
     ? (await db.query<{ doc_number: string }>(`select doc_number from transactions where id = $1 and company_id = $2`, [sp.saved, company.id])).rows[0]?.doc_number
     : null;
   return (
     <InvoiceForm
-      key={sp.saved ?? "new"}
+      key={isUuid(sp.saved) ? sp.saved : "new"}
       customers={customers.map((c) => ({ value: c.id, label: c.display_name, hint: c.open_cents ? `owes ${formatMoney(c.open_cents)}` : undefined }))}
       incomeAccounts={incomeAccounts.map((a) => ({ id: a.id, name: a.name }))}
       items={items.map((i) => ({ id: i.id, name: i.name, description: i.sales_description, priceCents: i.unit_price_cents }))}

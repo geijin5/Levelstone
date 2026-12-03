@@ -23,9 +23,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-col gap-4 text-sm">
         <MailCheck aria-hidden className="size-8 text-accent" />
         <p>{COPY[kind] ?? COPY["sign-in"]}</p>
-        <p className="text-muted">Nothing after a few minutes? Check your spam folder, or <Link className="text-accent hover:underline" href={kind === "reset" ? "/forgot-password" : "/sign-in/link"}>try again</Link>.</p>
+        <p className="text-muted">Nothing after a few minutes? Check your spam folder, or <Link className="text-accent underline underline-offset-2" href={kind === "reset" ? "/forgot-password" : "/sign-in/link"}>try again</Link>.</p>
         {outboxEnabled() && process.env.NODE_ENV !== "production" && (
-          <p className="rounded-md bg-surface-sunken p-3 text-xs">Running locally: email isn&rsquo;t sent. Open the <Link className="text-accent hover:underline" href="/dev/outbox">dev outbox</Link>.</p>
+          <p className="rounded-md bg-surface-sunken p-3 text-xs">Running locally: email isn&rsquo;t sent. Open the <Link className="text-accent underline underline-offset-2" href="/dev/outbox">dev outbox</Link>.</p>
         )}
       </div>
     </AuthCard>

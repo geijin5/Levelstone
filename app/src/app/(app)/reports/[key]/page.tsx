@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Hammer } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { balanceSheet, profitAndLoss, type Report } from "@/lib/services/reports";
-import { Amount, Banner, Button, EmptyState, Field, Select, Table, TBody, Td, Tr, buttonStyles, cn, formatDate, inputStyles } from "@/components/ui";
+import { Amount, Banner, Button, EmptyState, Field, Input, Select, Table, TBody, Td, Tr, buttonStyles, cn, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { PRESETS, isIsoDate, rangeFor, type Preset } from "@/lib/util/periods";
 import { REPORTS } from "@/lib/reports-catalog";
@@ -80,11 +80,11 @@ async function ReportBody({ params, searchParams }: { params: Params; searchPara
           </Field>
           {!isBS && (
             <Field label="From">
-              <input type="date" name="from" defaultValue={from} className={cn(inputStyles, "num h-control-md")} />
+              <Input type="date" name="from" defaultValue={from} className="num" />
             </Field>
           )}
           <Field label={isBS ? "As of" : "To"}>
-            <input type="date" name="to" defaultValue={to} className={cn(inputStyles, "num h-control-md")} />
+            <Input type="date" name="to" defaultValue={to} className="num" />
           </Field>
           <Button type="submit" variant="secondary">Run report</Button>
           </div>

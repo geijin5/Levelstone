@@ -9,6 +9,9 @@ const PUBLIC = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // only page loads are redirected here. A form post (server action) with no session must reach the
+  // server, which answers with a redirect the client router follows; a 307 to HTML here breaks it.
+  if (req.method !== "GET" && req.method !== "HEAD") return NextResponse.next();
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : p + "/"))) return NextResponse.next();
   if (req.cookies.has("ledger_session")) return NextResponse.next();
   const url = req.nextUrl.clone();
