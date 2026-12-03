@@ -157,6 +157,27 @@ describe("send and the customer view (S22)", () => {
     await deleteTransaction(db, co, inv);
   });
 
+  it("BUG-010: a retry after one recipient fails doesn't email the others twice", async () => {
+    const inv = await createInvoice(db, co, { customerId: cust, txnDate: today, dueDate: "2027-01-01", lines: [line("1", "2500")] });
+    const sent: string[] = [];
+    let calls = 0;
+    const flaky = { name: "flaky", async send(m: { to: string }) { calls++; if (calls === 2) throw new Error("provider hiccup"); sent.push(m.to); return { id: `m${calls}` }; } };
+    await sendInvoice(db, co, inv, { to: "a@example.test, b@example.test", subject: "S" }, { appUrl: "https://x.test", today, transport: flaky, backoffMs: [1, 1] });
+    expect(sent.sort()).toEqual(["a@example.test", "b@example.test"]);
+    await deleteTransaction(db, co, inv);
+  });
+
+  it("BUG-011: a resend that fails keeps the customer's earlier link working", async () => {
+    const inv = await createInvoice(db, co, { customerId: cust, txnDate: today, dueDate: "2027-01-01", lines: [line("1", "2500")] });
+    const ok = captureTransport();
+    const unique = { name: "unique", send: async (m: Parameters<typeof ok.send>[0]) => { await ok.send(m); return { id: `bug011-${Date.now()}` }; } };
+    await sendInvoice(db, co, inv, { to: "zoe@example.test", subject: "S" }, { appUrl: "https://x.test", today, transport: unique });
+    const token = (ok.sent[0].text.match(/\/pay\/([A-Za-z0-9_-]+)/) ?? [])[1];
+    await expect(sendInvoice(db, co, inv, { to: "zoe@example.test", subject: "Again" }, { appUrl: "https://x.test", today, transport: captureTransport(9), backoffMs: [1, 1] })).rejects.toThrow(/couldn't be sent/);
+    expect((await docByToken(base, token))?.id).toBe(inv);
+    await deleteTransaction(db, co, inv);
+  });
+
   it("the PDF survives long text, emoji and many lines", async () => {
     const inv = await createInvoice(db, co, { customerId: cust, txnDate: today, dueDate: "2027-01-01", lines: Array.from({ length: 60 }, () => ({ itemId: item, qty: "1", rateCents: "100", description: "Very long description ".repeat(30) + "🍰" })) });
     const data = (await docPdfData(db, co, inv, today))!;

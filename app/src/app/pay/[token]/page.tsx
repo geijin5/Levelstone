@@ -42,7 +42,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
       <section className="rounded-lg border border-border bg-bg p-6 shadow-card sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="break-words text-base font-semibold">{d.company}</p>
+            <p className="wrap-anywhere text-base font-semibold">{d.company}</p>
             <address className="text-sm not-italic text-muted">
               {fmtAddress(d.company_address).map((l) => <span key={l} className="block">{l}</span>)}
               {d.company_email && <span className="block">{d.company_email}</span>}
@@ -71,7 +71,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-muted">Billed to</dt>
-            <dd className="break-words">
+            <dd className="wrap-anywhere">
               {d.customer}
               {fmtAddress(d.customer_address).map((l) => <span key={l} className="block text-muted">{l}</span>)}
             </dd>
@@ -91,7 +91,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
                 <Tr key={i}>
                   <Td className="max-w-md">
                     <span className="block font-semibold">{l.item}</span>
-                    {l.description && <span className="block break-words text-muted">{l.description}</span>}
+                    {l.description && <span className="block wrap-anywhere text-muted">{l.description}</span>}
                     {/* on a phone, qty × rate sits under the item instead of in its own columns */}
                     {l.qty && l.rate_cents && <span className="num block text-xs text-muted sm:hidden">{Number(l.qty)} × {formatMoney(Number(l.rate_cents))}</span>}
                   </Td>
@@ -109,7 +109,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
           </Table>
         </div>
 
-        {d.customer_memo && <p className="mt-6 whitespace-pre-wrap break-words text-sm">{d.customer_memo}</p>}
+        {d.customer_memo && <p className="mt-6 whitespace-pre-wrap wrap-anywhere text-sm">{d.customer_memo}</p>}
       </section>
 
       {!paid && !d.voided && (

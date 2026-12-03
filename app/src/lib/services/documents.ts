@@ -3,7 +3,7 @@ import { renderDocPdf, type DocPdf } from "@/lib/pdf/invoice";
 import { getTransport, type Transport } from "@/lib/email/transport";
 import { UserError } from "./lists";
 import { getTransaction } from "./transactions";
-import { fmtAddress, issueViewToken, sendInput, type PublicDoc } from "./sales";
+import { fmtAddress, newViewToken, storeViewToken, sendInput, type PublicDoc } from "./sales";
 import type { z } from "zod";
 
 const money = (c: number | string | null) => (c == null ? "" : (Number(c) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
@@ -64,8 +64,11 @@ export const pdfFileName = (d: DocPdf) => `${d.kind.replace(/\s+/g, "-")}${d.num
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /**
- * Emails an invoice: a fresh customer link plus the PDF attached. Each send is logged in
- * email_messages (status, provider id, error). 3 attempts; a failed send leaves the invoice as it was.
+ * Emails an invoice: a fresh customer link plus the PDF attached, one message per recipient.
+ * Each recipient gets up to 3 attempts on their own, so a retry never repeats a delivered copy.
+ * The new link replaces the old one only once at least one copy went out: a send that fails
+ * completely leaves the invoice, and the customer's earlier link, as they were.
+ * Every send is logged in email_messages (status, provider id, who it didn't reach).
  */
 export async function sendInvoice(
   db: Pick<Db, "transaction" | "query">,
@@ -73,12 +76,12 @@ export async function sendInvoice(
   id: string,
   raw: z.input<typeof sendInput>,
   opts: { appUrl: string; today: string; replyTo?: string | null; transport?: Transport; backoffMs?: number[] },
-): Promise<{ to: string[] }> {
+): Promise<{ to: string[]; failed: string[] }> {
   const input = sendInput.parse(raw);
   const t = await getTransaction(db, companyId, id, opts.today);
   if (!t || t.txn_type !== "invoice") throw new UserError("That invoice no longer exists");
   if (t.status === "voided") throw new UserError("A void invoice can't be sent");
-  const token = await db.transaction((tx) => issueViewToken(tx, companyId, id));
+  const token = newViewToken();
   const data = (await docPdfData(db, companyId, id, opts.today))!;
   const pdf = await renderDocPdf(data);
   const link = `${opts.appUrl}/pay/${token}`;
@@ -90,28 +93,40 @@ export async function sendInvoice(
   const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b1d22">${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>Invoice ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${t.due_date ? `, due ${data.dueDate}` : ""}.</p><p><a href="${link}">View the invoice</a></p><p style="color:#5a606b">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
   const transport = opts.transport ?? getTransport();
   const backoff = opts.backoffMs ?? [250, 1000];
+  const delivered: string[] = [];
+  const failed: string[] = [];
+  let providerId = "";
   let last = "";
-  for (let attempt = 1; attempt <= backoff.length + 1; attempt++) {
-    try {
-      // one message per recipient keeps each customer's address private from the others
-      let providerId = "";
-      for (const to of input.to) {
+  for (const to of input.to) {
+    let ok = false;
+    for (let attempt = 1; attempt <= backoff.length + 1 && !ok; attempt++) {
+      try {
         const r = await transport.send({ to, subject: input.subject, text, html, tag: "invoice", replyTo: opts.replyTo ?? undefined, attachments: [{ name: pdfFileName(data), contentType: "application/pdf", content: pdf }] });
         providerId ||= r.id;
+        ok = true;
+      } catch (e) {
+        last = String((e as Error).message ?? e).slice(0, 400);
+        if (attempt <= backoff.length) await new Promise((res) => setTimeout(res, backoff[attempt - 1]));
       }
-      await db.query(`update email_messages set status = 'sent', sent_at = now(), provider_message_id = $2 where id = $1`, [msg.rows[0].id, providerId || null]);
-      await db.query(
-        `update transactions set sent_at = coalesce(sent_at, now()), bill_email = $3, status = case when status = 'open' then 'sent' else status end where id = $1 and company_id = $2`,
-        [id, companyId, input.to],
-      );
-      return { to: input.to };
-    } catch (e) {
-      last = String((e as Error).message ?? e).slice(0, 500);
-      if (attempt <= backoff.length) await new Promise((r) => setTimeout(r, backoff[attempt - 1]));
     }
+    (ok ? delivered : failed).push(to);
   }
-  await db.query(`update email_messages set status = 'failed', error = $2 where id = $1`, [msg.rows[0].id, last]);
-  throw new UserError("The email couldn't be sent. Nothing was marked as sent. Try again in a minute.");
+  if (delivered.length === 0) {
+    await db.query(`update email_messages set status = 'failed', error = $2 where id = $1`, [msg.rows[0].id, last]);
+    throw new UserError("The email couldn't be sent. Nothing was marked as sent. Try again in a minute.");
+  }
+  await db.transaction(async (tx) => {
+    await storeViewToken(tx, companyId, id, token);
+    await tx.query(
+      `update email_messages set status = 'sent', sent_at = now(), provider_message_id = $2, error = $3 where id = $1`,
+      [msg.rows[0].id, providerId || null, failed.length ? `Not delivered to ${failed.join(", ")}: ${last}` : null],
+    );
+    await tx.query(
+      `update transactions set sent_at = coalesce(sent_at, now()), bill_email = $3, status = case when status = 'open' then 'sent' else status end where id = $1 and company_id = $2`,
+      [id, companyId, input.to],
+    );
+  });
+  return { to: delivered, failed };
 }
 
 /** the latest sends for an invoice, for its view page */

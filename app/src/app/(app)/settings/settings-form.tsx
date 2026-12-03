@@ -70,7 +70,7 @@ export function SettingsForm({ s, entityTypes, hasPassword, canEdit }: { s: Comp
         editing={open === "company"}
         onEdit={edit("company")}
         read={<dl className="grid gap-1 sm:grid-cols-[max-content_1fr] sm:gap-x-6">
-          <dt className="text-muted">Name</dt><dd className="break-words">{s.name}</dd>
+          <dt className="text-muted">Name</dt><dd className="wrap-anywhere">{s.name}</dd>
           <dt className="text-muted">Legal name</dt><dd>{s.legal_name || "Same as the name"}</dd>
           <dt className="text-muted">EIN</dt><dd className="num">{s.ein || "Not set"}</dd>
           <dt className="text-muted">Business type</dt><dd>{s.entity_type ? entityTypes[s.entity_type] : "Not set"}</dd>

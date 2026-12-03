@@ -114,7 +114,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>
         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-          {!isDeposit && <><dt className="text-muted">Customer</dt><dd className="break-words"><Link href={`/sales/customers/${t.contact.id}`} className="text-accent underline-offset-2 hover:underline">{t.contact.display_name}</Link></dd></>}
+          {!isDeposit && <><dt className="text-muted">Customer</dt><dd className="wrap-anywhere"><Link href={`/sales/customers/${t.contact.id}`} className="text-accent underline-offset-2 hover:underline">{t.contact.display_name}</Link></dd></>}
           <dt className="text-muted">Date</dt><dd className="num">{formatDate(t.txn_date)}</dd>
           {t.due_date && <><dt className="text-muted">Due</dt><dd className="num">{formatDate(t.due_date)}{t.terms ? ` (${t.terms})` : ""}</dd></>}
           {(t.txn_type === "payment" || t.txn_type === "sales_receipt" || isDeposit) && t.account && <><dt className="text-muted">Deposited to</dt><dd>{t.account}</dd></>}
@@ -129,7 +129,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
               <TBody>
                 {t.lines.map((l) => (
                   <Tr key={l.line_no}>
-                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.item}</Td><Td className="max-w-md break-words text-muted">{l.description}</Td>
+                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.item}</Td><Td className="max-w-md wrap-anywhere text-muted">{l.description}</Td>
                     <Td numeric>{l.qty ? Number(l.qty).toString() : ""}</Td>
                     <Td numeric>{l.rate_cents ? <Amount cents={Number(l.rate_cents)} /> : ""}</Td>
                     <Td numeric><Amount cents={l.amount_cents} /></Td>
@@ -154,7 +154,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             <ul className="divide-y divide-border rounded-lg border border-border text-sm">
               {history.map((h) => (
                 <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                  <span className="min-w-0 break-words">{h.to_emails.join(", ")}</span>
+                  <span className="min-w-0 wrap-anywhere">{h.to_emails.join(", ")}</span>
                   <span className="text-muted">{h.status === "failed" ? "Didn't send" : `Sent ${formatDate(h.sent_at ?? h.created_at)}`}</span>
                 </li>
               ))}
@@ -164,8 +164,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
 
         {(t.customer_memo || t.private_note) && (
           <dl className="grid gap-4 text-sm sm:grid-cols-2">
-            {t.customer_memo && <div><dt className="text-xs text-muted">Message to the customer</dt><dd className="whitespace-pre-wrap break-words">{t.customer_memo}</dd></div>}
-            {t.private_note && <div><dt className="text-xs text-muted">{isDeposit ? "Memo" : "Internal note"}</dt><dd className="whitespace-pre-wrap break-words">{t.private_note}</dd></div>}
+            {t.customer_memo && <div><dt className="text-xs text-muted">Message to the customer</dt><dd className="whitespace-pre-wrap wrap-anywhere">{t.customer_memo}</dd></div>}
+            {t.private_note && <div><dt className="text-xs text-muted">{isDeposit ? "Memo" : "Internal note"}</dt><dd className="whitespace-pre-wrap wrap-anywhere">{t.private_note}</dd></div>}
           </dl>
         )}
       </PageBody>

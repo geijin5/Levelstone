@@ -172,7 +172,7 @@ export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceU
   redirect(`/sales/invoices/${id}?saved=1`);
 }
 
-export async function emailInvoice(id: string, input: z.input<typeof sendInput>): Promise<ActionResult<{ to: string[] }>> {
+export async function emailInvoice(id: string, input: z.input<typeof sendInput>): Promise<ActionResult<{ to: string[]; failed: string[] }>> {
   try {
     const { db, companyId, user, today } = await ctx();
     await hit(await getBaseDb(), LIMITS.invoiceEmailPerCompany(companyId));

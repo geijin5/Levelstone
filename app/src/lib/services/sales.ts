@@ -493,11 +493,13 @@ export async function createDeposit(db: DbWithTx, companyId: string, raw: z.inpu
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** a fresh link for the customer; only its hash is stored, so each send makes a new one and the old link stops working */
-export async function issueViewToken(tx: Queryable, companyId: string, txnId: string): Promise<string> {
-  const token = randomBytes(32).toString("base64url");
+/** a fresh customer-link token; only its hash is stored, by storeViewToken, once the email went out */
+export const newViewToken = () => randomBytes(32).toString("base64url");
+
+/** points the invoice's customer link at this token; the previous link stops working */
+export async function storeViewToken(tx: Queryable, companyId: string, txnId: string, token: string): Promise<void> {
   const r = await tx.query(`update transactions set public_token_hash = $3 where id = $1 and company_id = $2 and voided_at is null returning id`, [txnId, companyId, hashToken(token)]);
   if (r.rows.length === 0) throw new UserError("A void invoice can't be sent");
-  return token;
 }
 
 export const sendInput = z.object({

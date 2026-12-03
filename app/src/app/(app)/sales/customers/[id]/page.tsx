@@ -94,14 +94,14 @@ async function Detail({ params, searchParams }: Props) {
           </TabsContent>
           <TabsContent value="details">
             <dl className="grid max-w-3xl gap-x-8 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
-              <dt className="text-muted">Name</dt><dd className="break-words">{[c.given_name, c.family_name].filter(Boolean).join(" ") || "—"}</dd>
-              <dt className="text-muted">Company</dt><dd className="break-words">{c.company_name || "—"}</dd>
-              <dt className="text-muted">Email</dt><dd className="break-words">{c.emails.length ? c.emails.join(", ") : "—"}</dd>
+              <dt className="text-muted">Name</dt><dd className="wrap-anywhere">{[c.given_name, c.family_name].filter(Boolean).join(" ") || "—"}</dd>
+              <dt className="text-muted">Company</dt><dd className="wrap-anywhere">{c.company_name || "—"}</dd>
+              <dt className="text-muted">Email</dt><dd className="wrap-anywhere">{c.emails.length ? c.emails.join(", ") : "—"}</dd>
               <dt className="text-muted">Phone</dt><dd>{c.phone || "—"}</dd>
               <dt className="text-muted">Billing address</dt><dd>{billing.length ? billing.map((l) => <span key={l} className="block">{l}</span>) : "—"}</dd>
               <dt className="text-muted">Shipping address</dt><dd>{shipping.length ? shipping.map((l) => <span key={l} className="block">{l}</span>) : billing.length ? "Same as billing" : "—"}</dd>
               <dt className="text-muted">Terms</dt><dd>{c.terms ?? "Your default"}</dd>
-              <dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap break-words">{c.notes || "—"}</dd>
+              <dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap wrap-anywhere">{c.notes || "—"}</dd>
             </dl>
             {canWrite && <Link href={`/sales/customers/${c.id}/edit`} className={`${buttonStyles({ variant: "secondary" })} mt-4`}>Edit details</Link>}
           </TabsContent>

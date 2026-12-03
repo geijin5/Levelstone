@@ -25,7 +25,10 @@ export function SendInvoice({ id, defaultTo, subject, sentBefore, primary }: { i
       const r = await emailInvoice(id, { to, subject: subj, message });
       if (!r.ok) return setError({ message: r.message, field: r.field });
       setOpen(false);
-      toast({ title: `Sent to ${r.data!.to.join(", ")}`, tone: "success" });
+      const { to: sentTo, failed } = r.data!;
+      toast(failed.length
+        ? { title: `Sent to ${sentTo.join(", ")}`, description: `It didn't reach ${failed.join(", ")}. Check the address and send again.`, tone: "warning" }
+        : { title: `Sent to ${sentTo.join(", ")}`, tone: "success" });
     });
   }
 
