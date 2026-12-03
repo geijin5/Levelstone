@@ -11,6 +11,7 @@ export const LIMITS = {
   emailPerAddress: (email: string): Limit => ({ key: `email:to:${email}`, max: 5, windowSec: 60 * 60 }),
   emailPerIp: (ip: string): Limit => ({ key: `email:ip:${ip}`, max: 20, windowSec: 60 * 60 }),
   invoiceEmailPerCompany: (companyId: string): Limit => ({ key: `invoice-email:company:${companyId}`, max: 100, windowSec: 60 * 60 }),
+  uploadsPerCompany: (companyId: string): Limit => ({ key: `uploads:company:${companyId}`, max: 300, windowSec: 60 * 60 }),
   passwordCheckPerUser: (userId: string): Limit => ({ key: `password:user:${userId}`, max: 10, windowSec: 15 * 60 }),
 };
 

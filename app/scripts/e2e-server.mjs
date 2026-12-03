@@ -10,7 +10,7 @@ const root = path.resolve(".data", "e2e");
 const outbox = path.resolve("e2e", ".outbox");
 fs.rmSync(root, { recursive: true, force: true });
 fs.rmSync(outbox, { recursive: true, force: true });
-const env = { ...process.env, PGLITE_DIR: path.join(root, "db"), DATABASE_URL: "", POSTMARK_SERVER_TOKEN: "" };
+const env = { ...process.env, PGLITE_DIR: path.join(root, "db"), DATABASE_URL: "", POSTMARK_SERVER_TOKEN: "", FILES_DIR: path.join(root, "files"), SUPABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=" };
 const seed = (extra) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...env, ...extra }, stdio: "inherit" });
 seed({ SEED_EMAIL: "demo@example.test", SEED_PASSWORD: "e2e-demo-password" });
 seed({ SEED_EMAIL: "second@example.test", SEED_PASSWORD: "e2e-second-password", SEED_COMPANY: "Second Shop" });

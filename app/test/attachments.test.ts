@@ -1,0 +1,54 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { BaseDb, Db } from "@/lib/db/core";
+import { asUser, freshDb, makeUser } from "./helpers";
+import { createCompany } from "@/lib/services/company";
+import { cleanName, deleteAttachment, listAttachments, openAttachment, saveAttachment, sniff } from "@/lib/services/attachments";
+
+let base: BaseDb;
+let a: Db;
+let b: Db;
+let coA: string;
+let coB: string;
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+
+beforeAll(async () => {
+  process.env.FILES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-files-"));
+  delete process.env.SUPABASE_URL;
+  base = await freshDb();
+  a = asUser(base, await makeUser(base));
+  b = asUser(base, await makeUser(base));
+  coA = await createCompany(a, { name: "Files A", timezone: "America/Chicago" });
+  coB = await createCompany(b, { name: "Files B", timezone: "America/Chicago" });
+});
+
+describe("attachments (S52)", () => {
+  it("knows a file by its bytes, not its name", () => {
+    expect(sniff("x.pdf", Buffer.from("%PDF-1.7\n"))).toBe("application/pdf");
+    expect(sniff("x.pdf", Buffer.from("<html><script>"))).toBeNull();
+    expect(sniff("photo.jpg", PNG)).toBe("image/png");
+    expect(sniff("a.csv", Buffer.from("date,amount\n2026-12-01,4.50\n"))).toBe("text/csv");
+    expect(sniff("a.csv", Buffer.from([0x4d, 0x5a, 0x00, 0x01]))).toBeNull(); // an .exe renamed
+    expect(sniff("a.xlsx", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14]))).toMatch(/spreadsheetml/);
+    expect(cleanName('C:\Users\me\\"receipt"\u0000.pdf')).toBe("receipt.pdf");
+  });
+
+  it("refuses an empty or disguised file on the server, and stores nothing", async () => {
+    await expect(saveAttachment(a, coA, { name: "a.pdf", bytes: Buffer.alloc(0) }, null)).rejects.toThrow(/empty/);
+    await expect(saveAttachment(a, coA, { name: "a.pdf", bytes: Buffer.from("<html>") }, null)).rejects.toThrow(/isn't supported/);
+    expect(await listAttachments(a, coA)).toHaveLength(0);
+  });
+
+  it("keeps a file for its own company only, and deleting removes the blob", async () => {
+    const id = await saveAttachment(a, coA, { name: "logo.png", bytes: PNG }, null);
+    const got = await openAttachment(a, coA, id);
+    expect(got && "bytes" in got.body && got.body.bytes.equals(PNG)).toBe(true);
+    expect(await openAttachment(b, coB, id)).toBeNull();
+    expect(await openAttachment(b, coA, id)).toBeNull(); // RLS, even naming the other company
+    await expect(deleteAttachment(b, coA, id)).rejects.toThrow(/no longer exists/);
+    await deleteAttachment(a, coA, id);
+    expect(fs.existsSync(path.join(process.env.FILES_DIR!, coA, id))).toBe(false);
+  });
+});
