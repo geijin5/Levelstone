@@ -1,4 +1,4 @@
-import { test, expect, expectAccessible, expectNoSideScroll, asDemo } from "./fixtures";
+import { test, expect, expectAccessible, expectNoSideScroll, asDemo, label, seen } from "./fixtures";
 
 // F11 Run the P&L, drill in, export. Drill-down, cash basis, export and saved reports are not
 // built: F11-H2, F11-E1, F11-E2, F11-E4 are blocked.
@@ -14,18 +14,18 @@ test.describe("F11 reports", () => {
     await expectAccessible(page);
     await page.goto("/reports/balance-sheet");
     await expect(page.getByRole("row", { name: /Total assets/ })).toBeVisible();
-    await expect(page.getByText("These books don't balance")).toHaveCount(0);
+    await expect(seen(page, "These books don't balance")).toHaveCount(0);
     await expectAccessible(page);
   });
 
   test("F11-E3 an empty period says so", async ({ page }) => {
     await page.goto("/reports/profit-and-loss?preset=custom&from=2001-01-01&to=2001-12-31");
-    await expect(page.getByText("No activity in this period.")).toBeVisible();
+    await expect(seen(page, "No activity in this period.")).toBeVisible();
   });
 
   test("F11-E5 start after end shows a warning, not an error", async ({ page }) => {
     await page.goto("/reports/profit-and-loss?preset=custom&from=2026-12-31&to=2026-01-01");
-    await expect(page.getByText("The start date is after the end date")).toBeVisible();
+    await expect(seen(page, "The start date is after the end date")).toBeVisible();
   });
 
   test("F11-N1 impossible or junk dates in the URL don't crash", async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe("F11 reports", () => {
 
   test("F11-N2 an unknown report is a not-found page", async ({ page }) => {
     await page.goto("/reports/no-such-report");
-    await expect(page.getByText(/could not be found/i)).toBeVisible();
+    await expect(seen(page, /could not be found/i)).toBeVisible();
   });
 
   test("F11-E6 browser in another time zone sees the same dates", async ({ browser }) => {

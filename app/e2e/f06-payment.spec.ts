@@ -1,4 +1,4 @@
-import { test, expect, expectAccessible, expectNoSideScroll, asDemo } from "./fixtures";
+import { test, expect, expectAccessible, expectNoSideScroll, asDemo, label, seen } from "./fixtures";
 
 // F06 Record a cheque/cash payment and deposit it. The bank deposit (S37) and bank matching (S05)
 // are not built: F06-H2 and F06-E3 are blocked.
@@ -21,24 +21,24 @@ test.describe("F06 receive a payment", () => {
     const id = await customerId(page, "Riverside Community");
     await page.goto(`/sales/payments/new?customer=${id}`);
     await expectAccessible(page);
-    await page.getByLabel("Amount received").fill("100");
-    await page.getByLabel("Amount received").press("Tab");
-    await page.getByLabel("Deposit to").selectOption({ label: "Payments to deposit" });
+    await label(page, "Amount received").fill("100");
+    await label(page, "Amount received").press("Tab");
+    await label(page, "Deposit to").selectOption({ label: "Payments to deposit" });
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/\/sales\/payments\/[0-9a-f-]{36}/);
-    await expect(page.getByText("Not deposited").first()).toBeVisible();
+    await expect(seen(page, "Not deposited").first()).toBeVisible();
     await expectAccessible(page);
   });
 
   test("F06-E1 overpayment leaves a credit on the customer", async ({ page }) => {
     const id = await customerId(page, "Lumen Physical Therapy");
     await page.goto(`/sales/payments/new?customer=${id}`);
-    const amount = page.getByLabel("Amount received");
+    const amount = label(page, "Amount received");
     const owed = Number((await amount.inputValue()).replace(/[^0-9.]/g, ""));
     await amount.fill(String(owed + 50));
     await amount.press("Tab");
-    await expect(page.getByText(/credit/i).first()).toBeVisible();
-    await page.getByLabel("Deposit to").selectOption({ label: "Checking" });
+    await expect(seen(page, /credit/i).first()).toBeVisible();
+    await label(page, "Deposit to").selectOption({ label: "Checking" });
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/\/sales\/payments\/[0-9a-f-]{36}/);
   });
@@ -51,12 +51,12 @@ test.describe("F06 receive a payment", () => {
     // both tabs tick the same oldest invoice in full
     for (const p of [page, tab2]) {
       await p.getByRole("checkbox", { name: /^Pay invoice/ }).first().check();
-      await p.getByLabel("Deposit to").selectOption({ label: "Checking" });
+      await label(p, "Deposit to").selectOption({ label: "Checking" });
     }
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/\/sales\/payments\/[0-9a-f-]{36}/);
     await tab2.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(tab2.getByText(/only has|left to pay/).first()).toBeVisible();
+    await expect(seen(tab2, /only has|left to pay/).first()).toBeVisible();
     await tab2.close();
   });
 
@@ -67,7 +67,7 @@ test.describe("F06 receive a payment", () => {
     const before = await page.getByRole("row").filter({ hasText: "Oak Street Bakery" }).count();
     await page.goto(`/sales/payments/new?customer=${id}`);
     await page.getByRole("checkbox", { name: /^Pay invoice/ }).first().check();
-    await page.getByLabel("Deposit to").selectOption({ label: "Checking" });
+    await label(page, "Deposit to").selectOption({ label: "Checking" });
     await page.getByRole("button", { name: "Save", exact: true }).dblclick();
     await page.waitForURL(/\/sales\/payments\/[0-9a-f-]{36}/);
     await page.goto("/sales?type=payment");
@@ -77,10 +77,10 @@ test.describe("F06 receive a payment", () => {
   test("F06-N1 zero amount is refused with a message", async ({ page }) => {
     const id = await customerId(page, "Harbor Dental");
     await page.goto(`/sales/payments/new?customer=${id}`);
-    await page.getByLabel("Amount received").fill("0");
-    await page.getByLabel("Amount received").press("Tab");
+    await label(page, "Amount received").fill("0");
+    await label(page, "Amount received").press("Tab");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText(/amount/i).first()).toBeVisible();
+    await expect(seen(page, /amount/i).first()).toBeVisible();
     await expect(page).toHaveURL(/\/sales\/payments\/new/);
   });
 

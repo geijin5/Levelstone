@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { test, expect, asDemo, asSecond } from "./fixtures";
+import { test, expect, asDemo, asSecond, label, seen } from "./fixtures";
 
 // F05 customer pays online: only the webhook exists so far (pay page S22 is M7), so F05-H1 is
 // blocked; the webhook is covered here and in test/stripe-webhook.test.ts.
@@ -45,13 +45,13 @@ test.describe("ISO a second user sees none of the first user's books", () => {
     const s = await second.newPage();
     for (const href of [invoiceHref!, paymentHref!]) {
       await s.goto(href);
-      await expect(s.getByText(/could not be found/i)).toBeVisible();
+      await expect(seen(s, /could not be found/i)).toBeVisible();
     }
     await s.goto(custHref!); // demo's customer id on second's payment form: not preselected, not listed
     await expect(s.getByRole("combobox", { name: "Customer" })).toContainText(/Choose/);
     await s.goto("/sales");
-    await expect(s.getByText("Second Shop").first()).toBeVisible();
-    await expect(s.getByText("Juniper Lane")).toHaveCount(0);
+    await expect(seen(s, "Second Shop").first()).toBeVisible();
+    await expect(seen(s, "Juniper Lane")).toHaveCount(0);
     await second.close();
   });
 });

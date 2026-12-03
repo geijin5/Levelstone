@@ -63,8 +63,8 @@ export const freshEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-${
 /** sign up through the UI and confirm via the captured email; ends on /setup */
 export async function signUpAndConfirm(page: Page, email: string, password = "a long e2e password") {
   await page.goto("/sign-up");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await label(page, "Email").fill(email);
+  await label(page, "Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/check-email?for=sign-up");
   await page.goto((await lastEmail(email)).links[0]);
@@ -78,3 +78,12 @@ export async function invoiceRowsFor(page: Page, customer: string) {
   await page.getByRole("table").or(page.getByText(/No sales yet|Nothing here/)).first().waitFor(); // rows stream in after the shell
   return page.getByRole("row").filter({ hasText: customer }).count();
 }
+
+/**
+ * Next streams some Suspense content as hidden segments (`<div hidden id="S:n">`) that can stay in
+ * the DOM after the client has rendered the same form. Users never see them, but getByLabel and
+ * getByText still match them. Role queries skip hidden elements; these two helpers do the same.
+ */
+export const label = (page: Page, name: string | RegExp) => page.getByLabel(name).filter({ visible: true });
+/** visible text; toasts are also copied into a screen-reader announcer, so take the first match */
+export const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first();

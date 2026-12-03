@@ -1,4 +1,4 @@
-import { test, expect, expectAccessible, expectNoSideScroll, freshEmail, lastEmail, signUpAndConfirm, asDemo, USERS } from "./fixtures";
+import { test, expect, expectAccessible, expectNoSideScroll, freshEmail, lastEmail, signUpAndConfirm, asDemo, USERS, label, seen } from "./fixtures";
 
 // Account flows (not in the recon map; added for /replica-backend): AUTH-*
 
@@ -11,12 +11,12 @@ test.describe("AUTH sign up, sign in, sessions", () => {
   test("AUTH-E1 empty and short inputs get field messages, not a crash", async ({ page }) => {
     await page.goto("/sign-up");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText(/valid email/)).toBeVisible();
-    await page.getByLabel("Email").fill("ok@example.test");
-    await page.getByLabel("Password").fill("short");
+    await expect(seen(page, /valid email/)).toBeVisible();
+    await label(page, "Email").fill("ok@example.test");
+    await label(page, "Password").fill("short");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText("Use at least 10 characters")).toBeVisible();
-    await expect(page.getByLabel("Email")).toHaveValue("ok@example.test");
+    await expect(seen(page, "Use at least 10 characters")).toBeVisible();
+    await expect(label(page, "Email")).toHaveValue("ok@example.test");
   });
 
   test("AUTH-E2 accents and plus-addressing in the email work", async ({ page }) => {
@@ -27,8 +27,8 @@ test.describe("AUTH sign up, sign in, sessions", () => {
   test("AUTH-E3 double click on Create account sends one email", async ({ page }) => {
     const email = freshEmail("dbl");
     await page.goto("/sign-up");
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill("a long e2e password");
+    await label(page, "Email").fill(email);
+    await label(page, "Password").fill("a long e2e password");
     await page.getByRole("button", { name: "Create account" }).dblclick();
     await page.waitForURL("**/check-email?for=sign-up");
     await lastEmail(email);
@@ -39,10 +39,10 @@ test.describe("AUTH sign up, sign in, sessions", () => {
 
   test("AUTH-N1 wrong password: one generic message", async ({ page }) => {
     await page.goto("/sign-in");
-    await page.getByLabel("Email").fill(USERS.demo.email);
-    await page.getByLabel("Password").fill("not the password");
+    await label(page, "Email").fill(USERS.demo.email);
+    await label(page, "Password").fill("not the password");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText("That email and password don't match an account.")).toBeVisible();
+    await expect(seen(page, "That email and password don't match an account.")).toBeVisible();
   });
 
   test("AUTH-N2 ?next can't send you to another site", async ({ page }) => {
@@ -55,7 +55,7 @@ test.describe("AUTH sign up, sign in, sessions", () => {
   test("AUTH-N3 a used or junk confirm link says so", async ({ page }) => {
     await page.goto("/auth/confirm?token=junk&kind=verify_email");
     await page.getByRole("button", { name: "Confirm and continue" }).click();
-    await expect(page.getByText("This link has expired or was already used.")).toBeVisible();
+    await expect(seen(page, "This link has expired or was already used.")).toBeVisible();
   });
 
   test("AUTH-E4 signed-out visitors are sent to sign in, then back", async ({ page }) => {
