@@ -149,7 +149,7 @@ Expected: a not-found message, quietly.
 Actual: the message shows, but the browser logs "Minified React error #419" twice. Intermittent before M2, every time after.
 Evidence: test VOID-H2 and a 5-URL debug run (all five logged the error); the guard fixture fails on page errors.
 Suspected cause: `notFound()` thrown inside a streamed Suspense boundary; React reports switching that boundary to client rendering.
-Status: fixed in the M2 commits below (a `Missing` panel rendered directly; Next's docs confirm streamed not-found keeps a 200 status either way, and the panel adds `noindex`).
+Status: fixed in bef2ffd (a `Missing` panel rendered directly; Next's docs confirm streamed not-found keeps a 200 status either way, and the panel adds `noindex`).
 
 ## To check (suspected, not reproduced)
 
