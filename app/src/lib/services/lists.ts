@@ -92,7 +92,7 @@ export type ContactRow = {
   overdue_cents: number;
 };
 
-export async function listContacts(db: Queryable, companyId: string, opts: { kind: "customer" | "vendor"; q?: string; today: string }): Promise<ContactRow[]> {
+export async function listContacts(db: Queryable, companyId: string, opts: { kind: "customer" | "vendor"; q?: string; today: string; includeInactive?: boolean }): Promise<ContactRow[]> {
   const docTypes = opts.kind === "customer" ? ["invoice"] : ["bill"];
   const r = await db.query<ContactRow>(
     `select c.id, c.kind, c.display_name, c.company_name, c.emails, c.phone, c.terms_id, c.is_active,
@@ -100,11 +100,11 @@ export async function listContacts(db: Queryable, companyId: string, opts: { kin
             coalesce(sum(t.balance_cents) filter (where t.due_date < $4::date), 0)::bigint as overdue_cents
        from contacts c
        left join transactions t on t.contact_id = c.id and t.txn_type = any($3) and t.voided_at is null and t.balance_cents > 0
-      where c.company_id = $1 and c.kind = $2 and c.is_active
+      where c.company_id = $1 and c.kind = $2 and (c.is_active or $6)
         and ($5::text is null or c.display_name ilike '%' || $5 || '%' or c.company_name ilike '%' || $5 || '%')
       group by c.id
       order by lower(c.display_name)`,
-    [companyId, opts.kind, docTypes, opts.today, opts.q?.trim() || null],
+    [companyId, opts.kind, docTypes, opts.today, opts.q?.trim() || null, !!opts.includeInactive],
   );
   return r.rows;
 }
