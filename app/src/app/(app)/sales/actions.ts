@@ -5,6 +5,17 @@ import { actionContext } from "@/lib/context";
 import { createContact, createItem, UserError } from "@/lib/services/lists";
 import { PostingError } from "@/lib/ledger/post";
 import { createInvoice, createPayment, openInvoices, type InvoiceInput, type OpenInvoice, type PaymentInput } from "@/lib/services/transactions";
+import { revalidatePath } from "next/cache";
+import { getBaseDb } from "@/lib/db/client";
+import { appUrl } from "@/lib/auth/session";
+import { hit, LIMITS } from "@/lib/auth/rate-limit";
+import {
+  applyOpenCredits, closingOverride, createCreditMemo, createDeposit, createSalesReceipt, saveCustomer, saveItem, setCustomerActive, setItemActive,
+  updateInvoice, type CustomerInput, type ItemInput,
+} from "@/lib/services/sales";
+import { sendInvoice } from "@/lib/services/documents";
+import type { z } from "zod";
+import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
 
@@ -17,7 +28,7 @@ function toResult(e: unknown): ActionResult<never> {
   if (e instanceof PostingError) return { ok: false, message: e.message };
   if (e instanceof ZodError) {
     const i = e.issues[0];
-    return { ok: false, message: i.message, field: String(i.path[0] ?? "") || undefined };
+    return { ok: false, message: i.message, field: i.path.join(".") || undefined };
   }
   console.error(e);
   return { ok: false, message: "Something went wrong saving this. Nothing was recorded. Try again." };
@@ -81,4 +92,129 @@ export async function savePayment(input: PaymentInput): Promise<ActionResult> {
     return toResult(e);
   }
   redirect(`/sales/payments/${id}?saved=1`);
+}
+
+/** the write context plus the closing-password override (checked with the owner connection) */
+async function writeCtx(closingPassword?: string | null) {
+  const c = await actionContext("write");
+  const override = await closingOverride(await getBaseDb(), c.companyId, closingPassword);
+  return { ...c, override };
+}
+
+// customers (S17 S18) --------------------------------------------------------
+
+export async function saveCustomerForm(id: string | null, input: CustomerInput): Promise<ActionResult> {
+  let saved: string;
+  try {
+    const { db, companyId } = await ctx();
+    saved = await saveCustomer(db, companyId, id, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/customers/${saved}?saved=1`);
+}
+
+export async function changeCustomerActive(id: string, active: boolean): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await setCustomerActive(db, companyId, id, active);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath(`/sales/customers/${id}`);
+  return { ok: true };
+}
+
+export async function applyCustomerCredits(customerId: string): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await applyOpenCredits(db, companyId, customerId);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath(`/sales/customers/${customerId}`);
+  return { ok: true };
+}
+
+// products and services (S19 S20) -------------------------------------------
+
+export async function saveItemForm(id: string | null, input: ItemInput): Promise<ActionResult> {
+  let saved: string;
+  try {
+    const { db, companyId } = await ctx();
+    saved = await saveItem(db, companyId, id, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/products?saved=${saved}`);
+}
+
+export async function changeItemActive(id: string, active: boolean): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await setItemActive(db, companyId, id, active);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/sales/products");
+  return { ok: true };
+}
+
+// invoice edit and send (S21) -------------------------------------------------
+
+export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceUpdate>, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateInvoice(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/invoices/${id}?saved=1`);
+}
+
+export async function emailInvoice(id: string, input: z.input<typeof sendInput>): Promise<ActionResult<{ to: string[] }>> {
+  try {
+    const { db, companyId, user, today } = await ctx();
+    await hit(await getBaseDb(), LIMITS.invoiceEmailPerCompany(companyId));
+    const r = await sendInvoice(db, companyId, id, input, { appUrl: appUrl(), today, replyTo: user.email });
+    revalidatePath(`/sales/invoices/${id}`);
+    return { ok: true, data: r };
+  } catch (e) {
+    return toResult(e);
+  }
+}
+
+// sales receipt (S25), credit memo (S26), deposit (S37) ----------------------
+
+export async function saveSalesReceipt(input: z.input<typeof salesReceiptInput>, then: "view" | "new", closingPassword?: string | null): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    id = await createSalesReceipt(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(then === "new" ? `/sales/receipts/new?saved=${id}` : `/sales/receipts/${id}?saved=1`);
+}
+
+export async function saveCreditMemo(input: z.input<typeof creditMemoInput>, closingPassword?: string | null): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    id = await createCreditMemo(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/credit-memos/${id}?saved=1`);
+}
+
+export async function saveDeposit(input: z.input<typeof depositInput>, closingPassword?: string | null): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    id = await createDeposit(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/deposits/${id}?saved=1`);
 }

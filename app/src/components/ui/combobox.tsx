@@ -95,11 +95,13 @@ export function Combobox({
   onChange,
   placeholder = "Select",
   label,
+  disabled,
   ...panel
 }: Omit<React.ComponentProps<typeof ComboboxPanel>, "onSelect" | "value" | "label"> & {
   value: string | null;
   onChange: (v: string) => void;
   label: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   // when "Add new" opens a dialog, don't send focus back to the trigger as the popover closes
@@ -116,7 +118,8 @@ export function Combobox({
         aria-label={f ? undefined : label}
         aria-describedby={f?.describedBy}
         aria-invalid={f?.invalid || undefined}
-        className={cn(inputStyles, "flex h-control-md items-center justify-between text-left")}
+        disabled={disabled}
+        className={cn(inputStyles, "flex h-control-md items-center justify-between text-left disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted")}
       >
         <span className={cn("truncate", !current && "text-muted")}>{current?.label ?? placeholder}</span>
         <ChevronDown aria-hidden className="size-4 text-muted" />

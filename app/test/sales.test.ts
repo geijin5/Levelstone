@@ -140,6 +140,7 @@ describe("send and the customer view (S22)", () => {
     await markViewed(base, doc!.id);
     const after = await getTransaction(db, co, inv, today);
     expect(after?.status).toBe("sent");
+    expect(after?.viewed_at).toBeTruthy();
     const log = await db.query<{ status: string }>(`select status from email_messages where transaction_id = $1`, [inv]);
     expect(log.rows.map((r) => r.status)).toEqual(["sent"]);
     await sendInvoice(db, co, inv, { to: "zoe@example.test", subject: "Again" }, { appUrl: "https://books.example.test", today, transport: t });

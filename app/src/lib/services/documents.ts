@@ -116,8 +116,10 @@ export async function sendInvoice(
 
 /** the latest sends for an invoice, for its view page */
 export async function sendHistory(db: Queryable, companyId: string, id: string) {
-  const r = await db.query<{ to_emails: string[]; status: string; sent_at: string | null; created_at: string }>(
-    `select to_emails, status, sent_at::text as sent_at, created_at::text as created_at from email_messages where company_id = $1 and transaction_id = $2 order by created_at desc limit 10`,
+  const r = await db.query<{ id: string; to_emails: string[]; status: string; sent_at: string | null; created_at: string }>(
+    `select m.to_emails, m.status, (m.sent_at at time zone co.timezone)::date::text as sent_at, (m.created_at at time zone co.timezone)::date::text as created_at, m.id
+       from email_messages m join companies co on co.id = m.company_id
+      where m.company_id = $1 and m.transaction_id = $2 order by m.created_at desc limit 10`,
     [companyId, id],
   );
   return r.rows;

@@ -219,7 +219,7 @@ export type SalesRow = {
 export async function listSales(
   db: Queryable,
   companyId: string,
-  opts: { today: string; type?: string | null; status?: string | null; customerId?: string | null; limit?: number },
+  opts: { today: string; type?: string | null; status?: string | null; customerId?: string | null; limit?: number; from?: string | null; to?: string | null; q?: string | null },
 ): Promise<SalesRow[]> {
   const r = await db.query<SalesRow>(
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date, t.contact_id, c.display_name as customer,
@@ -233,10 +233,15 @@ export async function listSales(
         and ($4::text is null
              or ($4 = 'overdue' and t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date)
              or ($4 = 'open' and t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null)
-             or ($4 = 'paid' and t.txn_type = 'invoice' and t.status = 'paid'))
+             or ($4 = 'paid' and t.txn_type = 'invoice' and t.status = 'paid' and t.voided_at is null)
+             or ($4 = 'undeposited' and t.txn_type in ('payment','sales_receipt') and t.status = 'open' and t.voided_at is null)
+             or ($4 = 'voided' and t.voided_at is not null))
+        and ($7::date is null or t.txn_date >= $7::date)
+        and ($8::date is null or t.txn_date <= $8::date)
+        and ($9::text is null or c.display_name ilike '%' || $9 || '%' or t.doc_number ilike $9 || '%')
       order by t.txn_date desc, t.created_at desc
       limit $6`,
-    [companyId, opts.today, opts.type || null, opts.status || null, opts.customerId || null, opts.limit ?? 200],
+    [companyId, opts.today, opts.type || null, opts.status || null, opts.customerId || null, opts.limit ?? 200, opts.from || null, opts.to || null, opts.q?.trim() || null],
   );
   return r.rows;
 }
@@ -267,7 +272,14 @@ export type TxnDetail = {
   contact: { id: string; display_name: string; emails: string[]; billing_address: Record<string, string> };
   terms: string | null;
   account: string | null;
-  lines: { line_no: number; item: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
+  lines: { line_no: number; item_id: string | null; item: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
+  terms_id: string | null;
+  sent_at: string | null;
+  viewed_at: string | null;
+  payment_method: string | null;
+  account_id: string | null;
+  ref_no: string | null;
+  bill_email: string[] | null;
   links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number; direction: "in" | "out" }[];
   is_overdue: boolean;
 };
@@ -278,18 +290,21 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
             case when t.voided_at is not null then 'voided' else t.status end as status,
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
+            t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue
        from transactions t
        left join contacts c on c.id = t.contact_id
        left join terms te on te.id = t.terms_id
        left join accounts a on a.id = t.account_id
+       left join payment_methods pm on pm.id = t.payment_method_id
+       join companies co on co.id = t.company_id
       where t.company_id = $1 and t.id = $2`,
     [companyId, id, today],
   );
   const t = h.rows[0];
   if (!t) return null;
   const lines = await db.query<TxnDetail["lines"][number]>(
-    `select l.line_no, i.name as item, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
+    `select l.line_no, l.item_id, i.name as item, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
        from transaction_lines l left join items i on i.id = l.item_id where l.transaction_id = $1 order by l.line_no`,
     [id],
   );
@@ -303,7 +318,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     [id],
   );
   const { contact_id, display_name, emails, billing_address, ...rest } = t;
-  return { ...rest, contact: { id: contact_id, display_name, emails, billing_address }, lines: lines.rows, links: links.rows };
+  return { ...rest, contact: { id: contact_id, display_name: display_name ?? "", emails: emails ?? [], billing_address: billing_address ?? {} }, lines: lines.rows, links: links.rows };
 }
 
 /** money bar for the sales list (S16/S27): overdue, open, paid in the last 30 days */

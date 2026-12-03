@@ -1,64 +1,135 @@
 import { Missing } from "./missing";
 import Link from "next/link";
+import { Download, Pencil } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { getTransaction } from "@/lib/services/transactions";
+import { sendHistory } from "@/lib/services/documents";
 import { Amount, Banner, Card, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, type Status } from "@/components/ui";
 import { formatDate } from "@/components/ui";
 import { PageBody, PageHeader } from "./page-header";
 import { TxnActions } from "./txn-actions";
+import { SendInvoice } from "./send-invoice";
+import { ApplyCredits } from "./apply-credits";
 import { can } from "@/lib/auth/permissions";
 
-const TYPE_LABEL: Record<string, string> = { invoice: "Invoice", payment: "Payment", sales_receipt: "Sales receipt", credit_memo: "Credit memo", estimate: "Estimate" };
-export const txnHref = (type: string, id: string) =>
-  type === "invoice" ? `/sales/invoices/${id}` : type === "payment" ? `/sales/payments/${id}`
-  : type === "journal_entry" ? `/accounting/journal-entries/${id}` : type === "transfer" ? `/accounting/transfers/${id}` : `/sales`;
+export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit";
+export const TYPE_LABEL: Record<string, string> = {
+  invoice: "Invoice", payment: "Payment", sales_receipt: "Sales receipt", credit_memo: "Credit memo", estimate: "Estimate",
+  deposit: "Deposit", journal_entry: "Journal entry", transfer: "Transfer",
+};
+const PATHS: Record<string, string> = {
+  invoice: "/sales/invoices", payment: "/sales/payments", sales_receipt: "/sales/receipts", credit_memo: "/sales/credit-memos",
+  deposit: "/sales/deposits", journal_entry: "/accounting/journal-entries", transfer: "/accounting/transfers",
+};
+export const txnHref = (type: string, id: string) => (PATHS[type] ? `${PATHS[type]}/${id}` : "/sales");
+const NEW: Record<ViewKind, { href: string; label: string }> = {
+  invoice: { href: "/sales/invoices/new", label: "New invoice" },
+  payment: { href: "/sales/payments/new", label: "Receive payment" },
+  sales_receipt: { href: "/sales/receipts/new", label: "New sales receipt" },
+  credit_memo: { href: "/sales/credit-memos/new", label: "New credit memo" },
+  deposit: { href: "/sales/deposits/new", label: "New deposit" },
+};
+const HAS_PDF = new Set(["invoice", "sales_receipt", "credit_memo"]);
 
-export async function TxnView({ id, expect, saved }: { id: string; expect: "invoice" | "payment"; saved: boolean }) {
+/** one place for what a saved sales document's status reads as */
+export function docStatus(t: { txn_type: string; status: string; is_overdue: boolean; viewed_at?: string | null }): { status: Status; label?: string } {
+  if (t.status === "voided") return { status: "voided" };
+  if (t.txn_type === "invoice") {
+    if (t.is_overdue) return { status: "overdue" };
+    if ((t.status === "sent" || t.status === "open") && t.viewed_at) return { status: "viewed" };
+    return { status: t.status as Status };
+  }
+  if (t.txn_type === "payment" || t.txn_type === "sales_receipt") return t.status === "deposited" ? { status: "deposited" } : { status: "open", label: "Not deposited" };
+  if (t.txn_type === "credit_memo") return t.status === "closed" ? { status: "closed", label: "Fully applied" } : { status: "open", label: "Credit available" };
+  return { status: t.status as Status };
+}
+
+export async function TxnView({ id, expect, saved }: { id: string; expect: ViewKind; saved: boolean }) {
   const { db, company, today } = await appContext();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const t = await getTransaction(db, company.id, id, today);
   if (!t || t.txn_type !== expect) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
-  const status = (t.is_overdue ? "overdue" : t.status) as Status;
+  const st = docStatus(t);
   const title = `${TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
+  const voided = t.status === "voided";
+  const canWrite = can(company.role, "write");
+  const isInvoice = t.txn_type === "invoice";
+  const isDeposit = t.txn_type === "deposit";
+  const owed = isInvoice && t.balance_cents > 0 && !voided;
+  const history = isInvoice ? await sendHistory(db, company.id, t.id) : [];
+  const ins = t.links.filter((l) => l.direction === "in");
+  const outs = t.links.filter((l) => l.direction === "out");
+
   return (
     <>
       <PageHeader
         title={title}
-        description={<>{t.contact.display_name} · {formatDate(t.txn_date)}</>}
+        description={<>{isDeposit ? t.account : t.contact.display_name} · {formatDate(t.txn_date)}</>}
         actions={
           <>
-            {can(company.role, "write") && <TxnActions id={t.id} label={title} voided={t.status === "voided"} afterDelete="/sales" />}
-            {t.txn_type === "invoice" && t.balance_cents > 0 && t.status !== "voided" ? (
-              <Link href={`/sales/payments/new?customer=${t.contact.id}&invoice=${t.id}`} className={buttonStyles()}>Receive payment</Link>
-            ) : (
-              <Link href="/sales/invoices/new" className={buttonStyles({ variant: "secondary" })}>New invoice</Link>
+            {canWrite && <TxnActions id={t.id} label={title} voided={voided} afterDelete="/sales" />}
+            {HAS_PDF.has(t.txn_type) && (
+              <a href={`/sales/pdf/${t.id}`} className={buttonStyles({ variant: "secondary" })} download>
+                <Download aria-hidden className="size-4" />PDF
+              </a>
             )}
+            {isInvoice && canWrite && !voided && (
+              <Link href={`/sales/invoices/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}><Pencil aria-hidden className="size-4" />Edit</Link>
+            )}
+            {isInvoice && canWrite && !voided && (
+              <SendInvoice
+                id={t.id}
+                defaultTo={(t.bill_email?.length ? t.bill_email : t.contact.emails).join(", ")}
+                subject={`Invoice ${t.doc_number ?? ""} from ${company.name}`.replace(/\s+/g, " ")}
+                sentBefore={!!t.sent_at}
+                primary={!t.sent_at && owed}
+              />
+            )}
+            {owed && canWrite ? (
+              <Link href={`/sales/payments/new?customer=${t.contact.id}&invoice=${t.id}`} className={buttonStyles({ variant: t.sent_at ? "primary" : "secondary" })}>Receive payment</Link>
+            ) : t.txn_type === "credit_memo" && t.balance_cents > 0 && !voided && canWrite ? (
+              <ApplyCredits customerId={t.contact.id} />
+            ) : canWrite ? (
+              <Link href={NEW[expect].href} className={buttonStyles({ variant: "secondary" })}>{NEW[expect].label}</Link>
+            ) : null}
           </>
         }
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
-        {t.status === "voided" && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
+        {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
         <div className="grid gap-4 sm:grid-cols-3">
-          <Card title="Status"><StatusPill status={status} label={t.txn_type === "payment" && t.status === "open" ? "Not deposited" : undefined} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} /></Card>
-          <Card title={t.txn_type === "invoice" ? "Balance due" : "Unapplied"}><Amount cents={t.balance_cents} className="text-xl font-bold" /></Card>
+          <Card title="Status">
+            <StatusPill status={st.status} label={st.label} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} />
+            {isInvoice && (t.sent_at || t.viewed_at) && (
+              <p className="mt-2 text-xs text-muted">
+                {t.sent_at && <>Sent {formatDate(t.sent_at)}</>}
+                {t.viewed_at && <>{t.sent_at ? " · " : ""}Opened {formatDate(t.viewed_at)}</>}
+              </p>
+            )}
+          </Card>
+          <Card title={isInvoice ? "Balance due" : t.txn_type === "credit_memo" ? "Credit left" : isDeposit || t.txn_type === "sales_receipt" ? "Amount" : "Unapplied"}>
+            <Amount cents={isDeposit || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />
+          </Card>
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>
         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-          <dt className="text-muted">Customer</dt><dd className="break-words">{t.contact.display_name}</dd>
+          {!isDeposit && <><dt className="text-muted">Customer</dt><dd className="break-words"><Link href={`/sales/customers/${t.contact.id}`} className="text-accent underline-offset-2 hover:underline">{t.contact.display_name}</Link></dd></>}
           <dt className="text-muted">Date</dt><dd className="num">{formatDate(t.txn_date)}</dd>
           {t.due_date && <><dt className="text-muted">Due</dt><dd className="num">{formatDate(t.due_date)}{t.terms ? ` (${t.terms})` : ""}</dd></>}
-          {t.txn_type === "payment" && t.account && <><dt className="text-muted">Deposited to</dt><dd>{t.account}</dd></>}
+          {(t.txn_type === "payment" || t.txn_type === "sales_receipt" || isDeposit) && t.account && <><dt className="text-muted">Deposited to</dt><dd>{t.account}</dd></>}
+          {t.payment_method && <><dt className="text-muted">Payment method</dt><dd>{t.payment_method}</dd></>}
+          {t.ref_no && <><dt className="text-muted">Reference no.</dt><dd>{t.ref_no}</dd></>}
         </dl>
 
         {t.lines.length > 0 && (
-          <div className="rounded-lg border border-border">
+          <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
               <THead><tr><Th>#</Th><Th>Product or service</Th><Th>Description</Th><Th numeric>Qty</Th><Th numeric>Rate</Th><Th numeric>Amount</Th></tr></THead>
               <TBody>
                 {t.lines.map((l) => (
                   <Tr key={l.line_no}>
-                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.item}</Td><Td className="text-muted">{l.description}</Td>
+                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.item}</Td><Td className="max-w-md break-words text-muted">{l.description}</Td>
                     <Td numeric>{l.qty ? Number(l.qty).toString() : ""}</Td>
                     <Td numeric>{l.rate_cents ? <Amount cents={Number(l.rate_cents)} /> : ""}</Td>
                     <Td numeric><Amount cents={l.amount_cents} /></Td>
@@ -70,31 +141,57 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: "invo
           </div>
         )}
 
-        <section aria-labelledby="linked">
-          <h2 id="linked" className="mb-2 text-sm font-semibold">{t.txn_type === "invoice" ? "Payments received" : "Applied to"}</h2>
-          {t.links.length === 0 ? (
-            <p className="text-sm text-muted">{t.txn_type === "invoice" ? "No payments yet." : "Not applied to any invoice. It stays as a credit for this customer."}</p>
-          ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {t.links.map((l) => (
-                <li key={l.id + l.direction} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                  <Link href={txnHref(l.txn_type, l.id)} className="text-accent hover:underline">
-                    {TYPE_LABEL[l.txn_type]}{l.doc_number ? ` ${l.doc_number}` : ""} · <span className="num">{formatDate(l.txn_date)}</span>
-                  </Link>
-                  <Amount cents={l.amount_cents} />
+        {isInvoice && <LinkList title="Payments and credits" empty="Nothing paid or credited yet." links={ins} />}
+        {isDeposit && <LinkList title="In this deposit" empty="Nothing in this deposit." links={outs} />}
+        {(t.txn_type === "payment" || t.txn_type === "credit_memo") && (
+          <LinkList title="Applied to" empty="Not applied to any invoice yet. It stays as a credit for this customer." links={outs} />
+        )}
+        {(t.txn_type === "payment" || t.txn_type === "sales_receipt") && ins.length > 0 && <LinkList title="Deposited in" empty="" links={ins} />}
+
+        {isInvoice && history.length > 0 && (
+          <section aria-labelledby="sent">
+            <h2 id="sent" className="mb-2 text-sm font-semibold">Emails</h2>
+            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+              {history.map((h) => (
+                <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <span className="min-w-0 break-words">{h.to_emails.join(", ")}</span>
+                  <span className="text-muted">{h.status === "failed" ? "Didn't send" : `Sent ${formatDate(h.sent_at ?? h.created_at)}`}</span>
                 </li>
               ))}
             </ul>
-          )}
-        </section>
+          </section>
+        )}
 
         {(t.customer_memo || t.private_note) && (
           <dl className="grid gap-4 text-sm sm:grid-cols-2">
-            {t.customer_memo && <div><dt className="text-xs text-muted">Message on the invoice</dt><dd className="whitespace-pre-wrap">{t.customer_memo}</dd></div>}
-            {t.private_note && <div><dt className="text-xs text-muted">Internal note</dt><dd className="whitespace-pre-wrap">{t.private_note}</dd></div>}
+            {t.customer_memo && <div><dt className="text-xs text-muted">Message to the customer</dt><dd className="whitespace-pre-wrap break-words">{t.customer_memo}</dd></div>}
+            {t.private_note && <div><dt className="text-xs text-muted">{isDeposit ? "Memo" : "Internal note"}</dt><dd className="whitespace-pre-wrap break-words">{t.private_note}</dd></div>}
           </dl>
         )}
       </PageBody>
     </>
+  );
+}
+
+function LinkList({ title, empty, links }: { title: string; empty: string; links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number }[] }) {
+  const hid = `l-${title.replace(/\W+/g, "-").toLowerCase()}`;
+  return (
+    <section aria-labelledby={hid}>
+      <h2 id={hid} className="mb-2 text-sm font-semibold">{title}</h2>
+      {links.length === 0 ? (
+        <p className="text-sm text-muted">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {links.map((l) => (
+            <li key={l.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+              <Link href={txnHref(l.txn_type, l.id)} className="text-accent hover:underline">
+                {TYPE_LABEL[l.txn_type]}{l.doc_number ? ` ${l.doc_number}` : ""} · <span className="num">{formatDate(l.txn_date)}</span>
+              </Link>
+              <Amount cents={l.amount_cents} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

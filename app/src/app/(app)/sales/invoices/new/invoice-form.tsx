@@ -7,12 +7,47 @@ import {
   Table, TBody, Td, Th, THead, Tr, Textarea, buttonStyles, formatMoney, type ComboOption,
 } from "@/components/ui";
 import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
-import { addCustomer, addItem, saveInvoice, type ActionResult } from "../../actions";
+import { addCustomer, addItem, saveCreditMemo, saveInvoice, saveInvoiceEdit, saveSalesReceipt, type ActionResult } from "../../actions";
+import { Checkbox } from "@/components/ui";
 
 export type ItemOption = { id: string; name: string; description: string | null; priceCents: string | null };
 export type TermOption = { id: string; name: string; dueDays: number | null; dayOfMonthDue: number | null };
 
 type Line = { key: number; itemId: string | null; description: string; qty: string; rate: string };
+export type SalesKind = "invoice" | "receipt" | "credit";
+
+export type SalesFormData = {
+  customers: ComboOption[];
+  customerTerms: Record<string, string>;
+  items: ItemOption[];
+  incomeAccounts: { id: string; name: string }[];
+  depositAccounts: { id: string; name: string }[];
+  paymentMethods: { id: string; name: string }[];
+  terms: TermOption[];
+  today: string;
+  defaultTermsId: string | null;
+};
+
+/** a saved invoice, loaded into the form for editing */
+export type SalesInitial = {
+  id: string;
+  customerId: string;
+  termsId: string | null;
+  txnDate: string;
+  dueDate: string | null;
+  docNumber: string;
+  memo: string;
+  note: string;
+  lines: { itemId: string | null; description: string; qty: string; rateCents: string | null }[];
+  /** paid or credited so far; the total can't go below it */
+  appliedCents: number;
+};
+
+const COPY: Record<SalesKind, { title: string; dateLabel: string; numberLabel: string; memoLabel: string; noun: string; cancel: string }> = {
+  invoice: { title: "Invoice", dateLabel: "Invoice date", numberLabel: "Invoice number", memoLabel: "Message on the invoice", noun: "invoice", cancel: "/sales" },
+  receipt: { title: "Sales receipt", dateLabel: "Sale date", numberLabel: "Receipt number", memoLabel: "Message on the receipt", noun: "sales receipt", cancel: "/sales" },
+  credit: { title: "Credit memo", dateLabel: "Credit date", numberLabel: "Credit memo number", memoLabel: "Message on the credit memo", noun: "credit memo", cancel: "/sales" },
+};
 
 /** "150" / "1,234.5" (dollars, up to 4 dp) → cents as a decimal string ("15000", "123450"), or null */
 export function dollarsToCents(text: string): string | null {
@@ -39,41 +74,50 @@ function lineCents(l: Line): number | null {
 }
 
 export function InvoiceForm({
-  customers: initialCustomers,
-  items: initialItems,
-  incomeAccounts,
-  terms,
-  today,
-  defaultTermsId,
+  kind = "invoice",
+  data,
+  initial,
   presetCustomerId,
   savedNotice,
 }: {
-  customers: ComboOption[];
-  items: ItemOption[];
-  incomeAccounts: { id: string; name: string }[];
-  terms: TermOption[];
-  today: string;
-  defaultTermsId: string | null;
+  kind?: SalesKind;
+  data: SalesFormData;
+  initial?: SalesInitial;
   presetCustomerId: string | null;
   savedNotice: string | null;
 }) {
-  const [customers, setCustomers] = React.useState(initialCustomers);
-  const [items, setItems] = React.useState(initialItems);
+  const { incomeAccounts, terms, today, depositAccounts, paymentMethods } = data;
+  const copy = COPY[kind];
+  const editing = !!initial;
+  const [customers, setCustomers] = React.useState(data.customers);
+  const [items, setItems] = React.useState(data.items);
   const [itemDialog, setItemDialog] = React.useState<{ lineKey: number; name: string } | null>(null);
   const [itemRate, setItemRate] = React.useState("");
   const [itemAccount, setItemAccount] = React.useState(incomeAccounts[0]?.id ?? "");
-  const [itemError, setItemError] = React.useState<string | null>(null);
+  const [itemError, setItemError] = React.useState<{ message: string; field?: string } | null>(null);
   const [addingItem, startAddingItem] = React.useTransition();
-  const [customerId, setCustomerId] = React.useState<string | null>(presetCustomerId);
-  const [termsId, setTermsId] = React.useState<string | null>(defaultTermsId);
-  const [txnDate, setTxnDate] = React.useState<string | null>(today);
-  const [dueTouched, setDueTouched] = React.useState(false);
-  const [dueDate, setDueDate] = React.useState<string | null>(null);
-  const [docNumber, setDocNumber] = React.useState("");
-  const [memo, setMemo] = React.useState("");
-  const [note, setNote] = React.useState("");
-  const nextKey = React.useRef(2);
-  const [lines, setLines] = React.useState<Line[]>([{ key: 1, itemId: null, description: "", qty: "1", rate: "" }]);
+  const [customerId, setCustomerId] = React.useState<string | null>(initial?.customerId ?? presetCustomerId);
+  const [termsId, setTermsId] = React.useState<string | null>(
+    initial ? initial.termsId : (presetCustomerId && data.customerTerms[presetCustomerId]) || data.defaultTermsId,
+  );
+  const [txnDate, setTxnDate] = React.useState<string | null>(initial?.txnDate ?? today);
+  const [dueTouched, setDueTouched] = React.useState(editing);
+  const [dueDate, setDueDate] = React.useState<string | null>(initial?.dueDate ?? null);
+  const [docNumber, setDocNumber] = React.useState(initial?.docNumber ?? "");
+  const [memo, setMemo] = React.useState(initial?.memo ?? "");
+  const [note, setNote] = React.useState(initial?.note ?? "");
+  const [depositTo, setDepositTo] = React.useState(depositAccounts[0]?.id ?? "");
+  const [methodId, setMethodId] = React.useState("");
+  const [refNo, setRefNo] = React.useState("");
+  const [applyNow, setApplyNow] = React.useState(true);
+  const [needsPassword, setNeedsPassword] = React.useState(false);
+  const [closingPassword, setClosingPassword] = React.useState("");
+  const nextKey = React.useRef((initial?.lines.length ?? 1) + 1);
+  const [lines, setLines] = React.useState<Line[]>(
+    initial && initial.lines.length
+      ? initial.lines.map((l, i) => ({ key: i + 1, itemId: l.itemId, description: l.description, qty: l.qty, rate: centsToDollars(l.rateCents) }))
+      : [{ key: 1, itemId: null, description: "", qty: "1", rate: "" }],
+  );
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [addOpen, setAddOpen] = React.useState(false);
@@ -99,29 +143,36 @@ export function InvoiceForm({
   const addLine = () => setLines((ls) => [...ls, { key: nextKey.current++, itemId: null, description: "", qty: "1", rate: "" }]);
   const removeLine = (key: number) => setLines((ls) => (ls.length === 1 ? ls : ls.filter((l) => l.key !== key)));
 
+  function chooseCustomer(id: string | null) {
+    setCustomerId(id);
+    // a customer's usual terms fill in on a new invoice; on an edit, terms stay as saved
+    if (!editing && id && data.customerTerms[id]) { setTermsId(data.customerTerms[id]); setDueTouched(false); }
+  }
+
   function submit(then: "view" | "new") {
     setError(null);
     if (!customerId) return setError({ message: "Choose a customer", field: "customerId" });
-    if (!txnDate || !effectiveDue) return setError({ message: "Enter the invoice date and due date", field: "txnDate" });
+    if (!txnDate) return setError({ message: `Enter the ${copy.dateLabel.toLowerCase()}`, field: "txnDate" });
+    if (kind === "invoice" && !effectiveDue) return setError({ message: "Enter the due date", field: "dueDate" });
+    if (kind === "receipt" && !depositTo) return setError({ message: "Choose where the money went", field: "depositToAccountId" });
     const used = lines.filter((l) => l.itemId || l.description.trim());
     const bad = used.findIndex((l) => lineCents(l) == null);
     if (used.length === 0) return setError({ message: "Add at least one line with a product or service" });
     if (bad >= 0) return setError({ message: `Line ${lines.indexOf(used[bad]) + 1}: choose a product or service and enter a quantity and rate` });
+    if (initial && total < initial.appliedCents) return setError({ message: `${formatMoney(initial.appliedCents)} has already been paid or credited, so the total can't go below that.` });
+    const payloadLines = used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)! }));
+    const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines };
+    const pw = needsPassword ? closingPassword : null;
     startTransition(async () => {
-      const r: ActionResult | undefined = await saveInvoice(
-        {
-          customerId,
-          txnDate,
-          dueDate: effectiveDue,
-          termsId,
-          docNumber: docNumber.trim() || null,
-          customerMemo: memo || null,
-          privateNote: note || null,
-          lines: used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)! })),
-        },
-        then,
-      );
-      if (r && !r.ok) setError({ message: r.message, field: r.field });
+      let r: ActionResult | undefined;
+      if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then, pw);
+      else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw);
+      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw);
+      else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then);
+      if (r && !r.ok) {
+        if (r.field === "closingPassword") setNeedsPassword(true);
+        setError({ message: r.message, field: r.field });
+      }
     });
   }
 
@@ -131,7 +182,7 @@ export function InvoiceForm({
       const r = await addCustomer({ displayName: newName, email: newEmail });
       if (!r.ok) return setAddError(r.message);
       setCustomers((cs) => [...cs, { value: r.data!.id, label: r.data!.label }].sort((a, b) => a.label.localeCompare(b.label)));
-      setCustomerId(r.data!.id);
+      chooseCustomer(r.data!.id);
       setAddOpen(false);
       setNewName("");
       setNewEmail("");
@@ -142,10 +193,10 @@ export function InvoiceForm({
     if (!itemDialog) return;
     setItemError(null);
     const rate = itemRate.trim() === "" ? null : dollarsToCents(itemRate);
-    if (itemRate.trim() !== "" && rate == null) return setItemError("Enter a price like 125 or 125.50");
+    if (itemRate.trim() !== "" && rate == null) return setItemError({ message: "Enter a price like 125 or 125.50", field: "rate" });
     startAddingItem(async () => {
       const r = await addItem({ name: itemDialog.name, rateCents: rate, incomeAccountId: itemAccount });
-      if (!r.ok) return setItemError(r.message);
+      if (!r.ok) return setItemError({ message: r.message, field: r.field });
       const it = r.data!;
       setItems((xs) => [...xs, it].sort((a, b) => a.name.localeCompare(b.name)));
       update(itemDialog.lineKey, { itemId: it.id, description: "", rate: centsToDollars(it.priceCents) });
@@ -159,50 +210,85 @@ export function InvoiceForm({
   return (
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
-        title="Invoice"
+        title={editing ? `Edit ${copy.noun}` : copy.title}
         meta={docNumber ? `No. ${docNumber}` : "New"}
-        balance={<><span className="text-xs text-muted">Balance due</span><div className="num text-xl font-bold">{formatMoney(total)}</div></>}
+        balance={
+          <>
+            <span className="text-xs text-muted">{kind === "invoice" ? "Balance due" : kind === "credit" ? "Credit" : "Amount received"}</span>
+            <div className="num text-xl font-bold">{formatMoney(Math.max(0, total - (initial?.appliedCents ?? 0)))}</div>
+          </>
+        }
         banner={
-          error && !error.field ? <Banner tone="danger" title="This invoice wasn't saved">{error.message}</Banner>
+          error && (!error.field || error.field === "closingPassword" || error.field === "lines") ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
+          : initial && initial.appliedCents > 0 ? <Banner tone="info" title={`${formatMoney(initial.appliedCents)} is already paid or credited`}>The customer can’t change, and the total can’t go below that amount.</Banner>
           : undefined
         }
-        footerLeft={<Link href="/sales" className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={initial ? `/sales/invoices/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
-            <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>
+            {!editing && kind !== "credit" && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
             <Button onClick={() => submit("view")} loading={pending}>Save</Button>
           </>
         }
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Customer" required error={fieldError("customerId")}>
+            <Field label="Customer" required error={fieldError("customerId")} help={initial && initial.appliedCents > 0 ? "Fixed: payments are applied" : undefined}>
               <Combobox
                 label="Customer"
                 options={customers}
                 value={customerId}
-                onChange={setCustomerId}
+                onChange={chooseCustomer}
                 placeholder="Choose a customer"
                 addNewLabel="Add customer"
                 onAddNew={(typed) => { setNewName(typed); setAddOpen(true); }}
+                disabled={!!initial && initial.appliedCents > 0}
               />
             </Field>
-            <Field label="Terms">
-              <Select value={termsId ?? ""} onChange={(e) => { setTermsId(e.target.value || null); setDueTouched(false); }}>
-                <option value="">None</option>
-                {terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Invoice date" required error={fieldError("txnDate")}>
+            {kind === "invoice" && (
+              <Field label="Terms">
+                <Select value={termsId ?? ""} onChange={(e) => { setTermsId(e.target.value || null); setDueTouched(false); }}>
+                  <option value="">None</option>
+                  {terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              </Field>
+            )}
+            <Field label={copy.dateLabel} required error={fieldError("txnDate")}>
               <DatePicker value={txnDate} onChange={setTxnDate} />
             </Field>
-            <Field label="Due date" required error={fieldError("dueDate")} help={dueTouched ? undefined : "Set by the terms"}>
-              <DatePicker value={effectiveDue ?? null} onChange={(v) => { setDueTouched(true); setDueDate(v); }} />
-            </Field>
-            <Field label="Invoice number" help="Leave blank for the next number" error={fieldError("docNumber")}>
+            {kind === "invoice" && (
+              <Field label="Due date" required error={fieldError("dueDate")} help={dueTouched ? undefined : "Set by the terms"}>
+                <DatePicker value={effectiveDue ?? null} onChange={(v) => { setDueTouched(true); setDueDate(v); }} />
+              </Field>
+            )}
+            {kind === "receipt" && (
+              <>
+                <Field label="Deposit to" required error={fieldError("depositToAccountId")} help="Choose the bank account, or hold it to deposit with other payments">
+                  <Select value={depositTo} onChange={(e) => setDepositTo(e.target.value)}>
+                    {depositAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Payment method">
+                  <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                    <option value="">Not recorded</option>
+                    {paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Reference no." help="A check number, for example" error={fieldError("refNo")}>
+                  <Input value={refNo} onChange={(e) => setRefNo(e.target.value)} maxLength={40} />
+                </Field>
+              </>
+            )}
+            <Field label={copy.numberLabel} help={editing ? undefined : "Leave blank for the next number"} error={fieldError("docNumber")}>
               <Input value={docNumber} onChange={(e) => setDocNumber(e.target.value)} maxLength={21} />
             </Field>
+            {kind === "credit" && (
+              <label className="flex items-start gap-2 self-end pb-2 text-sm sm:col-span-2">
+                <Checkbox checked={applyNow} onCheckedChange={(c) => setApplyNow(c === true)} className="mt-0.5" />
+                <span>Apply it to this customer’s open invoices now, oldest due first. Anything left stays as credit.</span>
+              </label>
+            )}
           </div>
 
           <div className="rounded-lg border border-border bg-bg">
@@ -262,13 +348,18 @@ export function InvoiceForm({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Field label="Message on the invoice" help="Your customer sees this">
+            <Field label={copy.memoLabel} help="Your customer sees this">
               <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={1000} />
             </Field>
             <Field label="Internal note" help="Only people in your books see this">
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
             </Field>
           </div>
+          {needsPassword && (
+            <Field label="Closing password" error={fieldError("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
+              <Input type="password" autoComplete="off" value={closingPassword} onChange={(e) => setClosingPassword(e.target.value)} />
+            </Field>
+          )}
         </div>
       </FormShell>
 
@@ -279,10 +370,11 @@ export function InvoiceForm({
           footer={<><Button variant="secondary" onClick={() => setItemDialog(null)}>Cancel</Button><Button onClick={createItem} loading={addingItem}>Add</Button></>}
         >
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); createItem(); }}>
-            <Field label="Name" required error={itemError ?? undefined}>
+            {itemError && itemError.field !== "name" && itemError.field !== "rate" && <Banner tone="danger" title="Not added">{itemError.message}</Banner>}
+            <Field label="Name" required error={itemError?.field === "name" || !itemError?.field ? itemError?.message : undefined}>
               <Input value={itemDialog?.name ?? ""} onChange={(e) => setItemDialog((d) => d && { ...d, name: e.target.value })} autoFocus maxLength={100} />
             </Field>
-            <Field label="Price" help="Optional. Fills in the rate on new lines.">
+            <Field label="Price" help="Optional. Fills in the rate on new lines." error={itemError?.field === "rate" ? itemError.message : undefined}>
               <Input inputMode="decimal" className="num text-right" placeholder="0.00" value={itemRate} onChange={(e) => setItemRate(e.target.value)} />
             </Field>
             <Field label="Income account" help="Where sales of this show up on your profit and loss">
