@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Banner, Button, Checkbox, Field, Input, Select, Textarea, buttonStyles } from "@/components/ui";
 import { saveCustomerForm } from "../actions";
 
-type Address = { line1: string; line2: string; city: string; region: string; postal: string; country: string };
+export type Address = { line1: string; line2: string; city: string; region: string; postal: string; country: string };
 export type CustomerFormValue = {
   displayName: string; companyName: string; givenName: string; familyName: string; emails: string; phone: string;
   billing: Address; shipping: Address; sameAsBilling: boolean; termsId: string; paymentMethodId: string; notes: string;
 };
 export const emptyAddress: Address = { line1: "", line2: "", city: "", region: "", postal: "", country: "" };
 
-function AddressFields({ legend, value, onChange, disabled }: { legend: string; value: Address; onChange: (a: Address) => void; disabled?: boolean }) {
+export function AddressFields({ legend, value, onChange, disabled }: { legend: string; value: Address; onChange: (a: Address) => void; disabled?: boolean }) {
   const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [k]: e.target.value });
   return (
     <fieldset className="grid gap-3 sm:grid-cols-6" disabled={disabled}>

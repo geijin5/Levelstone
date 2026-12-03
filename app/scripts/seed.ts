@@ -12,6 +12,7 @@ import { hashPassword } from "../src/lib/auth/password";
 import { companyToday, createCompany, systemAccountId } from "../src/lib/services/company";
 import { createContact, createItem } from "../src/lib/services/lists";
 import { createInvoice, createPayment } from "../src/lib/services/transactions";
+import { createBill, createExpense, createVendorCredit, payBills, saveVendor } from "../src/lib/services/purchases";
 
 const addDays = (iso: string, n: number) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -95,6 +96,33 @@ async function main() {
   }
   // not due yet
   await inv(c.north, 1, [{ itemId: i.hours, qty: "10", rate: "12500" }, { itemId: i.hours, qty: "0.25", rate: "12500", description: "Quick fix to the order form" }]);
+
+  // money out: vendors, bills (one overdue, one partly paid), everyday expenses and a credit
+  const card = await acct("Business credit card");
+  const rent = await acct("Rent");
+  const supplies = await acct("Office supplies");
+  const software = await acct("Software and subscriptions");
+  const contract = await acct("Contract labor");
+  const v = {
+    landlord: await saveVendor(db, co, null, { displayName: "Maple Row Properties", emails: "rent@maplerow.example", accountNo: "UNIT-4B" }),
+    paper: await saveVendor(db, co, null, { displayName: "Ćurić Paper & Print Supply", companyName: "Ćurić Supply LLC", emails: "ap@curicsupply.example", termsId: net30 }),
+    cloud: await saveVendor(db, co, null, { displayName: "Stackhouse Cloud Tools" }),
+    dev: await saveVendor(db, co, null, { displayName: "Ada Okafor (contract developer)", givenName: "Ada", familyName: "Okafor", track1099: true, taxId: "123-45-6789" }),
+  };
+  const cat = (accountId: string, cents: number, description?: string) => ({ kind: "category" as const, accountId, amountCents: cents, description });
+  const bill = (vendorId: string, daysAgo: number, due: number, docNumber: string, lines: ReturnType<typeof cat>[]) =>
+    createBill(db, co, { vendorId, txnDate: addDays(today, -daysAgo), dueDate: addDays(today, -daysAgo + due), docNumber, lines });
+  const rentOld = await bill(v.landlord, 33, 5, "R-1101", [cat(rent, 210000, "Studio rent")]);
+  await payBills(db, co, { paymentAccountId: checking, txnDate: addDays(today, -29), startingCheckNo: "1041", bills: [{ billId: rentOld, payCents: 210000 }] });
+  await bill(v.landlord, 3, 5, "R-1201", [cat(rent, 210000, "Studio rent")]);
+  await bill(v.paper, 48, 30, "INV-88213", [cat(supplies, 38450, "Card stock and envelopes"), cat(supplies, 9200, "Delivery")]);
+  const devBill = await bill(v.dev, 20, 15, "AO-17", [cat(contract, 240000, "Booking page build, 32 hours")]);
+  await payBills(db, co, { paymentAccountId: checking, txnDate: addDays(today, -6), bills: [{ billId: devBill, payCents: 120000 }] });
+  await createVendorCredit(db, co, { vendorId: v.paper, txnDate: addDays(today, -10), docNumber: "CR-311", lines: [cat(supplies, 6000, "Damaged box returned")] });
+  await createExpense(db, co, { payeeId: v.cloud, paymentAccountId: card, txnDate: addDays(today, -12), lines: [cat(software, 4900, "Design suite, monthly")] });
+  await createExpense(db, co, { payeeId: v.cloud, paymentAccountId: card, txnDate: addDays(today, -42), lines: [cat(software, 4900, "Design suite, monthly")] });
+  await createExpense(db, co, { payeeId: null, paymentAccountId: checking, txnDate: addDays(today, -8), refNo: "Parking", lines: [cat(supplies, 1800, "Parking for client meeting")] });
+  await createExpense(db, co, { payeeId: v.paper, paymentAccountId: checking, txnDate: addDays(today, -15), asCheck: true, refNo: "1042", lines: [cat(supplies, 12500, "Rush proof prints")] });
 
   console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);

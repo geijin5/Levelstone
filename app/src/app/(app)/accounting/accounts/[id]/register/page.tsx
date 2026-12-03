@@ -8,12 +8,11 @@ import { ACCOUNT_TYPE_LABEL } from "@/lib/services/lists";
 import { accountRegister, BALANCE_SHEET_TYPES } from "@/lib/services/accounting";
 import { Amount, Button, EmptyState, Field, Input, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
-import { txnHref } from "@/components/app/txn-view";
+import { txnHref, TYPE_LABEL } from "@/components/app/txn-view";
 
 export const metadata: Metadata = { title: "Account register" };
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string }> };
 
-const TYPE: Record<string, string> = { invoice: "Invoice", payment: "Payment", journal_entry: "Journal entry", transfer: "Transfer", deposit: "Deposit", bill: "Bill", expense: "Expense", check: "Check" };
 /** words for the two money columns, in the account's own terms */
 function columns(type: string): [string, string] {
   if (type === "bank" || type === "other_current_asset" || type === "fixed_asset" || type === "other_asset") return ["Money in", "Money out"];
@@ -72,7 +71,7 @@ async function Register({ params, searchParams }: Props) {
                 {reg.rows.map((r, i) => (
                   <Tr key={`${r.transaction_id}-${i}`}>
                     <Td className="num whitespace-nowrap">{formatDate(r.txn_date)}</Td>
-                    <Td><Link href={txnHref(r.txn_type, r.transaction_id)} className="text-accent hover:underline">{TYPE[r.txn_type] ?? r.txn_type}</Link></Td>
+                    <Td><Link href={txnHref(r.txn_type, r.transaction_id)} className="text-accent hover:underline">{TYPE_LABEL[r.txn_type] ?? r.txn_type}</Link></Td>
                     <Td className="num text-muted">{r.doc_number}</Td>
                     <Td className="max-w-48 truncate">{r.contact}</Td>
                     <Td className="max-w-48 truncate text-muted max-md:hidden">{r.other_account}</Td>
