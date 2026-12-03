@@ -1,0 +1,106 @@
+feature,area,priority,original,clone,notes
+Sign up and sign in with email,onboarding,must,yes,partial,single company; S01; build: single dev user; real auth in replica-backend
+Company setup wizard (name industry entity type fiscal year start),onboarding,must,yes,partial,S01; build: name industry time zone fiscal start method; no entity type yet
+Seeded default chart of accounts by industry,accounting,must,yes,partial,S13; write your own seed list; build: one starter chart (35 accounts); not per industry yet
+Chart of accounts list with balances,accounting,must,yes,yes,S13; build: tree with sub-accounts and run-report links
+Create edit and inactivate accounts with type and detail type,accounting,must,yes,no,S14
+Sub-accounts with roll-up totals,accounting,must,yes,partial,S14 S40; build: roll-up in list and reports; no UI to create sub-accounts until S14
+Opening balances for accounts customers and vendors,accounting,must,yes,no,posts to opening balance equity
+Double-entry ledger posting for every transaction,accounting,must,yes,yes,hard part 1; atomic header+lines; build: invoice and payment; DB trigger enforces balance; other types as they land
+Account register with running balance,accounting,must,yes,no,S15
+Journal entry with balance check,accounting,must,yes,no,S35 F12
+Transfer between accounts,accounting,must,yes,no,S36
+Void and delete transactions with ledger reversal,accounting,must,yes,no,all transaction forms
+Close the books with closing date and password,accounting,must,yes,partial,S43 F13; hard part 3; build: DB trigger blocks posts before closing date; no settings screen yet
+Audit log of every change,accounting,must,yes,partial,S46; build: audit trigger records changes; no S46 screen yet
+Customers list with money bar,sales,must,yes,partial,S16; build: list with open and overdue balances and search; money bar is on Sales
+Customer detail with transaction history,sales,must,yes,no,S17
+Customer form with terms and tax status,sales,must,yes,no,S18
+Products and services (service and non-inventory),sales,must,yes,partial,S19 S20; build: created inline from the invoice; no S19/S20 screens yet
+Invoice create edit send by email,sales,must,yes,partial,S21 F04; build: create only; no edit or email yet
+Invoice PDF,sales,must,yes,no,own template design
+Invoice statuses (draft sent viewed partial paid overdue voided),sales,must,yes,partial,S27; build: open partial paid overdue; no sent/viewed/voided yet
+Payment terms and due date calculation,sales,must,yes,yes,Term entity; build: 4 starter terms; due date follows the terms
+Receive payment applied to one or more invoices,sales,must,yes,yes,"S24 F06; build: auto-apply oldest first, manual amounts, credit left over"
+Undeposited funds and bank deposit,sales,must,yes,partial,S37 F06; build: payments can wait in Payments to deposit; deposit screen S37 not built
+Sales receipt,sales,must,yes,no,S25
+Credit memo and applying credits,sales,must,yes,no,S26 F18
+Sales transactions list with filters,sales,must,yes,yes,S27; build: money bar plus overdue/unpaid/paid filters
+Vendors list and detail,expenses,must,yes,no,S28 S29
+Expense check and credit card charge entry,expenses,must,yes,no,S32
+Bill entry with category and item lines,expenses,must,yes,no,S30 F08
+Pay bills in a batch,expenses,must,yes,no,S31 F08
+Vendor credit,expenses,must,yes,no,S33
+Attach files to transactions,expenses,must,yes,no,S52
+Bank transactions screen For review Categorized Excluded,banking,must,yes,no,S05 F02
+Import bank transactions from CSV QFX OFX,banking,must,yes,no,S07; phase 1 bank source
+Categorize transaction with split,banking,must,yes,no,F02
+Match bank line to existing invoice payment bill or deposit,banking,must,yes,no,F02 F05; hard part 2
+Dedupe re-imported bank lines,banking,must,yes,no,hard part 2
+Bank rules with conditions priority and auto-confirm,banking,must,yes,no,S08 F03
+Reconcile account to statement with difference to zero,banking,must,yes,no,S10 S11 F10
+Reconciliation report and history,banking,must,yes,no,S12
+Profit and loss report (cash and accrual),reports,must,yes,partial,S40 F11; build: accrual only; cash basis in M6
+Balance sheet report,reports,must,yes,yes,S40; build: with an assets = liabilities + equity check
+General ledger and transaction detail by account,reports,must,yes,no,S40
+A/R and A/P aging reports,reports,must,yes,no,S40
+Report date ranges drill-down and PDF/CSV export,reports,must,yes,partial,S40 F11; build: date presets and custom range; no drill-down or export
+Home dashboard with bank balances P&L and invoice status,dashboard,should,yes,no,S02
+Global + New menu,navigation,should,yes,no,S03
+Global search across transactions and contacts,navigation,should,yes,no,S04
+Connect bank via licensed aggregator (Plaid MX Teller),banking,should,yes,no,S06 F01; your own aggregator contract
+Receipt upload and email-in with field extraction,banking,should,yes,no,S09; OCR via your own provider
+Save reconciliation for later and resume,banking,should,yes,no,S11
+Undo a reconciliation,banking,should,yes,no,S12
+Finish reconciliation with adjusting entry,banking,should,yes,no,help article 8
+Warn on editing reconciled transactions,banking,should,yes,no,hard part 3
+Estimates with accept and convert to invoice,sales,should,yes,no,S23 F07
+Online invoice payment page (card and ACH via Stripe),sales,should,yes,no,S22 F05; replaces QuickBooks Payments
+Payment payout matching with fees,sales,should,yes,no,F05
+Automatic invoice reminders and late fees,sales,should,yes,no,S43 Sales
+Recurring transactions (scheduled reminder unscheduled),sales,should,yes,no,S38 F16
+Customer statements,sales,should,yes,no,S55 F20
+Discounts and shipping on invoices,sales,should,yes,no,S21
+Custom form styles (logo colours fields),sales,should,yes,no,S44; original designs only
+Refund receipt,sales,should,yes,no,S26
+Sales tax setup with agencies and combined rates,taxes,should,yes,no,S42 F14
+Sales tax on invoice lines and customer exemptions,taxes,should,yes,no,S21
+Sales tax returns and record tax payment,taxes,should,yes,no,S41 F14
+Vendor 1099 tracking and 1099 summary report,taxes,should,yes,no,report only; no e-file
+Company settings (address EIN logo fiscal year accounting method),settings,should,yes,no,S43
+Numbering preferences and custom transaction numbers,settings,should,yes,no,S43 Advanced
+Users and roles (admin standard reports-only accountant),settings,should,yes,no,S45 F19
+Import customers vendors items and accounts from CSV,settings,should,yes,no,S47 F17
+Cash flow statement,reports,should,yes,no,S40
+Customize report columns filters and compare periods,reports,should,yes,no,S40
+Saved custom reports,reports,should,yes,no,S39
+Mobile receipt capture and match,mobile,should,yes,no,S57 F09
+Mobile view and review bank transactions,mobile,should,yes,no,S60
+Mobile mileage auto-tracking with business or personal swipe,mobile,could,yes,no,S58 F15; background GPS
+Mobile invoice create with signature,mobile,could,yes,no,S59
+Mobile dashboard and reports,mobile,could,yes,no,S56 S61
+Purchase orders and copy to bill,expenses,could,yes,no,S34
+Billable expenses pushed to invoices,expenses,could,yes,no,S30
+Time tracking with billable hours,time,could,yes,no,S53
+Classes and locations tagging,accounting,could,yes,no,S50
+Budgets vs actuals,reports,could,yes,no,S48
+Projects with profitability,projects,could,yes,no,S49
+Inventory quantity tracking and COGS (FIFO),inventory,could,yes,no,S20 S54
+Inventory quantity adjustment,inventory,could,yes,no,S54
+Bundles,inventory,could,yes,no,S20
+Custom fields on forms,settings,could,yes,no,S51
+Tags,settings,could,yes,no,S51
+Progress invoicing from estimates,sales,could,yes,no,F07 edge
+AI chat over your own books,dashboard,could,yes,no,your data only; your own LLM integration
+QuickBooks Payments merchant processing and card reader,payments,skip,yes,skip,regulated money transmission and hardware; use Stripe
+Intuit direct bank feed partnerships,banking,skip,yes,skip,partner deals; use a licensed aggregator or file import
+QuickBooks Checking business bank account,banking,skip,yes,skip,needs a banking licence or partner bank
+Bill Pay ACH money movement,expenses,skip,yes,skip,money transmission; record payments made elsewhere
+QuickBooks Capital loans,financing,skip,yes,skip,lending licence and partner capital
+Payroll and payroll tax filing,payroll,skip,yes,skip,regulated tax service and outside the slice; journal-entry payroll instead
+1099 e-filing,taxes,skip,yes,skip,needs IRS e-file authorization; export the report
+Income tax filing and Business Tax AI estimates,taxes,skip,yes,skip,regulated tax prep service
+Live Bookkeeping experts and Priority Circle support,services,skip,yes,skip,people not software
+Insights benchmarked on 7M businesses,dashboard,skip,yes,skip,data Intuit owns
+App marketplace and third-party integrations,integrations,skip,yes,skip,partner network
+QuickBooks brand logos illustrations and template designs,brand,skip,yes,skip,owned by Intuit; rebrand with /replica-brand
