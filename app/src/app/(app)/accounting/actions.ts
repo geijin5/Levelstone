@@ -1,0 +1,147 @@
+"use server";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { ZodError } from "zod";
+import { actionContext } from "@/lib/context";
+import { getBaseDb } from "@/lib/db/client";
+import { UserError } from "@/lib/services/lists";
+import { PostingError } from "@/lib/ledger/post";
+import {
+  closingOverride, createAccount, createJournalEntry, createTransfer, deleteTransaction, setAccountActive, setClosing,
+  updateAccount, updateAdvanced, updateCompanyInfo, voidTransaction,
+  type AccountInput, type JournalInput, type TransferInput,
+} from "@/lib/services/accounting";
+
+export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
+
+function toResult(e: unknown): ActionResult<never> {
+  unstable_rethrow(e);
+  if (e instanceof UserError) return { ok: false, message: e.message, field: e.field };
+  if (e instanceof PostingError) return { ok: false, message: e.message };
+  if (e instanceof ZodError) {
+    const i = e.issues[0];
+    return { ok: false, message: i.message, field: i.path.join(".") || undefined };
+  }
+  console.error(e);
+  return { ok: false, message: "Something went wrong saving this. Nothing was changed. Try again." };
+}
+
+/** the write context plus the closing-password override (checked with the owner connection) */
+async function writeCtx(closingPassword?: string | null) {
+  const c = await actionContext("write");
+  const override = await closingOverride(await getBaseDb(), c.companyId, closingPassword);
+  return { ...c, override };
+}
+
+// accounts (S14) -------------------------------------------------------------
+
+export async function saveAccount(id: string | null, input: AccountInput, closingPassword?: string | null): Promise<ActionResult> {
+  let saved: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    if (id) {
+      await updateAccount(db, companyId, id, input);
+      saved = id;
+    } else {
+      saved = await createAccount(db, companyId, input, override);
+    }
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/accounting/accounts");
+  redirect(`/accounting/accounts?saved=${saved}`);
+}
+
+export async function changeAccountActive(id: string, active: boolean): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("write");
+    await setAccountActive(db, companyId, id, active);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/accounting/accounts");
+  return { ok: true };
+}
+
+// journal entry (S35) and transfer (S36) ----------------------------------------
+
+export async function saveJournalEntry(input: JournalInput, then: "view" | "new", closingPassword?: string | null): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    id = await createJournalEntry(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(then === "new" ? `/accounting/journal-entries/new?saved=${id}` : `/accounting/journal-entries/${id}?saved=1`);
+}
+
+export async function saveTransfer(input: TransferInput, closingPassword?: string | null): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    id = await createTransfer(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/accounting/transfers/${id}?saved=1`);
+}
+
+// void and delete (every transaction view) ---------------------------------------
+
+export async function voidTxn(id: string, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await voidTransaction(db, companyId, id, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  // the dialog calls router.refresh(); every page here is dynamic, so nothing else to invalidate
+  return { ok: true };
+}
+
+export async function deleteTxn(id: string, goTo: string, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await deleteTransaction(db, companyId, id, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  // no revalidate: re-rendering the page we're leaving would hit its own not-found mid-stream
+  redirect(goTo.startsWith("/") && !goTo.startsWith("//") ? goTo : "/");
+}
+
+// settings (S43) -----------------------------------------------------------------
+
+export async function saveCompanyInfo(input: Parameters<typeof updateCompanyInfo>[2]): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    await updateCompanyInfo(db, companyId, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function saveAdvanced(input: Parameters<typeof updateAdvanced>[2]): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    await updateAdvanced(db, companyId, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function saveClosing(input: { closingDate: string | null; password?: string }): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    await setClosing(db, await getBaseDb(), companyId, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/settings");
+  return { ok: true };
+}
