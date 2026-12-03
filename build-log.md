@@ -33,3 +33,23 @@ Cross-cutting fixes found while building:
 | Stripe webhook | 2026-12-02 | partial | pay page and intent route (M7), refunds, payouts | none |
 
 Schema changes made here (nothing was deployed yet, so 0001 was edited in place): `auth.*` → `app_auth.*`; `on delete restrict` → `no action`, so erasing a company cascades in any order while deleting an account that's in use is still refused; the audit trigger skips the company being erased.
+
+## M2 accounting core (/replica-build, 2026-12-02)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S13 chart of accounts | 2026-12-02 | done | bank balance column (needs bank feed, M5), filters by type | none |
+| S14 account form | 2026-12-02 | done | none | opening balances: the sign depends on the account's normal side; A/R and A/P refuse them (they must be real open invoices and bills) |
+| S15 account register | 2026-12-02 | partial | inline edit row (edits go through each transaction's own form) | none |
+| S35 journal entry | 2026-12-02 | done | classes column (M8); on phones the line table scrolls sideways inside its box | none |
+| S36 transfer | 2026-12-02 | done | none | none |
+| void / delete (S21 S24 S35 S36 views) | 2026-12-02 | partial | editing a saved invoice or payment and re-posting it | refusing while something depends on it (payments on an invoice, a payment in a deposit), and the closing password, both had to work inside one database transaction |
+| S43 settings | 2026-12-02 | partial | logo (needs uploads, M4), sales/expense/payment preference tabs (M3 M4), numbering prefixes | the closing password lives where users can't read it, so it's checked with the owner connection and only then does the user's transaction get permission to write into the closed period |
+| S46 audit log | 2026-12-02 | done | per-transaction before/after view | none |
+
+Found while building: any page that looked up a record inside a streamed part of the page and
+called `notFound()` made React log error 419 in the browser (BUG-009). Those pages now render a
+not-found panel themselves. Also, React briefly leaves a hidden copy of streamed content in the
+page before swapping it in; the e2e helpers `label()` and `seen()` match only visible elements.
+
+Must-haves: 14 of 46 done (was 7). Parity 29.4 (was 19.9).

@@ -1,18 +1,18 @@
 feature,area,priority,original,clone,notes
 Sign up and sign in with email,onboarding,must,yes,yes,"single company; S01; build: own auth in Postgres: sign up with email verification, password, magic link, reset, sign out everywhere, account deletion; no 2FA or Google sign-in yet (backend.md)"
-Company setup wizard (name industry entity type fiscal year start),onboarding,must,yes,partial,S01; build: name industry time zone fiscal start method; no entity type yet
+Company setup wizard (name industry entity type fiscal year start),onboarding,must,yes,yes,"S01 + S43; build: setup asks name, industry, time zone, fiscal start, method; entity type and EIN are set in Settings > Company (S43)"
 Seeded default chart of accounts by industry,accounting,must,yes,partial,S13; write your own seed list; build: one starter chart (35 accounts); not per industry yet
 Chart of accounts list with balances,accounting,must,yes,yes,S13; build: tree with sub-accounts and run-report links
-Create edit and inactivate accounts with type and detail type,accounting,must,yes,no,S14
-Sub-accounts with roll-up totals,accounting,must,yes,partial,S14 S40; build: roll-up in list and reports; no UI to create sub-accounts until S14
-Opening balances for accounts customers and vendors,accounting,must,yes,no,posts to opening balance equity
+Create edit and inactivate accounts with type and detail type,accounting,must,yes,yes,"S14 S13; build: create, edit, make inactive/active; type locked once used; built-in accounts can't be inactivated; detail types written fresh"
+Sub-accounts with roll-up totals,accounting,must,yes,yes,"S14 S40; build: sub-account of same type, no loops, roll-up in list and reports"
+Opening balances for accounts customers and vendors,accounting,must,yes,partial,build: accounts get an opening balance as of a date against Opening balance equity; customer and vendor opening balances wait for open-invoice/bill import (M3 M4)
 Double-entry ledger posting for every transaction,accounting,must,yes,yes,hard part 1; atomic header+lines; build: invoice and payment; DB trigger enforces balance; other types as they land
-Account register with running balance,accounting,must,yes,no,S15
-Journal entry with balance check,accounting,must,yes,no,S35 F12
-Transfer between accounts,accounting,must,yes,no,S36
-Void and delete transactions with ledger reversal,accounting,must,yes,no,all transaction forms
-Close the books with closing date and password,accounting,must,yes,partial,S43 F13; hard part 3; build: DB trigger blocks posts before closing date; no settings screen yet
-Audit log of every change,accounting,must,yes,partial,"S46; build: audit trigger records changes, users can neither forge nor delete it (tested); no S46 screen yet"
+Account register with running balance,accounting,must,yes,partial,"S15; build: every line with running balance, date filter, C/R column, links to each transaction; no inline edit row yet"
+Journal entry with balance check,accounting,must,yes,yes,"S35 F12; build: debit/credit lines, live difference, auto-balance on new line, A/R and A/P lines need a name, adjusting flag, save and new; on phones the line table scrolls sideways"
+Transfer between accounts,accounting,must,yes,yes,"S36; build: between bank, card, asset, liability and equity accounts"
+Void and delete transactions with ledger reversal,accounting,must,yes,partial,"all forms; build: void and delete for invoices, payments, journal entries and transfers; refused while payments or deposits depend on it; closing password inside a closed period; no edit-and-repost of a saved invoice yet"
+Close the books with closing date and password,accounting,must,yes,yes,"S43 F13; build: closing date + password (scrypt, server-only); posting, voiding and deleting in the closed period need it; overrides flagged in the audit log"
+Audit log of every change,accounting,must,yes,yes,"S46; build: database trigger records every change; screen lists who, when, what changed, overrides; admins and accountants only"
 Customers list with money bar,sales,must,yes,partial,S16; build: list with open and overdue balances and search; money bar is on Sales
 Customer detail with transaction history,sales,must,yes,no,S17
 Customer form with terms and tax status,sales,must,yes,no,S18
@@ -67,7 +67,7 @@ Sales tax setup with agencies and combined rates,taxes,should,yes,no,S42 F14
 Sales tax on invoice lines and customer exemptions,taxes,should,yes,no,S21
 Sales tax returns and record tax payment,taxes,should,yes,no,S41 F14
 Vendor 1099 tracking and 1099 summary report,taxes,should,yes,no,report only; no e-file
-Company settings (address EIN logo fiscal year accounting method),settings,should,yes,no,S43
+Company settings (address EIN logo fiscal year accounting method),settings,should,yes,partial,"S43; build: name, legal name, EIN, business type, industry, email, phone, address, fiscal year, report basis, time zone; no logo upload yet (M4 uploads); cash basis reports M6"
 Numbering preferences and custom transaction numbers,settings,should,yes,no,S43 Advanced
 Users and roles (admin standard reports-only accountant),settings,should,yes,partial,"S45 F19; build: 5 roles enforced by RLS and can(), tested per role; no invite or members screen yet (S45)"
 Import customers vendors items and accounts from CSV,settings,should,yes,no,S47 F17

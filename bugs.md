@@ -7,7 +7,7 @@ Found by /replica-test, 2026-12-02. Build before fixes: 869b40d (suite added in 
 | S1 | 0 | 0 | 0 |
 | S2 | 1 | 1 | 0 |
 | S3 | 4 | 4 | 0 |
-| S4 | 3 | 3 | 0 |
+| S4 | 4 | 4 | 0 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -134,6 +134,22 @@ Expected: the link is visible without colour (WCAG 1.4.1).
 Actual: same weight, no underline; axe serious `link-in-text-block`.
 Evidence: test AUTH-A11Y.
 Status: fixed in 7a1d2e6 (underlined).
+
+### BUG-009: Not-found links log a React error in the browser
+
+- Severity: S4
+- Flow / case: ISO-1, F11-N2, S15-E1, VOID-H2 (any stale or mistyped record link)
+- Screen: S21 view, S24 view, S15, S35 view, S36 view, S40, unknown app routes
+- Build: 1693367  Browser / device: Edge, 1440px
+
+Steps
+1. Open `/sales/invoices/not-a-uuid` (or any deleted record's link, or `/reports/no-such-report`).
+
+Expected: a not-found message, quietly.
+Actual: the message shows, but the browser logs "Minified React error #419" twice. Intermittent before M2, every time after.
+Evidence: test VOID-H2 and a 5-URL debug run (all five logged the error); the guard fixture fails on page errors.
+Suspected cause: `notFound()` thrown inside a streamed Suspense boundary; React reports switching that boundary to client rendering.
+Status: fixed in the M2 commits below (a `Missing` panel rendered directly; Next's docs confirm streamed not-found keeps a 200 status either way, and the panel adds `noindex`).
 
 ## To check (suspected, not reproduced)
 

@@ -7,6 +7,8 @@ const SCREENS = [
   ["S02", "/"], ["S13", "/accounting/accounts"], ["S16", "/sales/customers"], ["S21", "/sales/invoices/new"],
   ["S24", "/sales/payments/new"], ["S27", "/sales"], ["S39", "/reports"], ["S40", "/reports/profit-and-loss"],
   ["S40b", "/reports/balance-sheet"], ["stub", "/banking"], ["account", "/account"],
+  ["S14", "/accounting/accounts/new"], ["S35", "/accounting/journal-entries/new"], ["S36", "/accounting/transfers/new"],
+  ["S43", "/settings"], ["S46", "/settings/audit-log"],
 ] as const;
 
 for (const [id, url] of SCREENS) {
