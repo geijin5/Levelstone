@@ -110,11 +110,11 @@ export function SettingsSection({
   className?: string;
 }) {
   return (
-    <section className={cn("grid grid-cols-[200px_1fr_auto] gap-6 border-b border-border py-5", className)}>
+    <section className={cn("grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 border-b border-border py-5 md:grid-cols-[200px_1fr_auto]", className)}>
       <h2 className="text-sm font-semibold text-fg">{title}</h2>
-      <div className="text-sm">{editing ? edit : read}</div>
+      <div className="col-span-2 min-w-0 text-sm md:col-span-1 md:row-start-1 md:col-start-2">{editing ? edit : read}</div>
       {!editing && (
-        <button type="button" onClick={onEdit} className={cn("self-start rounded-sm text-sm font-semibold text-accent hover:underline", focusRing)} aria-label={`Edit ${title}`}>
+        <button type="button" onClick={onEdit} className={cn("col-start-2 row-start-1 self-start justify-self-end rounded-sm text-sm font-semibold text-accent hover:underline md:col-start-3", focusRing)} aria-label={`Edit ${title}`}>
           Edit
         </button>
       )}

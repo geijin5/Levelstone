@@ -10,13 +10,10 @@ import { signOutAction } from "@/app/(auth)/actions";
 import { getCompany } from "@/lib/services/company";
 import { SetupForm } from "./setup-form";
 
+import { ZONES } from "@/lib/util/calendar";
+
 export const metadata: Metadata = { title: "Set up your company" };
 
-const ZONES = [
-  "America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles",
-  "America/Anchorage", "Pacific/Honolulu", "America/Toronto", "America/Vancouver", "Europe/London", "Europe/Dublin",
-  "Europe/Berlin", "Australia/Sydney", "Pacific/Auckland", "UTC",
-];
 
 async function Gate() {
   await connection();

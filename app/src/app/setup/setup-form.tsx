@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Button, Field, Input, Select, Stepper } from "@/components/ui";
 import { setupCompany, type SetupState } from "./actions";
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+import { MONTHS } from "@/lib/util/calendar";
 
 export function SetupForm({ zones, defaultZone }: { zones: string[]; defaultZone: string }) {
   const [state, action, pending] = useActionState<SetupState, FormData>(setupCompany, {});
