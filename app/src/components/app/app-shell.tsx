@@ -2,13 +2,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CheckSquare, FileText, Home, Landmark, ListTree, Menu, Percent, Plus, Receipt, Search, Settings, Users, X } from "lucide-react";
+import { BarChart3, CheckSquare, FileText, Home, Landmark, ListTree, Menu, Package, Percent, Plus, Receipt, Search, Settings, Users, X } from "lucide-react";
 import { Button, CreateMenuPanel, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Sidebar, SidebarGroup, cn, focusRing } from "@/components/ui";
 import { CREATE_MENU, NAV } from "@/lib/screens";
 
 const ICONS: Record<string, React.ReactNode> = {
   home: <Home />, bank: <Landmark />, receipt: <Receipt />, users: <Users />, file: <FileText />,
-  chart: <BarChart3 />, list: <ListTree />, check: <CheckSquare />, percent: <Percent />,
+  chart: <BarChart3 />, list: <ListTree />, check: <CheckSquare />, percent: <Percent />, package: <Package />,
 };
 
 /** longest nav href that prefixes the current path is the active one */
