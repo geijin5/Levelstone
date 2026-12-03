@@ -45,8 +45,8 @@ Balance sheet report,reports,must,yes,yes,S40; build: with an assets = liabiliti
 General ledger and transaction detail by account,reports,must,yes,no,S40
 A/R and A/P aging reports,reports,must,yes,no,S40
 Report date ranges drill-down and PDF/CSV export,reports,must,yes,partial,S40 F11; build: date presets and custom range; no drill-down or export
-Home dashboard with bank balances P&L and invoice status,dashboard,should,yes,no,S02
-Global + New menu,navigation,should,yes,no,S03
+Home dashboard with bank balances P&L and invoice status,dashboard,should,yes,partial,"S02; build: money owed (open/overdue), book balances of bank accounts, this month's P&L, shortcuts; no live bank balances (no feed yet) or charts"
+Global + New menu,navigation,should,yes,partial,"S03; build: menu with every create action grouped by area; invoice and receive payment work, the rest open stub pages"
 Global search across transactions and contacts,navigation,should,yes,no,S04
 Connect bank via licensed aggregator (Plaid MX Teller),banking,should,yes,no,S06 F01; your own aggregator contract
 Receipt upload and email-in with field extraction,banking,should,yes,no,S09; OCR via your own provider
