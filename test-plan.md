@@ -1,6 +1,6 @@
 # Test plan
 
-Ledger (working name). Written 2026-12-02 by /replica-test. Case IDs: H = happy path, E = edge, N = negative.
+Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales). Case IDs: H = happy path, E = edge, N = negative.
 **auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
 
 Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
@@ -11,16 +11,16 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 
 | edge | how it's covered |
 | --- | --- |
-| empty input | AUTH-E1, F01-E1, F04-N1, F06-N1 |
-| very long input | F01-E1 (66 chars), F04-E7 (680-char line) |
-| emoji and accents | F01-E1, F04-E1, AUTH-E2 |
-| two tabs | F06-E2 |
-| double click on submit | AUTH-E3, F01-E2, F04-E2, F06-E4 |
-| back button | F04-E9 |
+| empty input | AUTH-E1, F01-E1, F04-N1, F04-E13, F06-N1, F18-N1, M3-R2 |
+| very long input | F01-E1 (66 chars), F04-E7 (680-char line), F04-E18 (300-char word at 390px), M3-C1 (60-char name) |
+| emoji and accents | F01-E1, F04-E1, F04-E15 (view, customer view, PDF), AUTH-E2 |
+| two tabs | F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab) |
+| double click on submit | AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
+| back button | F04-E9, F06-E8 |
 | refresh mid-flow | F01-E3 |
 | slow network, offline | manual M-6 (the app has no offline mode; checks it fails visibly) |
-| expired session | F04-E11, AUTH-E4 |
-| second user's data | ISO-1 (browser), `test/rls.test.ts` (unit, every table) |
+| expired session | F04-E11, F04-E17 (Send), AUTH-E4 |
+| second user's data | ISO-1, M3-C4, F04-N4 (PDF, edit, receipt, deposit list), `test/rls.test.ts` (unit, every table) |
 | time zones and DST | F11-E6 (browser at UTC+14), manual M-7 (DST) |
 | mobile width | every screen at 390px (A11Y-*), F01-A11Y, F04-E12, F06-E5, F11-E7 |
 | keyboard only | KBD-1, F01-A11Y |
@@ -68,13 +68,13 @@ F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (
 | id | case | how |
 | --- | --- | --- |
 | F04-H1 | Invoice an existing customer; on Sales and on the customer's balance | auto |
-| F04-H2 | Send by email, customer opens it | blocked (M3) |
+| F04-H2 | Send by email with link and PDF; customer opens it with no login; invoice shows Viewed; resend retires the old link | auto (M3-I2) |
 | F04-E1 | New customer inline, name with emoji and accents kept | auto |
 | F04-E2 | Double click Save: one invoice | auto |
 | F04-E3 | Terms change the due date | auto |
 | F04-E4 | Number already used: refused with a message | auto |
 | F04-E5 | Sales tax line | blocked (M5) |
-| F04-E6 | Discount | blocked (M3) |
+| F04-E6 | Discount | blocked (moved to M5 with tax) |
 | F04-E7 | 680-char description, qty 999,999,999 × rate 99,999,999: refused or saved, never a crash | auto |
 | F04-E8 | Date inside a closed period asks for the closing password | blocked (F13 UI) |
 | F04-E9 | Back then forward after saving: no second invoice | auto |
@@ -83,6 +83,18 @@ F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (
 | F04-E12 | 390px: form fits, Save visible without scrolling | auto |
 | F04-N1 | No customer: refused with a message | auto |
 | F04-N2 | Totals are re-derived on the server (client total ignored) | unit |
+| F04-E13 | Send: empty To and malformed addresses refused; two addresses get one copy each | auto |
+| F04-E14 | Double click Send: one email | auto |
+| F04-E15 | Emoji and accents in customer and line: invoice view, customer view and PDF all work | auto |
+| F04-E16 | Edit can't take the total below what's paid; customer fixed once a payment is applied | auto, unit |
+| F04-E17 | Session gone, then Send: sign in, nothing sent | auto |
+| F04-E18 | 60-char unbroken name, 300-char unbroken line at 390px: no sideways scroll on invoice, customer, lists, customer view | auto |
+| F04-E19 | Provider fails for one of two recipients: a retry doesn't send the other a second copy | unit |
+| F04-E20 | A resend that fails completely keeps the earlier customer link working | unit |
+| F04-E21 | Owner opening their own link sees a preview banner and doesn't mark it Viewed | auto (M3-I3) |
+| F04-N3 | Void invoice: no Edit or Send; edit URL explains; the customer link says it was cancelled, $0.00 | auto |
+| F04-N4 | Another company: PDF 404, edit and receipt not found, their deposit list doesn't show it | auto |
+| F04-N5 | Unknown or retired link: plain message, no error | auto (M3-I4) |
 
 ## F05 Customer pays online
 
@@ -100,7 +112,7 @@ F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (
 | id | case | how |
 | --- | --- | --- |
 | F06-H1 | Partial payment to Payments to deposit: "Not deposited" | auto |
-| F06-H2 | Bank deposit groups payments | blocked (M2) |
+| F06-H2 | Bank deposit groups payments; receipt shows Deposited | auto (M3-R1), unit |
 | F06-E1 | Overpayment leaves a credit | auto |
 | F06-E2 | Two tabs pay the same invoice in full: second refused | auto |
 | F06-E3 | Match the deposit to a bank line | blocked (M2) |
@@ -108,7 +120,11 @@ F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (
 | F06-E5 | 390px, axe | auto |
 | F06-N1 | Zero amount refused | auto |
 | F06-N2 | Junk `?customer=` / `?invoice=` ignored | auto |
-| F06-N3 | Paying an invoice that was voided meanwhile | blocked (void UI, M3) |
+| F06-N3 | Paying an invoice that was voided in another tab: refused, nothing applied | auto |
+| F06-E6 | Two tabs deposit the same receipt: second refused | auto |
+| F06-E7 | Void a deposit: its receipt waits to be deposited again | auto, unit |
+| F06-E8 | Back then reload after a deposit: nothing offered twice | auto |
+| F06-N4 | Deposit with nothing ticked: message | auto (M3-R2) |
 
 ## F07 Estimate to invoice — blocked (M3)
 F07-H1 estimate → accepted → invoice copies lines; F07-E1 convert twice; F07-N1 estimate deleted meanwhile.
@@ -144,7 +160,34 @@ F12-H1 balanced entry posts; F12-N1 unbalanced refused (database constraint, uni
 ## F13 Close the books — partly unit-tested
 F13-H1 set closing date (no UI yet); F13-N1 posting into a closed period without the password is refused (unit).
 
-## F14 Sales tax — blocked (M5). F15 Mileage — blocked (M7). F16 Recurring invoice — blocked (M7). F17 CSV import — blocked (M2). F18 Credit memo / refund — blocked (M3). F20 Customer statements — blocked (M7).
+## F14 Sales tax — blocked (M5). F15 Mileage — blocked (M7). F16 Recurring invoice — blocked (M7). F17 CSV import — blocked (M2). F20 Customer statements — blocked (M7).
+
+## F18 Credit memo or refund
+
+| id | case | how |
+| --- | --- | --- |
+| F18-H1 | Credit memo goes against the open invoice; invoice lists it | auto (M3-CM1), unit |
+| F18-H2 | Refund receipt (money back out) | blocked (M4, needs the cheque/expense side) |
+| F18-E1 | Credit bigger than what's owed stays on the customer; Apply credit uses it on the next invoice | auto, unit |
+| F18-E2 | Void a credit memo: the invoice owes the full amount again | auto, unit |
+| F18-N1 | Zero credit memo refused | auto |
+
+## Sales receipt (S25), customers (S16-S18), products (S19-S20), sales list (S27)
+
+| id | case | how |
+| --- | --- | --- |
+| F25-H1 | Receipt into Payments to deposit, then deposited | auto (M3-R1) |
+| F25-E1 | Double click Save: one receipt | auto |
+| M3-C1 | 60-char accented customer, edit, list | auto |
+| M3-C2 | Duplicate name and bad email refused on the field | auto |
+| M3-C3 | A customer who owes money can't be made inactive | auto, unit |
+| M3-C4 | Another company's customer: not found | auto |
+| M3-C5 | Inactive customer isn't offered on a new invoice | auto |
+| M3-C6 | Double click Save: one customer | auto |
+| M3-P1 | Service with a price fills the rate on an invoice line | auto |
+| M3-P2 | Inactive product, found under Show inactive | auto |
+| S27-H1 | Filter by type, dates, customer; clear | auto (M3-F1) |
+| S27-N1 | Junk filter values in the URL (bad type, script tag, impossible date, bad uuid, 320-char emoji query): list still renders | auto |
 
 ## F19 Invite a user or accountant — partly unit-tested
 F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes only what it may: unit (`rls.test.ts`, all 5 roles against `can()`). F19-N2 last admin can't delete their account: unit.
@@ -158,7 +201,7 @@ F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes 
 
 ## Screens
 
-A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,banking stub,account}@{1440,390}: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
+A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,banking stub,account}@{1440,390}, A11Y-{S18,S19,S20,S25,S26,S37}@{1440,390} (`m3-sales.spec.ts`), S17 and S22 scanned inside M3-C1 and M3-I2: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
 
 ## Manual checklist (can't be automated here)
 
@@ -171,4 +214,6 @@ You run these; tell me what you see and I'll file anything that fails.
 - [ ] **M-5 Screen reader.** Narrator (Win+Ctrl+Enter): create an invoice by keyboard alone. Every field is announced with its name, the line total is read, errors are read when Save is refused.
 - [ ] **M-6 Slow and offline.** DevTools → Network → Slow 3G, save an invoice: the button shows it's working and nothing saves twice. Then Offline, Save: you see an error, not a silent nothing.
 - [ ] **M-7 Daylight saving.** On 2027-03-14 (US spring forward) and 2026-11-01 (fall back), dates around midnight Chicago time on Sales and reports match the day you entered.
+- [ ] **M-9 Invoice email in real inboxes.** With Postmark set up: send an invoice to your own Gmail and Outlook. It lands in the inbox, the PDF opens, the link works on your phone, Reply goes to you.
+- [ ] **M-10 PDF look.** Open a sent invoice's PDF in Acrobat or Preview and in the browser: layout, page breaks on a 60-line invoice, totals on the last page.
 - [ ] **M-8 Visual pass.** Look over `replica/clone-screens/` at both widths for anything clipped or overlapping.

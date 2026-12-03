@@ -1,12 +1,12 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02. Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
 | S2 | 1 | 1 | 0 |
-| S3 | 4 | 4 | 0 |
+| S3 | 7 | 7 | 0 |
 | S4 | 4 | 4 | 0 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
@@ -151,13 +151,67 @@ Evidence: test VOID-H2 and a 5-URL debug run (all five logged the error); the gu
 Suspected cause: `notFound()` thrown inside a streamed Suspense boundary; React reports switching that boundary to client rendering.
 Status: fixed in bef2ffd (a `Missing` panel rendered directly; Next's docs confirm streamed not-found keeps a 200 status either way, and the panel adds `noindex`).
 
+### BUG-010: When the email provider hiccups, customers who already got the invoice get it again
+
+- Severity: S3
+- Flow / case: F04 / F04-E19
+- Screen: S21 (Send)
+- Build: 607310d  Browser / device: n/a (server)
+
+Steps
+1. Send an invoice to two addresses, `a@` and `b@`.
+2. The provider accepts `a@`, then errors once on `b@` (a timeout or a 5xx).
+
+Expected: `a@` gets one copy; only `b@` is retried.
+Actual: the whole list is retried, so `a@` gets 2 copies (up to 3 if the provider fails twice). The customer sees duplicate invoices from you.
+Evidence: unit test "BUG-010" in `test/sales.test.ts`: received `["a@", "a@", "b@"]`.
+Suspected cause: the retry loop in `sendInvoice` wrapped the loop over recipients.
+Status: fixed in 12a2993 (each recipient is retried on its own; if some addresses still fail, the send is logged with who it didn't reach and the toast says so).
+
+### BUG-011: A "Send again" that fails kills the link the customer already has
+
+- Severity: S3
+- Flow / case: F04 / F04-E20
+- Screen: S21 (Send again), S22
+- Build: 607310d  Browser / device: n/a (server)
+
+Steps
+1. Send an invoice. The customer gets a working link.
+2. Click Send again while the email provider is down. You see "The email couldn't be sent".
+
+Expected: nothing changed; the customer's first link still works.
+Actual: the first link now says "This link doesn't work anymore", and no new link went out. The customer can't see the invoice until you resend successfully.
+Evidence: unit test "BUG-011" in `test/sales.test.ts`: `docByToken(oldToken)` returned nothing.
+Suspected cause: the new link's hash was written before the email was attempted.
+Status: fixed in 12a2993 (the token is made first, stored only after at least one copy is delivered).
+
+### BUG-012: A long name with no spaces makes pages scroll sideways on a phone
+
+- Severity: S3
+- Flow / case: F04 / F04-E18
+- Screen: S21 view (and any page header or detail list with user text: S17, S25, S26, S37 views)
+- Build: 607310d  Browser / device: Edge, 390×844
+
+Steps
+1. Create a customer named `Loooo…ng` (60 characters, no spaces) and invoice them.
+2. Open the invoice at 390px wide.
+
+Expected: the name wraps; the page fits the screen.
+Actual: the page is 109px wider than the screen; the header line and the Customer value run off the right edge.
+Evidence: test F04-E18 (`scrollWidth - innerWidth = 109`), screenshot in the test's failure artifacts.
+Suspected cause: `break-words` (`overflow-wrap: break-word`) doesn't let a grid or flex item shrink below its longest word; the page header had no wrapping at all.
+Status: fixed in 12a2993 (`wrap-anywhere` everywhere user text is shown, and on the page header).
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
 - Slow network / offline behaviour of Save (manual M-6). Double clicks were safe in every test.
 - A real screen reader pass (M-5): axe is clean, but axe doesn't catch announcement order.
+- Two people editing the same invoice at once: the later Save wins without a warning. QuickBooks behaves much the same; worth a "changed since you opened it" check later.
+- Invoice email rate limit counts sends, not recipients (100 sends × up to 5 addresses an hour). Fine for real use; tighten if abuse shows up.
+- PDF: a 60-character customer name with no spaces in the Bill to block may run past its column (the line wrapper handles descriptions; the address block wasn't checked). Manual M-10.
 - Sign-in rate limit by IP (30 per 15 min) would also hit people behind one office NAT. Not a bug yet; revisit with 2FA.
 
 ## Checked and fine
 
-Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead.
+Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead. M3: double Send, double Save on customers and receipts, two tabs depositing one receipt, paying an invoice voided in another tab, editing below the paid amount, void deposit and void credit memo releasing what they held, emoji through view, customer view and PDF, junk filter URLs, another company's PDF and edit links, Send after the session ended.
