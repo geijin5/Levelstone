@@ -1,3 +1,4 @@
+import { byName } from "@/lib/util/sort";
 import { z } from "zod";
 import type { Queryable } from "@/lib/db/core";
 
@@ -106,7 +107,7 @@ export async function listContacts(db: Queryable, companyId: string, opts: { kin
       order by lower(c.display_name)`,
     [companyId, opts.kind, docTypes, opts.today, opts.q?.trim() || null, !!opts.includeInactive],
   );
-  return r.rows;
+  return r.rows.sort(byName((c) => c.display_name));
 }
 
 export const contactInput = z.object({
@@ -156,7 +157,7 @@ export async function listItems(db: Queryable, companyId: string): Promise<ItemR
        from items where company_id = $1 and is_active and item_type <> 'category' order by lower(name)`,
     [companyId],
   );
-  return r.rows;
+  return r.rows.sort(byName((i) => i.name));
 }
 
 export async function createItem(

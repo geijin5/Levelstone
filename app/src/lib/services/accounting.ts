@@ -441,9 +441,9 @@ export async function getJournalLines(db: Queryable, companyId: string, txnId: s
 
 /** what's blocking a void or delete, or null if it can go ahead */
 async function blockers(tx: Queryable, id: string, txnType: string): Promise<string | null> {
-  if (txnType === "invoice") {
+  if (txnType === "invoice" || txnType === "bill") {
     const n = await tx.query<{ n: number }>(`select count(*)::int as n from transaction_links where to_transaction_id = $1 and link_type in ('payment_application','credit_application') and amount_cents > 0`, [id]);
-    if (n.rows[0].n > 0) return "Payments are applied to this invoice. Void or delete those payments first.";
+    if (n.rows[0].n > 0) return txnType === "bill" ? "Payments or credits are applied to this bill. Void or delete them first." : "Payments are applied to this invoice. Void or delete those payments first.";
   }
   if (txnType === "payment" || txnType === "sales_receipt") {
     const d = await tx.query(`select 1 from transaction_links where to_transaction_id = $1 and link_type = 'deposit_item'`, [id]);
@@ -481,7 +481,7 @@ async function refreshBalances(tx: Queryable, invoiceIds: string[]) {
   }
 }
 
-const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit"]);
+const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit", "bill", "bill_payment", "expense", "check", "cc_charge", "vendor_credit"]);
 
 /**
  * Void keeps the document (number, customer, lines) for the record but takes every amount out of

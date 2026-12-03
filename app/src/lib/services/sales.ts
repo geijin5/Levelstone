@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { byName } from "@/lib/util/sort";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, autoApply, postInvoice, type Entry } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
@@ -195,7 +196,7 @@ export async function listItemsFull(db: Queryable, companyId: string, opts: { in
       order by lower(i.name)`,
     [companyId, !!opts.includeInactive, opts.q?.trim() || null],
   );
-  return r.rows;
+  return r.rows.sort(byName((i) => i.name));
 }
 
 // ---------------------------------------------------------------------------

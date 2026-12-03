@@ -272,7 +272,7 @@ export type TxnDetail = {
   contact: { id: string; display_name: string; emails: string[]; billing_address: Record<string, string> };
   terms: string | null;
   account: string | null;
-  lines: { line_no: number; item_id: string | null; item: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
+  lines: { line_no: number; line_kind: string; item_id: string | null; item: string | null; account_id: string | null; account: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
   terms_id: string | null;
   sent_at: string | null;
   viewed_at: string | null;
@@ -304,8 +304,8 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
   const t = h.rows[0];
   if (!t) return null;
   const lines = await db.query<TxnDetail["lines"][number]>(
-    `select l.line_no, l.item_id, i.name as item, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
-       from transaction_lines l left join items i on i.id = l.item_id where l.transaction_id = $1 order by l.line_no`,
+    `select l.line_no, l.line_kind, l.item_id, i.name as item, l.account_id, a.name as account, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
+       from transaction_lines l left join items i on i.id = l.item_id left join accounts a on a.id = l.account_id where l.transaction_id = $1 order by l.line_no`,
     [id],
   );
   const links = await db.query<TxnDetail["links"][number]>(
