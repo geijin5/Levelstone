@@ -1,6 +1,6 @@
 # Test plan
 
-Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales), M4 (purchases), M5 (banking from files) and M6 (reconcile and reports). Case IDs: H = happy path, E = edge, N = negative.
+Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales), M4 (purchases), M5 (banking from files) and M6 (reconcile and reports), and 2026-12-04 for edit after saving. Case IDs: H = happy path, E = edge, N = negative.
 **auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
 
 Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
@@ -14,16 +14,16 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | empty input | AUTH-E1, F01-E1, F04-N1, F04-E13, F06-N1, F18-N1, M3-R2 |
 | very long input | F10-E6, F01-E1 (66 chars), F04-E7 (680-char line), F04-E18 (300-char word at 390px), M3-C1 (60-char name) |
 | emoji and accents | F01-E1, F04-E1, F04-E15 (view, customer view, PDF), AUTH-E2 |
-| two tabs | F10-E3, F10-N2, F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab), F08-E3, F02-E1 |
-| double click on submit | F10-E4, AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
-| back button | F04-E9, F06-E8, F10-E5 |
+| two tabs | EDIT-X1, EDIT-X3, F10-E3, F10-N2, F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab), F08-E3, F02-E1 |
+| double click on submit | EDIT-X2, F10-E4, AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
+| back button | EDIT-X5, F04-E9, F06-E8, F10-E5 |
 | refresh mid-flow | F01-E3, F10-H1 (ticks kept) |
 | slow network, offline | manual M-6 (the app has no offline mode; checks it fails visibly) |
-| expired session | F04-E11, F04-E17 (Send), AUTH-E4 |
+| expired session | EDIT-X4, F04-E11, F04-E17 (Send), AUTH-E4 |
 | second user's data | ISO-1, ISO-6, M3-C4, F04-N4 (PDF, edit, receipt, deposit list), `test/rls.test.ts` (unit, every table) |
 | time zones and DST | F11-E6 (browser at UTC+14), manual M-7 (DST) |
 | mobile width | every screen at 390px (A11Y-*), F01-A11Y, F04-E12, F06-E5, F11-E7 |
-| keyboard only | KBD-1, F01-A11Y, F10-E7 |
+| keyboard only | EDIT-X6, KBD-1, F01-A11Y, F10-E7 |
 | screen reader labels | axe on every screen; manual M-5 with a real screen reader |
 
 ## AUTH Accounts (added in /replica-backend)
@@ -205,6 +205,42 @@ Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `
 | F08-N7 | Duplicate bill number from the same vendor; bill with no lines | auto (M4-B4), unit |
 | F08-N8 | Vendor you still owe made inactive: refused | auto (M4-V3), unit |
 
+## EDIT Edit after saving (every form) — added 2026-12-04
+
+Specs: `e2e/edit-purchases.spec.ts` (EDIT-H, -E, -N), `e2e/edit-sales.spec.ts` (EDIT-S), `e2e/edit-payments.spec.ts` (EDIT-P), `e2e/edit-journal.spec.ts` (EDIT-J), `e2e/edit-edges.spec.ts` (EDIT-X); unit `test/purchase-edit.test.ts`, `test/payment-edit.test.ts`, `test/journal-edit.test.ts`, `test/sales.test.ts`.
+
+| id | case | how |
+| --- | --- | --- |
+| EDIT-H1 | Bill: change the amount, add a line; the view and A/P follow | auto |
+| EDIT-S1 | Sales receipt: quantity and memo change; Cancel leaves it alone | auto |
+| EDIT-P1 | Customer payment moved to another invoice; both invoices follow | auto |
+| EDIT-P3 | Bill payment split across the vendor's bills | auto |
+| EDIT-J1 | Journal entry re-split; unbalanced refused with the difference | auto |
+| EDIT-J2 | Transfer: amount and account change | auto |
+| EDIT-J3 | Card credit from a bank line re-split by category; total must match the line | auto |
+| EDIT-E1 | Partly paid bill: vendor locked, total can't drop below what's paid | auto, unit |
+| EDIT-E2 | Expense becomes a check with a number, then a card charge | auto |
+| EDIT-E3 | Expense filed from a bank line: account locked, categories change | auto, unit |
+| EDIT-E4 | Vendor credit opens in its form and saves | auto |
+| EDIT-S2 | Used credit memo: customer locked, total floored | auto, unit |
+| EDIT-P2 | Payment in a deposit keeps amount and account; the deposit swaps payments | auto, unit |
+| EDIT-J4 | Reconciled entry: "Reconciled on" notice on its page; date and that bank's lines locked; a change to them refused with the reason | auto, unit |
+| EDIT-X1 | Two tabs edit the same transaction: the second save is refused, the first stands (BUG-027) | auto, unit |
+| EDIT-X2 | Double click Save changes on a payment edit: applied once | auto |
+| EDIT-X3 | Deleted in another tab: "no longer exists"; voided in another tab: refused | auto |
+| EDIT-X4 | Session ends while editing: Save changes goes to sign in | auto |
+| EDIT-X5 | Back after saving, then Save changes again: refused as out of date | auto |
+| EDIT-X6 | Keyboard only: change a transfer and save | auto |
+| EDIT-X7 | 60-character unbroken name with emoji on the journal entry edit form at 390px; axe | auto |
+| EDIT-E5 | Cancel and 390px on the purchase edit forms; EDIT-J2, EDIT-P3 at 390px | auto |
+| EDIT-N1 | Void documents have no Edit; their edit address says they're void | auto, unit |
+| EDIT-N2 | Reports-only and the edit addresses: "Your role can't do this" (EDIT-N2, S3, P4, J5) | auto |
+| EDIT-N3 | Another company opening the edit addresses: not found, nothing shown (EDIT-X8) | auto, unit (`rls.test.ts`) |
+| EDIT-N4 | Closed period: old or new date needs the closing password | unit (purchases, payments and deposits, journal entries); sales receipt and credit memo edits share the invoice path but have no closed-period test of their own |
+| EDIT-N5 | Bank-line deposit can't be turned into a payment deposit (BUG-026) | unit |
+| EDIT-N6 | Over-applying, another customer's invoice, more than a bill's balance | unit |
+| EDIT-M1 | Slow network on Save changes | manual M-6 |
+
 ## F09 Expense with a receipt (desktop part; mobile capture is M7)
 
 | id | case | how |
@@ -284,8 +320,8 @@ Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `
 | F11-E10 | Aging as of a past date counts only payments by then; buckets from the due date | unit |
 | F11-E11 | Trial balance debits equal credits; earlier years as retained earnings | unit |
 
-## F12 Adjusting journal entry — blocked (M5)
-F12-H1 balanced entry posts; F12-N1 unbalanced refused (database constraint, unit-tested in `ledger.integration.test.ts`).
+## F12 Adjusting journal entry
+F12-H1 balanced entry posts, adjusting box kept (EDIT-J1 enters and edits one); F12-N1 unbalanced refused (EDIT-J1, and the database constraint in `ledger.integration.test.ts`).
 
 ## F13 Close the books — partly unit-tested
 F13-H1 set closing date (no UI yet); F13-N1 posting into a closed period without the password is refused (unit).

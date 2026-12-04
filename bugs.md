@@ -1,11 +1,11 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
-| S2 | 3 | 3 | 0 |
+| S2 | 4 | 4 | 0 |
 | S3 | 15 | 15 | 0 |
 | S4 | 8 | 8 | 0 |
 
@@ -344,6 +344,16 @@ Expected: a deposit filed from a bank line is split by category, so it's edited 
 Actual: the save went through. The interest-income credit was replaced by the payment's, so income was understated by $12.00 and the payment showed as deposited. Nothing warned, because the total and account matched the bank line.
 Evidence: unit `journal-edit.test.ts` "a bank deposit split by category" failed ("promise resolved instead of rejecting") with the guard removed, and passes with it.
 Status: fixed in 3271899. The deposit editor refuses deposits with category lines; their Edit opens the category form (money in) instead.
+
+### BUG-027: Two edits of one transaction: the later save silently undoes the earlier one
+
+Severity: S2 (a saved change is lost without anyone being told; nothing in the books goes out of balance)
+Found: 2026-12-04 (/replica-test, edge "two tabs" on edit after saving).
+Steps: save a transfer with memo "first memo". Open its edit form in two tabs. In tab one change the memo to "from tab one" and save. In tab two change the amount to 30.00 and save.
+Expected: tab two is told the transfer changed since it was opened, and nothing is saved.
+Actual: tab two saved. The transfer became $30.00 with memo "first memo"; tab one's saved memo was gone and neither tab said so. The same applied to every edit form (no form sent back the version it opened, though the table has a version column for it), and to Back then Save changes again.
+Evidence: e2e EDIT-X1 and EDIT-X5 failed (the second tab landed on "Transfer saved" showing $30.00 and "first memo"); unit `journal-edit.test.ts` "a save from an out-of-date form is refused".
+Status: fixed in 5b79516. Every edit form sends the version it opened; all ten edit services refuse a save over a newer version with "This changed since you opened it... Nothing was saved."
 
 ## To check (suspected, not reproduced)
 
