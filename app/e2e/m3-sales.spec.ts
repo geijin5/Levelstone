@@ -123,7 +123,7 @@ test.describe("invoice edit, send and the customer view", () => {
     await page.waitForURL(`**/sales/invoices/${id}/edit`);
     await expect(label(page, "Line 1 quantity")).toHaveValue("2");
     await label(page, "Line 1 quantity").fill("5");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await page.waitForURL(`**/sales/invoices/${id}?saved=1`);
     await expect(seen(page, "$625.00")).toBeVisible();
   });

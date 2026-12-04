@@ -122,7 +122,7 @@ test.describe("F04 send and edit", () => {
     await page.goto(`/sales/invoices/${inv}/edit`);
     await expect(page.getByRole("combobox", { name: "Customer" })).toBeDisabled();
     await label(page, "Line 1 quantity").fill("1"); // $125 < $200 paid
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expect(seen(page, /\$200\.00/)).toBeVisible();
     await expect(page).toHaveURL(/\/edit$/);
     await page.goto(`/sales/invoices/${inv}`);

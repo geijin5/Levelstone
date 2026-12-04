@@ -327,6 +327,7 @@ Status: fixed in b9859f7.
 
 ## To check (suspected, not reproduced)
 
+- `e2e/m5-edges.spec.ts` F02-E5 (back and reload after filing a bank line) failed once in the full run on 2026-12-03 and passed alone. Likely test timing, as F08-E9 was; not reproduced.
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
 - Slow network / offline behaviour of Save (manual M-6). Double clicks were safe in every test.
 - A real screen reader pass (M-5): axe is clean, but axe doesn't catch announcement order.
