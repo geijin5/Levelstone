@@ -7,7 +7,15 @@ import {
 } from "@/components/ui";
 import { autoApply } from "@/lib/ledger/post";
 import type { OpenInvoice } from "@/lib/services/transactions";
-import { loadOpenInvoices, savePayment } from "../../actions";
+import { loadOpenInvoices, savePayment, savePaymentEdit } from "../../actions";
+
+/** a saved payment being changed; `open` lists its customer's invoices with this payment taken off them */
+export type PaymentInitial = {
+  id: string; customerId: string; txnDate: string; methodId: string | null; refNo: string; depositId: string; memo: string;
+  amountCents: number; applied: Record<string, number>; open: OpenInvoice[];
+  /** in a deposit, from a bank line, or a card payment: amount, account and customer stay */
+  lockedReason: string | null;
+};
 
 export function PaymentForm({
   customers,
@@ -18,6 +26,7 @@ export function PaymentForm({
   presetCustomerId,
   presetInvoiceId,
   presetOpen,
+  initial,
 }: {
   customers: ComboOption[];
   methods: { id: string; name: string }[];
@@ -27,31 +36,42 @@ export function PaymentForm({
   presetCustomerId: string | null;
   presetInvoiceId: string | null;
   presetOpen: OpenInvoice[];
+  initial?: PaymentInitial;
 }) {
-  const [customerId, setCustomerId] = React.useState<string | null>(presetCustomerId);
-  const [open, setOpen] = React.useState<OpenInvoice[]>(presetOpen);
+  const ini = initial;
+  const locked = !!ini?.lockedReason;
+  const [customerId, setCustomerId] = React.useState<string | null>(ini?.customerId ?? presetCustomerId);
+  const [open, setOpen] = React.useState<OpenInvoice[]>(ini?.open ?? presetOpen);
   const [loading, startLoading] = React.useTransition();
-  const [txnDate, setTxnDate] = React.useState<string | null>(today);
-  const [methodId, setMethodId] = React.useState<string>("");
-  const [refNo, setRefNo] = React.useState("");
-  const [depositId, setDepositId] = React.useState(defaultDepositId);
-  const [memo, setMemo] = React.useState("");
+  const [txnDate, setTxnDate] = React.useState<string | null>(ini?.txnDate ?? today);
+  const [methodId, setMethodId] = React.useState<string>(ini?.methodId ?? "");
+  const [refNo, setRefNo] = React.useState(ini?.refNo ?? "");
+  const [depositId, setDepositId] = React.useState(ini?.depositId ?? defaultDepositId);
+  const [memo, setMemo] = React.useState(ini?.memo ?? "");
   // amount applied per invoice; the amount received defaults to what's applied
   const initialApplied = (list: OpenInvoice[]) =>
     Object.fromEntries(list.map((i) => [i.id, presetInvoiceId ? (i.id === presetInvoiceId ? i.balance_cents : 0) : 0]));
-  const [applied, setApplied] = React.useState<Record<string, number>>(initialApplied(presetOpen));
-  const [received, setReceived] = React.useState<number | null>(presetInvoiceId ? presetOpen.find((i) => i.id === presetInvoiceId)?.balance_cents ?? null : null);
-  const [receivedTouched, setReceivedTouched] = React.useState(false);
+  const [applied, setApplied] = React.useState<Record<string, number>>(ini ? { ...Object.fromEntries(ini.open.map((i) => [i.id, 0])), ...ini.applied } : initialApplied(presetOpen));
+  const [received, setReceived] = React.useState<number | null>(ini ? ini.amountCents : presetInvoiceId ? presetOpen.find((i) => i.id === presetInvoiceId)?.balance_cents ?? null : null);
+  const [receivedTouched, setReceivedTouched] = React.useState(!!ini);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, startTransition] = React.useTransition();
+  const [needsPassword, setNeedsPassword] = React.useState(false);
+  const [password, setPassword] = React.useState("");
 
   const appliedTotal = Object.values(applied).reduce((s, v) => s + v, 0);
-  const amount = receivedTouched ? received ?? 0 : appliedTotal;
+  const amount = locked ? ini!.amountCents : receivedTouched ? received ?? 0 : appliedTotal;
   const unapplied = amount - appliedTotal;
 
   function chooseCustomer(id: string) {
     setCustomerId(id);
     setError(null);
+    if (ini && id === ini.customerId) {
+      // back to the payment's own customer: its own applications come back too
+      setOpen(ini.open);
+      setApplied({ ...Object.fromEntries(ini.open.map((i) => [i.id, 0])), ...ini.applied });
+      return;
+    }
     startLoading(async () => {
       const list = await loadOpenInvoices(id);
       setOpen(list);
@@ -80,7 +100,7 @@ export function PaymentForm({
     const over = open.find((i) => (applied[i.id] ?? 0) > i.balance_cents);
     if (over) return setError({ message: `Invoice ${over.doc_number} only has ${formatMoney(over.balance_cents)} left to pay` });
     startTransition(async () => {
-      const r = await savePayment({
+      const r = await (ini ? (p: Parameters<typeof savePayment>[0]) => savePaymentEdit(ini.id, p, needsPassword ? password : null) : savePayment)({
         customerId,
         txnDate,
         paymentMethodId: methodId || null,
@@ -90,7 +110,10 @@ export function PaymentForm({
         applications: Object.entries(applied).filter(([, c]) => c > 0).map(([invoiceId, amountCents]) => ({ invoiceId, amountCents })),
         memo: memo || null,
       });
-      if (r && !r.ok) setError({ message: r.message, field: r.field });
+      if (r && !r.ok) {
+        if (r.field === "closingPassword") setNeedsPassword(true);
+        setError({ message: r.message, field: r.field });
+      }
     });
   }
 
@@ -101,22 +124,24 @@ export function PaymentForm({
   return (
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
-        title="Receive payment"
+        title={ini ? "Payment" : "Receive payment"}
+        meta={ini ? (refNo ? `Ref. ${refNo}` : "Editing") : undefined}
         balance={<><span className="text-xs text-muted">Amount received</span><div className="num text-xl font-bold">{formatMoney(amount)}</div></>}
-        banner={error && !error.field ? <Banner tone="danger" title="This payment wasn't saved">{error.message}</Banner> : undefined}
-        footerLeft={<Link href="/sales" className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
-        footerRight={<Button onClick={submit} loading={pending}>Save</Button>}
+        banner={error && !["customerId", "txnDate", "amountCents", "depositToAccountId", "closingPassword"].includes(error.field ?? "") ? <Banner tone="danger" title="This payment wasn't saved">{error.message}</Banner>
+          : ini?.lockedReason ? <Banner tone="info" title="Amount, account and customer are fixed">{ini.lockedReason}</Banner> : undefined}
+        footerLeft={<Link href={ini ? `/sales/payments/${ini.id}` : "/sales"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerRight={<Button onClick={submit} loading={pending}>{ini ? "Save changes" : "Save"}</Button>}
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Customer" required error={fieldError("customerId")}>
-              <Combobox label="Customer" options={customers} value={customerId} onChange={chooseCustomer} placeholder="Choose a customer" />
+              <Combobox label="Customer" options={customers} value={customerId} onChange={chooseCustomer} placeholder="Choose a customer" disabled={locked} />
             </Field>
             <Field label="Payment date" required error={fieldError("txnDate")}>
               <DatePicker value={txnDate} onChange={setTxnDate} />
             </Field>
             <Field label="Amount received" required error={fieldError("amountCents")}>
-              <MoneyInput value={receivedTouched ? received : appliedTotal || null} onValueChange={changeReceived} placeholder="0.00" />
+              <MoneyInput value={receivedTouched ? received : appliedTotal || null} onValueChange={changeReceived} placeholder="0.00" disabled={locked} />
             </Field>
             <Field label="Payment method">
               <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
@@ -128,7 +153,7 @@ export function PaymentForm({
               <Input value={refNo} onChange={(e) => setRefNo(e.target.value)} maxLength={40} />
             </Field>
             <Field label="Deposit to" required error={fieldError("depositToAccountId")} help="Hold payments until you deposit them together, or put them straight in a bank account">
-              <Select value={depositId} onChange={(e) => setDepositId(e.target.value)}>
+              <Select value={depositId} onChange={(e) => setDepositId(e.target.value)} disabled={locked}>
                 {depositAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>
             </Field>
@@ -154,7 +179,7 @@ export function PaymentForm({
                           onCheckedChange={(c) => { setReceivedTouched(false); setApplied(Object.fromEntries(open.map((i) => [i.id, c === true ? i.balance_cents : 0]))); }}
                         />
                       </Th>
-                      <Th>Invoice</Th><Th>Date</Th><Th>Due</Th><Th numeric>Total</Th><Th numeric>Open balance</Th><Th numeric className="w-40">Payment</Th>
+                      <Th>Invoice</Th><Th>Date</Th><Th>Due</Th><Th numeric>Total</Th><Th numeric>{ini ? "Open before this payment" : "Open balance"}</Th><Th numeric className="w-40">Payment</Th>
                     </tr>
                   </THead>
                   <TBody>
@@ -190,6 +215,11 @@ export function PaymentForm({
           <Field label="Memo" className="max-w-xl">
             <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={4000} rows={2} />
           </Field>
+          {needsPassword && (
+            <Field label="Closing password" error={fieldError("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
+              <Input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+          )}
         </div>
       </FormShell>
     </div>

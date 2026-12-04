@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { updateBillPayment, type billPaymentEdit } from "@/lib/services/payment-edit";
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { actionContext } from "@/lib/context";
@@ -139,4 +140,16 @@ export async function updatePurchaseAction(id: string, kind: EditablePurchase, i
   }
   revalidatePath("/expenses");
   redirect(`/expenses/${VIEW[kind]}/${id}?saved=1`);
+}
+
+/** change a saved bill payment */
+export async function saveBillPaymentEdit(id: string, input: z.input<typeof billPaymentEdit>, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateBillPayment(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/expenses");
+  redirect(`/expenses/bill-payments/${id}?saved=1`);
 }

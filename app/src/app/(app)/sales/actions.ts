@@ -1,4 +1,5 @@
 "use server";
+import { updatePayment, updateDeposit, type depositEdit } from "@/lib/services/payment-edit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { actionContext } from "@/lib/context";
@@ -236,4 +237,24 @@ export async function saveCreditMemoEdit(id: string, input: z.input<typeof credi
     return toResult(e);
   }
   redirect(`/sales/credit-memos/${id}?saved=1`);
+}
+
+export async function savePaymentEdit(id: string, input: PaymentInput, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updatePayment(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/payments/${id}?saved=1`);
+}
+
+export async function saveDepositEdit(id: string, input: z.input<typeof depositEdit>, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateDeposit(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/deposits/${id}?saved=1`);
 }

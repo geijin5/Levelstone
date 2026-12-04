@@ -422,16 +422,17 @@ async function applyCreditTopUp(tx: Queryable, companyId: string, creditId: stri
 export type PendingDeposit = { id: string; txn_type: string; doc_number: string | null; txn_date: string; contact: string | null; method: string | null; total_cents: number };
 
 /** payments and sales receipts sitting in Payments to deposit, not yet in a deposit */
-export async function pendingDeposits(db: Queryable, companyId: string): Promise<PendingDeposit[]> {
+/** payments and receipts waiting in Payments to deposit; with a deposit id, that deposit's own ones too (for editing it) */
+export async function pendingDeposits(db: Queryable, companyId: string, withDeposit: string | null = null): Promise<PendingDeposit[]> {
   const r = await db.query<PendingDeposit>(
     `select t.id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, c.display_name as contact, pm.name as method, t.total_cents
        from transactions t
        join accounts a on a.id = t.account_id and a.system_role = 'undeposited_funds'
        left join contacts c on c.id = t.contact_id left join payment_methods pm on pm.id = t.payment_method_id
       where t.company_id = $1 and t.txn_type in ('payment','sales_receipt') and t.voided_at is null
-        and not exists (select 1 from transaction_links l where l.to_transaction_id = t.id and l.link_type = 'deposit_item')
+        and not exists (select 1 from transaction_links l where l.to_transaction_id = t.id and l.link_type = 'deposit_item' and l.from_transaction_id is distinct from $2::uuid)
       order by t.txn_date, t.created_at`,
-    [companyId],
+    [companyId, withDeposit],
   );
   return r.rows.map((x) => ({ ...x, total_cents: Number(x.total_cents) }));
 }

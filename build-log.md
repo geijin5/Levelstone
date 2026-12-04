@@ -172,9 +172,9 @@ Must-haves: 37 of 46 done (was 31). Parity 63.8 (was 53.5).
 | S30 S32 S33 edit | 2026-12-03 | done | bill payments and card credits still void-and-redo | the guards: once paid or used the vendor locks and the total can't drop below it; reconciled keeps date, amount and account; filed from a bank line keeps amount and account. Expense, check and card charge switch between each other on save |
 | S25 S26 edit | 2026-12-03 | done | no edit screenshot (the seed has no receipt or memo, and adding one shifts totals other specs check); the form is S25/S26 prefilled | a receipt in a bank deposit keeps its total and account; a bigger credit memo tops up open invoices |
 
-Still void-and-redo: customer payments, bill payments, deposits, journal entries, transfers. Their
-applications to invoices and bills make editing a re-application problem, not a re-post, so they're
-the next slice of this item.
+| S24 S31 S37 edit | 2026-12-03 | done | no deposit edit screenshot (the seed has no deposit) | payments are a re-application, not a re-post: the old applications come off, the invoices or bills are rebalanced, then the new ones go on, all in one transaction. The edit screens list balances as they'd be without this payment so its own invoices stay editable. A payment in a deposit, from a bank line or from card processing keeps its amount, account and customer; a deposit can swap its payments. Bill payments got their own edit screen, since Pay bills pays many vendors at once |
 
-Tests: `test/purchase-edit.test.ts` (10), 3 in `test/sales.test.ts`, `e2e/edit-purchases.spec.ts` (8),
-`e2e/edit-sales.spec.ts` (3).
+Still void-and-redo: journal entries, transfers and card credits.
+
+Tests: `test/purchase-edit.test.ts` (10), 3 in `test/sales.test.ts`, `test/payment-edit.test.ts` (8),
+`e2e/edit-purchases.spec.ts` (8), `e2e/edit-sales.spec.ts` (3), `e2e/edit-payments.spec.ts` (4).

@@ -13,8 +13,8 @@ import { SendInvoice } from "./send-invoice";
 import { ApplyCredits } from "./apply-credits";
 import { can } from "@/lib/auth/permissions";
 
-/** sales documents that reopen in their form; payments and deposits are voided and redone */
-const SALE_EDIT: Record<string, string> = { invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos" };
+/** sales documents that reopen in their form to be changed */
+const SALE_EDIT: Record<string, string> = { invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos", payment: "payments", deposit: "deposits" };
 
 export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit";
 export { TYPE_LABEL, txnHref };

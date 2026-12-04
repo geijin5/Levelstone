@@ -10,8 +10,8 @@ import { LinkList, TYPE_LABEL } from "./txn-view";
 import { ApplyVendorCredit } from "./apply-vendor-credit";
 import { Attachments } from "./attachments";
 
-/** documents that open in their form to be changed; bill payments and card credits are voided and redone */
-const EDIT: Record<string, string> = { bill: "bills", expense: "expenses", check: "expenses", cc_charge: "expenses", vendor_credit: "vendor-credits" };
+/** documents that open in their form to be changed; card credits are voided and redone */
+const EDIT: Record<string, string> = { bill: "bills", expense: "expenses", check: "expenses", cc_charge: "expenses", vendor_credit: "vendor-credits", bill_payment: "bill-payments" };
 
 export type PurchaseViewKind = "bill" | "bill_payment" | "expense" | "vendor_credit";
 const ACCEPTS: Record<PurchaseViewKind, string[]> = {

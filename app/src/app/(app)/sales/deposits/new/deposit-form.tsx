@@ -4,7 +4,10 @@ import Link from "next/link";
 import {
   Amount, Banner, Button, Checkbox, DatePicker, Field, FormShell, Input, Select, Table, TBody, Td, Th, THead, Tr, Textarea, buttonStyles, formatDate, formatMoney,
 } from "@/components/ui";
-import { saveDeposit } from "../../actions";
+import { saveDeposit, saveDepositEdit } from "../../actions";
+
+/** a saved deposit being changed: its own payments are in `pending` too, ticked */
+export type DepositInitial = { id: string; accountId: string; txnDate: string; memo: string; itemIds: string[]; lockedReason: string | null };
 
 export type Pending = { id: string; kind: string; number: string | null; date: string; customer: string | null; method: string | null; cents: number };
 
@@ -12,11 +15,12 @@ export type Pending = { id: string; kind: string; number: string | null; date: s
  * S37: pick the payments that went to the bank together (one slip, one line on the statement).
  * They leave Payments to deposit and land in the bank account as a single deposit.
  */
-export function DepositForm({ pending, banks, today }: { pending: Pending[]; banks: { id: string; name: string }[]; today: string }) {
-  const [chosen, setChosen] = React.useState<Set<string>>(() => new Set());
-  const [accountId, setAccountId] = React.useState(banks[0]?.id ?? "");
-  const [date, setDate] = React.useState<string | null>(today);
-  const [memo, setMemo] = React.useState("");
+export function DepositForm({ pending, banks, today, initial }: { pending: Pending[]; banks: { id: string; name: string }[]; today: string; initial?: DepositInitial }) {
+  const ini = initial;
+  const [chosen, setChosen] = React.useState<Set<string>>(() => new Set(ini?.itemIds ?? []));
+  const [accountId, setAccountId] = React.useState(ini?.accountId ?? banks[0]?.id ?? "");
+  const [date, setDate] = React.useState<string | null>(ini?.txnDate ?? today);
+  const [memo, setMemo] = React.useState(ini?.memo ?? "");
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
@@ -31,9 +35,10 @@ export function DepositForm({ pending, banks, today }: { pending: Pending[]; ban
     setError(null);
     if (!accountId) return setError({ message: "Choose the bank account", field: "accountId" });
     if (!date) return setError({ message: "Enter the deposit date", field: "txnDate" });
-    if (chosen.size === 0) return setError({ message: "Tick the payments that went into this deposit" });
+    if (chosen.size === 0) return setError({ message: ini ? "Keep at least one payment in the deposit. To undo it altogether, void it." : "Tick the payments that went into this deposit" });
     start(async () => {
-      const r = await saveDeposit({ accountId, txnDate: date, memo, itemIds: [...chosen] }, needsPassword ? password : null);
+      const input = { accountId, txnDate: date, memo, itemIds: [...chosen] };
+      const r = ini ? await saveDepositEdit(ini.id, input, needsPassword ? password : null) : await saveDeposit(input, needsPassword ? password : null);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -45,16 +50,17 @@ export function DepositForm({ pending, banks, today }: { pending: Pending[]; ban
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
         title="Bank deposit"
-        meta="New"
+        meta={ini ? "Editing" : "New"}
         balance={<><span className="text-xs text-muted">Deposit total</span><div className="num text-xl font-bold" aria-live="polite">{formatMoney(total)}</div></>}
-        banner={error && !["accountId", "txnDate"].includes(error.field ?? "") ? <Banner tone="danger" title="This deposit wasn't saved">{error.message}</Banner> : undefined}
-        footerLeft={<Link href="/sales" className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
-        footerRight={<Button onClick={submit} loading={saving} disabled={pending.length === 0}>Save</Button>}
+        banner={error && !["accountId", "txnDate"].includes(error.field ?? "") ? <Banner tone="danger" title="This deposit wasn't saved">{error.message}</Banner>
+          : ini?.lockedReason ? <Banner tone="info" title="Total and account are fixed">{ini.lockedReason}</Banner> : undefined}
+        footerLeft={<Link href={ini ? `/sales/deposits/${ini.id}` : "/sales"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerRight={<Button onClick={submit} loading={saving} disabled={pending.length === 0}>{ini ? "Save changes" : "Save"}</Button>}
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Bank account" required error={err("accountId")}>
-              <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              <Select value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={!!ini?.lockedReason}>
                 {banks.length === 0 && <option value="">No bank accounts yet</option>}
                 {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </Select>
@@ -65,7 +71,7 @@ export function DepositForm({ pending, banks, today }: { pending: Pending[]; ban
           </div>
 
           <section aria-labelledby="waiting" className="flex flex-col gap-2">
-            <h2 id="waiting" className="text-base font-semibold">Payments waiting to be deposited</h2>
+            <h2 id="waiting" className="text-base font-semibold">{ini ? "Payments in this deposit, and ones still waiting" : "Payments waiting to be deposited"}</h2>
             {pending.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border-strong px-4 py-8 text-center text-sm text-muted">
                 Nothing is waiting. Payments and sales receipts you save to Payments to deposit show up here.
