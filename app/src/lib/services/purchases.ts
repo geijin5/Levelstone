@@ -601,3 +601,95 @@ export async function listExpenses(
 export async function vendorTransactions(db: Queryable, companyId: string, vendorId: string, today: string) {
   return listExpenses(db, companyId, { today, vendorId, limit: 500 });
 }
+
+// ---------------------------------------------------------------------------
+// edit after saving (S30, S32, S33)
+// ---------------------------------------------------------------------------
+
+export type EditablePurchase = "bill" | "expense" | "vendor_credit";
+const EDIT_TYPES: Record<EditablePurchase, string[]> = { bill: ["bill"], expense: ["expense", "check", "cc_charge"], vendor_credit: ["vendor_credit"] };
+
+/**
+ * change a saved bill, expense (check, card charge) or vendor credit: its lines and postings are
+ * rewritten in one transaction, the way invoices are. What other documents already rely on stays
+ * true: a bill or credit can't drop below what's been paid or used, nor change vendor once it has;
+ * a reconciled line keeps its date, amount and account (the database refuses otherwise); dates in a
+ * closed period need the closing password.
+ */
+export async function updatePurchase(db: DbWithTx, companyId: string, id: string, kind: EditablePurchase, raw: unknown, override: Override = noOverride) {
+  const input = kind === "bill" ? { ...billInput.parse(raw), payeeId: null } : kind === "vendor_credit" ? { ...vendorCreditInput.parse(raw), payeeId: null } : expenseInput.parse(raw);
+  if (kind === "bill" && "dueDate" in input && input.dueDate < input.txnDate) throw new UserError("The due date can't be before the bill date", "dueDate");
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = (await tx.query<{ txn_type: string; contact_id: string | null; voided_at: string | null; used: string }>(
+        `select txn_type, contact_id, voided_at,
+                (case when txn_type = 'vendor_credit'
+                   then coalesce((select sum(amount_cents) from transaction_links l where l.from_transaction_id = t.id and l.link_type = 'credit_application'), 0)
+                   else coalesce((select sum(amount_cents) from transaction_links l where l.to_transaction_id = t.id and l.link_type in ('payment_application','credit_application')), 0) end)::bigint as used
+           from transactions t where id = $1 and company_id = $2 for update`,
+        [id, companyId],
+      )).rows[0];
+      if (!cur || !EDIT_TYPES[kind].includes(cur.txn_type)) throw new UserError("That no longer exists");
+      if (cur.voided_at) throw new UserError("A void transaction can't be changed");
+      const used = Number(cur.used);
+      const lines = await resolvePurchaseLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      const noun = kind === "vendor_credit" ? "used against bills" : "paid";
+
+      if (kind === "expense") {
+        const e = input as z.output<typeof expenseInput>;
+        const acct = await payFromAccount(tx, companyId, e.paymentAccountId);
+        if (e.payeeId && !(await tx.query(`select 1 from contacts where id = $1 and company_id = $2`, [e.payeeId, companyId])).rows.length) throw new UserError("That payee no longer exists", "payeeId");
+        if (e.asCheck && acct.account_type !== "bank") throw new UserError("Checks come from a bank account", "paymentAccountId");
+        const type = acct.account_type === "credit_card" ? "cc_charge" : e.asCheck ? "check" : "expense";
+        // filed from a bank line: the bank says how much left which account, so those stay put
+        const was = (await tx.query<{ total_cents: string; account_id: string }>(`select total_cents, account_id from transactions where id = $1`, [id])).rows[0];
+        if ((Number(was.total_cents) !== total || was.account_id !== e.paymentAccountId) && (await tx.query(
+          `select 1 from bank_feed_txns f where f.company_id = $1 and (f.resolved_transaction_id = $2 or exists (select 1 from bank_feed_matches m where m.bank_feed_txn_id = f.id and m.transaction_id = $2))`,
+          [companyId, id])).rows.length) {
+          throw new UserError("This came from a line on your bank statement, so its amount and account follow the bank. Change the categories here, or undo the line on Banking to re-file it.", "lines");
+        }
+        const entries = postPurchase({ creditAccountId: e.paymentAccountId, contactId: e.payeeId, lines });
+        await tx.query(
+          `update transactions set txn_type = $3, doc_number = $4, txn_date = $5, contact_id = $6, account_id = $7, payment_method_id = $8,
+                  subtotal_cents = $9, total_cents = $9, private_note = $10, version = version + 1, updated_by = app_auth.uid()
+            where id = $1 and company_id = $2`,
+          [id, companyId, type, e.refNo, e.txnDate, e.payeeId, e.paymentAccountId, e.paymentMethodId ?? null, total, e.privateNote],
+        );
+        await rewritePurchase(tx, companyId, id, e.txnDate, lines, entries);
+        return;
+      }
+
+      const v = input as z.output<typeof billInput> & z.output<typeof vendorCreditInput>;
+      await vendorOrThrow(tx, companyId, v.vendorId);
+      if (used > 0 && cur.contact_id !== v.vendorId) throw new UserError(`${(used / 100).toFixed(2)} of it has already been ${noun}, so its vendor can't change`, "vendorId");
+      if (total < used) throw new UserError(`${(used / 100).toFixed(2)} has already been ${noun}, so the total can't go below that`, "lines");
+      const docNumber = v.docNumber?.trim() || null;
+      if (kind === "bill" && docNumber) {
+        const dup = await tx.query(`select 1 from transactions where company_id = $1 and contact_id = $2 and txn_type = 'bill' and doc_number = $3 and voided_at is null and id <> $4`, [companyId, v.vendorId, docNumber, id]);
+        if (dup.rows.length) throw new UserError("You already entered a bill with this number from this vendor", "docNumber");
+      }
+      const ap = await systemAccountId(tx, companyId, "accounts_payable");
+      const entries = postPurchase({ creditAccountId: ap, contactId: v.vendorId, lines, reverse: kind === "vendor_credit" });
+      const balance = total - used;
+      const status = kind === "vendor_credit" ? (balance === 0 ? "closed" : "open") : balance === 0 ? "paid" : used > 0 ? "partial" : "open";
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $8, total_cents = $8,
+                balance_cents = $9, status = $10, private_note = $11, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, docNumber, v.txnDate, kind === "bill" ? v.dueDate : null, v.vendorId, kind === "bill" ? v.termsId ?? null : null, total, balance, status, v.privateNote],
+      );
+      await rewritePurchase(tx, companyId, id, v.txnDate, lines, entries);
+    } catch (e) {
+      if (String((e as Error)?.message).includes("is reconciled")) throw new UserError("This transaction is reconciled, so its date, amount and account can't change. You can still change its categories and notes, or undo the reconciliation first.");
+      closedOr(e);
+    }
+  });
+}
+
+async function rewritePurchase(tx: Queryable, companyId: string, id: string, date: string, lines: PurchaseLine[], entries: Entry[]) {
+  await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
+  await tx.query(`delete from transaction_lines where transaction_id = $1`, [id]);
+  await writePurchaseLines(tx, companyId, id, date, lines, entries);
+}

@@ -8,6 +8,7 @@ import { closingOverride } from "@/lib/services/accounting";
 import { createContact, UserError } from "@/lib/services/lists";
 import { saveItem } from "@/lib/services/sales";
 import {
+  updatePurchase, type EditablePurchase,
   applyVendorCredits, createBill, createExpense, createVendorCredit, payBills, saveVendor, setVendorActive,
   type billInput, type expenseInput, type payBillsInput, type vendorCreditInput, type VendorInput,
 } from "@/lib/services/purchases";
@@ -124,4 +125,18 @@ export async function savePayBills(input: z.input<typeof payBillsInput>, closing
   }
   // one payment: show it; several (one per vendor) or credits only: back to the list with a note
   redirect(made.length === 1 ? `/expenses/bill-payments/${made[0]}?saved=1` : `/expenses?type=bill_payment&paid=${made.length}`);
+}
+
+const VIEW: Record<EditablePurchase, string> = { bill: "bills", expense: "expenses", vendor_credit: "vendor-credits" };
+
+/** save changes to a bill, expense (check, card charge) or vendor credit */
+export async function updatePurchaseAction(id: string, kind: EditablePurchase, input: unknown, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updatePurchase(db, companyId, id, kind, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/expenses");
+  redirect(`/expenses/${VIEW[kind]}/${id}?saved=1`);
 }

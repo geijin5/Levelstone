@@ -10,6 +10,9 @@ import { LinkList, TYPE_LABEL } from "./txn-view";
 import { ApplyVendorCredit } from "./apply-vendor-credit";
 import { Attachments } from "./attachments";
 
+/** documents that open in their form to be changed; bill payments and card credits are voided and redone */
+const EDIT: Record<string, string> = { bill: "bills", expense: "expenses", check: "expenses", cc_charge: "expenses", vendor_credit: "vendor-credits" };
+
 export type PurchaseViewKind = "bill" | "bill_payment" | "expense" | "vendor_credit";
 const ACCEPTS: Record<PurchaseViewKind, string[]> = {
   bill: ["bill"], bill_payment: ["bill_payment"], expense: ["expense", "check", "cc_charge", "cc_credit"], vendor_credit: ["vendor_credit"],
@@ -67,6 +70,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
         actions={
           <>
             {canWrite && <TxnActions id={t.id} label={title} voided={voided} afterDelete="/expenses" />}
+            {canWrite && !voided && EDIT[t.txn_type] && <Link href={`/expenses/${EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}>Edit</Link>}
             {isBill && t.balance_cents > 0 && !voided && canWrite ? (
               <Link href={`/expenses/pay-bills?vendor=${t.contact.id}`} className={buttonStyles()}>Pay this bill</Link>
             ) : isCredit && openBills > 0 && !voided && canWrite ? (

@@ -8,7 +8,7 @@ import {
 } from "@/components/ui";
 import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
 import { dollarsToCents } from "../sales/invoices/new/invoice-form";
-import { addPurchaseItem, addVendor, saveBill, saveExpense, saveVendorCredit } from "./actions";
+import { addPurchaseItem, addVendor, saveBill, saveExpense, saveVendorCredit, updatePurchaseAction } from "./actions";
 import type { ActionResult } from "@/lib/actions/result";
 
 export type PurchaseKind = "bill" | "expense" | "credit";
@@ -25,6 +25,20 @@ export type PurchaseFormData = {
   terms: { id: string; name: string; dueDays: number | null; dayOfMonthDue: number | null }[];
   today: string;
   defaultTermsId: string | null;
+};
+
+/** a saved document being edited: what the form starts from */
+export type PurchaseInitial = {
+  id: string; vendorId: string | null; termsId: string | null; txnDate: string; dueDate: string | null; docNumber: string;
+  payFromId: string | null; asCheck: boolean; methodId: string | null; note: string;
+  cats: { accountId: string; description: string; amountCents: number }[];
+  items: { itemId: string; description: string; qty: string; rateCents: string | null }[];
+  /** paid on a bill, or used against bills on a credit: the total can't drop below it */
+  usedCents: number;
+  /** filed from a bank line: amount and account follow the bank */
+  fromBank: boolean;
+  /** reconciled: date, amount and account stay */
+  reconciled: boolean;
 };
 
 type CatLine = { key: number; accountId: string | null; description: string; amount: string };
@@ -57,25 +71,26 @@ function itemCents(l: ItemLine): number | null {
  * S30 bill, S32 expense / check / card charge, S33 vendor credit. Lines are categories (an account
  * and an amount: rent, fuel) or products you buy (qty × cost). On a phone each line stacks.
  */
-export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind: PurchaseKind; data: PurchaseFormData; presetVendorId: string | null; savedNotice: string | null }) {
+export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial }: { kind: PurchaseKind; data: PurchaseFormData; presetVendorId: string | null; savedNotice: string | null; initial?: PurchaseInitial }) {
+  const ini = initial;
   const copy = COPY[kind];
   const [vendors, setVendors] = React.useState(kind === "expense" ? data.payees : data.vendors);
   const [items, setItems] = React.useState(data.items);
-  const [vendorId, setVendorId] = React.useState<string | null>(presetVendorId);
-  const [termsId, setTermsId] = React.useState<string | null>((presetVendorId && data.vendorTerms[presetVendorId]) || data.defaultTermsId);
-  const [txnDate, setTxnDate] = React.useState<string | null>(data.today);
-  const [dueTouched, setDueTouched] = React.useState(false);
-  const [dueDate, setDueDate] = React.useState<string | null>(null);
-  const [docNumber, setDocNumber] = React.useState("");
-  const [payFrom, setPayFrom] = React.useState(data.payFrom[0]?.id ?? "");
-  const [asCheck, setAsCheck] = React.useState(false);
-  const [methodId, setMethodId] = React.useState("");
-  const [note, setNote] = React.useState("");
+  const [vendorId, setVendorId] = React.useState<string | null>(ini ? ini.vendorId : presetVendorId);
+  const [termsId, setTermsId] = React.useState<string | null>(ini ? ini.termsId : (presetVendorId && data.vendorTerms[presetVendorId]) || data.defaultTermsId);
+  const [txnDate, setTxnDate] = React.useState<string | null>(ini?.txnDate ?? data.today);
+  const [dueTouched, setDueTouched] = React.useState(!!ini);
+  const [dueDate, setDueDate] = React.useState<string | null>(ini?.dueDate ?? null);
+  const [docNumber, setDocNumber] = React.useState(ini?.docNumber ?? "");
+  const [payFrom, setPayFrom] = React.useState(ini?.payFromId ?? data.payFrom[0]?.id ?? "");
+  const [asCheck, setAsCheck] = React.useState(ini?.asCheck ?? false);
+  const [methodId, setMethodId] = React.useState(ini?.methodId ?? "");
+  const [note, setNote] = React.useState(ini?.note ?? "");
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [closingPassword, setClosingPassword] = React.useState("");
   const nextKey = React.useRef(10);
-  const [cats, setCats] = React.useState<CatLine[]>([{ key: 1, accountId: null, description: "", amount: "" }]);
-  const [itemLines, setItemLines] = React.useState<ItemLine[]>([]);
+  const [cats, setCats] = React.useState<CatLine[]>(ini ? (ini.cats.length ? ini.cats.map((c, i) => ({ key: 100 + i, accountId: c.accountId, description: c.description, amount: (c.amountCents / 100).toFixed(2) })) : []) : [{ key: 1, accountId: null, description: "", amount: "" }]);
+  const [itemLines, setItemLines] = React.useState<ItemLine[]>(ini ? ini.items.map((l, i) => ({ key: 500 + i, itemId: l.itemId, description: l.description, qty: l.qty, rate: centsToDollars(l.rateCents) })) : []);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
   const [vendorDialog, setVendorDialog] = React.useState<string | null>(null);
@@ -131,9 +146,16 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind
     if (lines.length === 0) return setError({ message: "Add at least one line: a category and amount, or a product", field: "lines" });
     if (total <= 0) return setError({ message: "The total must be above zero", field: "lines" });
     const pw = needsPassword ? closingPassword : null;
+    if (ini && ini.usedCents > 0 && total < ini.usedCents) return setError({ message: `${formatMoney(ini.usedCents)} has already been ${kind === "credit" ? "used against bills" : "paid"}, so the total can't go below that`, field: "lines" });
     start(async () => {
       let r: ActionResult | undefined;
-      if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw);
+      if (ini) {
+        const k = kind === "credit" ? "vendor_credit" : kind;
+        const input = kind === "bill" ? { vendorId, txnDate, dueDate: effectiveDue, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }
+          : kind === "credit" ? { vendorId, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }
+          : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
+        r = await updatePurchaseAction(ini.id, k, input, pw);
+      } else if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw);
       else if (kind === "credit") r = await saveVendorCredit({ vendorId: vendorId!, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }, pw);
       else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw);
       if (r && !r.ok) {
@@ -178,18 +200,21 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
         title={copy.title}
-        meta={docNumber ? `No. ${docNumber}` : "New"}
+        meta={docNumber ? `No. ${docNumber}` : ini ? "Editing" : "New"}
         balance={<><span className="text-xs text-muted">{copy.total}</span><div className="num text-xl font-bold" aria-live="polite">{formatMoney(Math.max(0, total))}</div></>}
         banner={
           bannerError ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error!.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
+          : ini?.reconciled ? <Banner tone="info" title="This is reconciled">You can change its categories, payee and notes. Its date, amount and account stay as they were reconciled; to change those, undo the reconciliation first.</Banner>
+          : ini?.fromBank ? <Banner tone="info" title="This came from your bank statement">You can change its categories, payee and notes. Its amount and account follow the bank line.</Banner>
+          : ini && ini.usedCents > 0 ? <Banner tone="info" title={kind === "credit" ? "Part of this credit is used" : "This bill is partly paid"}>{formatMoney(ini.usedCents)} has already been {kind === "credit" ? "used against bills" : "paid"}, so the vendor stays and the total can’t go below that.</Banner>
           : undefined
         }
-        footerLeft={<Link href="/expenses" className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={ini ? `/expenses/${kind === "bill" ? "bills" : kind === "credit" ? "vendor-credits" : "expenses"}/${ini.id}` : "/expenses"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
-            {kind !== "credit" && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
-            <Button onClick={() => submit("view")} loading={pending}>Save</Button>
+            {kind !== "credit" && !ini && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
+            <Button onClick={() => submit("view")} loading={pending}>{ini ? "Save changes" : "Save"}</Button>
           </>
         }
       >
@@ -204,12 +229,13 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind
                 placeholder={kind === "expense" ? "Choose a payee" : "Choose a vendor"}
                 addNewLabel="Add vendor"
                 onAddNew={(typed) => { setVendorError(null); setVendorDialog(typed); }}
+                disabled={kind !== "expense" && !!ini && ini.usedCents > 0}
               />
             </Field>
             {kind === "expense" && (
               <>
                 <Field label="Paid from" required error={fe("paymentAccountId")} help={payAcct ? `Balance ${formatMoney(payAcct.balanceCents)}${payAcct.isCard ? " owed" : ""}` : undefined}>
-                  <Select value={payFrom} onChange={(e) => setPayFrom(e.target.value)}>
+                  <Select value={payFrom} onChange={(e) => setPayFrom(e.target.value)} disabled={!!ini && (ini.fromBank || ini.reconciled)}>
                     {data.payFrom.length === 0 && <option value="">No bank or card accounts yet</option>}
                     {data.payFrom.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isCard ? " (card)" : ""}</option>)}
                   </Select>
@@ -230,7 +256,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind
                 </Select>
               </Field>
             )}
-            <Field label={copy.date} required error={fe("txnDate")}><DatePicker value={txnDate} onChange={setTxnDate} /></Field>
+            <Field label={copy.date} required error={fe("txnDate")}><DatePicker value={txnDate} onChange={setTxnDate} disabled={!!ini?.reconciled} /></Field>
             {kind === "bill" && (
               <Field label="Due date" required error={fe("dueDate")} help={dueTouched ? undefined : "Set by the terms"}>
                 <DatePicker value={effectiveDue ?? null} onChange={(v) => { setDueTouched(true); setDueDate(v); }} />
@@ -309,7 +335,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice }: { kind
           <Field label="Memo" help="Only people in your books see this" className="max-w-2xl">
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} rows={2} />
           </Field>
-          <p className="text-sm text-muted">You can attach the receipt or bill once it’s saved.</p>
+          <p className="text-sm text-muted">{ini ? "Its attached files stay as they are; add or remove them on its page." : "You can attach the receipt or bill once it’s saved."}</p>
           {needsPassword && (
             <Field label="Closing password" error={fe("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
               <Input type="password" autoComplete="off" value={closingPassword} onChange={(e) => setClosingPassword(e.target.value)} />
