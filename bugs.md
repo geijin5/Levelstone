@@ -1,6 +1,6 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
@@ -213,6 +213,48 @@ Evidence: the vendor-list assertion in `test/purchases.test.ts` ("saves a vendor
 Cause: `order by lower(display_name)` compares bytes under the database's C collation.
 Status: fixed in the M4 back-end commit (a01fd17): every name list sorts with `Intl.Collator`.
 
+### BUG-014: The audit log says "cc charge" and "tax" instead of plain names
+
+Severity: S4
+Found: 2026-12-03 (M4).
+Steps: in new books, add a vendor, edit it to track 1099 with a tax ID, record a card expense with Ref no. AUD-1. Open Settings → Audit log.
+Expected: "Added Card charge AUD-1"; the vendor change lists "tax ID".
+Actual: "Added cc charge AUD-1"; "Changed tax, track 1099" (the "_id" was trimmed off as if it were a link). Bill payments, checks, vendor credits, sales receipts and credit memos were lower-case too, and vendors showed as "Contact".
+Evidence: e2e S46-E2 failed with the text above.
+Cause: the audit log kept its own short list of transaction names, missing every type added after M2.
+Status: fixed in 08f06df (one shared list of names; "tax ID", "account no.", "1099 tracking"; "Vendor:" and "Customer:" instead of "Contact:").
+
+### BUG-015: Deleting a receipt leaves no trace in the audit log
+
+Severity: S3
+Found: 2026-12-03 (M4).
+Steps: attach a file to an expense, then delete it on Settings → Attachments. Open the audit log.
+Expected: the upload and the delete are both listed, with the file name and who did it.
+Actual: nothing. Files weren't among the audited tables, so a receipt could disappear from the books without a record.
+Evidence: e2e S46-E2 ("Attachment: audit-receipt.png" missing).
+Status: fixed in 08f06df (migration 0003 audits attachments; "Attachments" filter on the log). Removing a file from one transaction (it stays in the list) is still not logged: see "To check".
+
+### BUG-016: The Attachments page shows "undefined/undefined/Thu Dec 03" as the date
+
+Severity: S3
+Found: 2026-12-03 (M4). The seeded screenshots had no files, so it didn't show there.
+Steps: upload any file, open Settings → Attachments.
+Expected: the Added column reads 12/03/2026.
+Actual: "undefined/undefined/Thu Dec 03".
+Evidence: e2e M4-A1 (added assertion); unit "keeps a file for its own company only…".
+Cause: the database driver returns a Date object, which was turned into text and cut to 10 characters.
+Status: fixed in 08f06df (the date comes from the database as text, in the company's time zone, so a late-evening upload doesn't show tomorrow).
+
+### BUG-017: Pay bills says "$100 is more than the $100 left" when a credit applies
+
+Severity: S3
+Found: 2026-12-03 (M4).
+Steps: bill for $100, vendor credit for $30 from the same vendor. Pay bills, type 100.00 in the payment box, Save payments.
+Expected: a message that $30 of credit comes off first, so the most to pay is $70, and how to pay it all in money instead.
+Actual: "Bill CM-…: that's more than the $100.00 left to pay": contradicts what was typed. Workaround: untick "Use vendor credits first", or leave the box blank.
+Evidence: e2e F08-E11; screenshot in the failure artifacts.
+Status: fixed in 08f06df. The server's message for the same case (someone paid meanwhile) also gained its dollar sign.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
@@ -222,7 +264,13 @@ Status: fixed in the M4 back-end commit (a01fd17): every name list sorts with `I
 - Invoice email rate limit counts sends, not recipients (100 sends × up to 5 addresses an hour). Fine for real use; tighten if abuse shows up.
 - PDF: a 60-character customer name with no spaces in the Bill to block may run past its column (the line wrapper handles descriptions; the address block wasn't checked). Manual M-10.
 - Sign-in rate limit by IP (30 per 15 min) would also hit people behind one office NAT. Not a bug yet; revisit with 2FA.
+- Rate limits trust `x-forwarded-for`. Behind Vercel that header is set by the platform; anywhere else a client could send its own and dodge the per-IP limits. Check on the real host before launch.
+- Removing a file from one transaction (it stays on the Attachments page) isn't in the audit log; deleting it is.
+- Typing into a picker within one frame of opening it (before focus reaches its search box) sends the keys to the closed button, where a space reopens or closes it. Seen only with automated typing (F08-E9 first runs); a person can't type that fast.
+- Attaching a file to a void transaction through the upload address (not the page, which hides it) is allowed. Harmless, but could be refused.
+- Supabase Storage driver is untested here (needs your keys): manual M-11.
+- Uploads over 4.5 MB will fail on Vercel until signed direct uploads are built.
 
 ## Checked and fine
 
-Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead. M3: double Send, double Save on customers and receipts, two tabs depositing one receipt, paying an invoice voided in another tab, editing below the paid amount, void deposit and void credit memo releasing what they held, emoji through view, customer view and PDF, junk filter URLs, another company's PDF and edit links, Send after the session ended.
+M4: two tabs paying one bill, double Save payments, back and reload after paying, a bill or credit voided in another tab, payment dated before the bill, closed-period bills, another company's vendor, bill, files and upload, cross-site upload, disguised and oversized files, upload after sign-out, 60-character unbroken names on phones, accented and emoji payees, reports after purchases. Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead. M3: double Send, double Save on customers and receipts, two tabs depositing one receipt, paying an invoice voided in another tab, editing below the paid amount, void deposit and void credit memo releasing what they held, emoji through view, customer view and PDF, junk filter URLs, another company's PDF and edit links, Send after the session ended.

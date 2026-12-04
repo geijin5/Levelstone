@@ -1,6 +1,6 @@
 # Test plan
 
-Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales). Case IDs: H = happy path, E = edge, N = negative.
+Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales) and M4 (purchases). Case IDs: H = happy path, E = edge, N = negative.
 **auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
 
 Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
@@ -129,11 +129,64 @@ F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (
 ## F07 Estimate to invoice — blocked (M3)
 F07-H1 estimate → accepted → invoice copies lines; F07-E1 convert twice; F07-N1 estimate deleted meanwhile.
 
-## F08 Enter a bill and pay it — blocked (M4)
-F08-H1 bill then pay bill; F08-E1 partial; F08-E2 two bills one cheque; F08-N1 vendor deleted.
+## F08 Enter a bill and pay it
 
-## F09 Expense with a receipt (mobile) — blocked (M4/M7)
-F09-H1 photo → expense; F09-E1 25 MB limit; F09-E2 HEIC; F09-E3 offline capture; F09-N1 OCR fails.
+Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `test/purchases.test.ts`.
+
+| id | case | how |
+| --- | --- | --- |
+| F08-H1 | Enter a bill, "Pay this bill", save: payment lists the bill, bill reads Paid | auto (M4-B1) |
+| F08-E1 | Part payment: bill Partly paid with the rest owing | auto |
+| F08-E2 | Two vendors in one run: one payment each, check numbers in sequence | auto, unit |
+| F08-E3 | Two tabs pay the same bill in full: second refused, one payment | auto |
+| F08-E4 | Double click Save payments: one payment | auto |
+| F08-E5 | Pay from a credit card: no check number, no balance warning, bill paid | auto |
+| F08-E6 | Back then reload after paying: the bill isn't offered again | auto |
+| F08-E7 | Void a bill payment: the bill owes the full amount again | auto |
+| F08-E8 | 60-character name with no spaces, emoji and accents fits 390px on vendor, bill, pay bills and lists; axe | auto |
+| F08-E9 | Keyboard only: enter a bill | auto |
+| F08-E10 | Vendor credit voided in another tab: never applied | auto |
+| F08-E11 | Full amount typed while a credit applies: the message explains the credit (BUG-017) | auto |
+| F08-E12 | Vendor credit comes off first; payment is the difference | auto (M4-B2), unit |
+| F08-E13 | Billable lines pushed to an invoice | blocked (M8) |
+| F08-E14 | Payment matched when it clears the bank | blocked (M5) |
+| F08-N1 | Void a bill with a payment: refused until the payment is voided | auto |
+| F08-N2 | Payment dated before the bill: refused at the date field | auto, unit |
+| F08-N3 | Paying a bill voided in another tab: refused, nothing paid | auto |
+| F08-N4 | Junk `?vendor=`, wrong-type ids, junk filters: ignored or not found | auto |
+| F08-N5 | Bill in a closed period: needs the closing password, wrong one refused | auto |
+| F08-N6 | Overpaying, or using credit the vendor doesn't have: refused | auto (M4-B3), unit |
+| F08-N7 | Duplicate bill number from the same vendor; bill with no lines | auto (M4-B4), unit |
+| F08-N8 | Vendor you still owe made inactive: refused | auto (M4-V3), unit |
+
+## F09 Expense with a receipt (desktop part; mobile capture is M7)
+
+| id | case | how |
+| --- | --- | --- |
+| F09-H1 | Save an expense, attach a receipt, download it with its accented name | auto (M4-A1) |
+| F09-E1 | File over 25 MB: refused in the browser, nothing uploaded | auto |
+| F09-E2 | iPhone HEIC photo: accepted | auto |
+| F09-E3 | Void expense: no drop zone | auto |
+| F09-E4 | Card expense with no payee; on the Expenses list | auto (M4-E1) |
+| F09-N1 | Upload after the session ended: "signed out" message, nothing saved | auto |
+| F09-N2 | HTML renamed .pdf, empty file, .exe renamed .csv: refused (browser and server) | auto (M4-A1), unit |
+| F09-N3 | Photo capture, OCR, match to a bank line | blocked (M7, M5) |
+
+## S28-S33, S52 purchases screens
+
+| id | case | how |
+| --- | --- | --- |
+| S28-E1 | Accented names sort in place (BUG-013); search; axe at both widths | auto (M4-V1), unit |
+| S28-E2 | Inactive vendor leaves the list and pickers, comes back with "Show inactive" | auto |
+| S28-N1 | Vendor can't take a customer's display name | auto |
+| S29-E1 | Tax ID only ever shown as the last four; blank keeps it; never in the edit page | auto (M4-V2), unit |
+| S32-E1 | "Paid by check" only offered for bank accounts | auto |
+| S32-E2 | Add a payee with emoji and accents from inside the form | auto |
+| S32-N1 | Zero or no-category expense refused | auto |
+| S52-E1 | Removing a file from a transaction keeps it on the Attachments page | auto (M4-A1) |
+| S52-E2 | Attachments page dates read like every other date (BUG-016) | auto, unit |
+| S46-E2 | Purchases read plainly in the audit log; tax ID change says "tax ID", never the ciphertext; adding and deleting a file is logged (BUG-014, BUG-015) | auto |
+| F11-E5 | A bill and an expense reach the P&L; open bills are A/P on the balance sheet, which still balances | unit |
 
 ## F10 Monthly reconciliation — blocked (M6)
 F10-H1 difference reaches zero; F10-E1 undo; F10-E2 edit a reconciled line warns; F10-N1 wrong statement balance.
@@ -198,6 +251,8 @@ F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes 
 | --- | --- | --- |
 | ISO-1 | Second user opens the first user's invoice and payment links: not found; their customer id isn't preselected; no names leak | auto |
 | ISO-2 | Every company table returns zero rows to an outsider, writes refused even with the id | unit |
+| ISO-3 | Second user opens the first user's vendor, vendor edit, bill: not found; `?vendor=` preselects nothing; attaching a file to their bill refused | auto |
+| ISO-4 | Second user downloads the first user's file: 404; cross-site upload: 403 | auto (M4-A2), unit |
 
 ## Screens
 
@@ -216,4 +271,6 @@ You run these; tell me what you see and I'll file anything that fails.
 - [ ] **M-7 Daylight saving.** On 2027-03-14 (US spring forward) and 2026-11-01 (fall back), dates around midnight Chicago time on Sales and reports match the day you entered.
 - [ ] **M-9 Invoice email in real inboxes.** With Postmark set up: send an invoice to your own Gmail and Outlook. It lands in the inbox, the PDF opens, the link works on your phone, Reply goes to you.
 - [ ] **M-10 PDF look.** Open a sent invoice's PDF in Acrobat or Preview and in the browser: layout, page breaks on a 60-line invoice, totals on the last page.
+- [ ] **M-11 Supabase Storage.** With your own `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and a private bucket: attach a receipt, download it (the address bar briefly shows your Supabase domain), delete it (gone from the bucket). Then a 10 MB PDF on the deployed site: expect it to fail until signed uploads are built (Vercel's 4.5 MB request cap).
+- [ ] **M-12 Phone photo.** On your phone, open a saved expense, tap the drop zone, take a photo: it attaches (JPEG or HEIC).
 - [ ] **M-8 Visual pass.** Look over `replica/clone-screens/` at both widths for anything clipped or overlapping.
