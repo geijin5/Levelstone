@@ -38,9 +38,9 @@ export function DifferenceWidget({ statementCents, clearedCents }: { statementCe
   return (
     <div className="flex flex-wrap items-end gap-x-10 gap-y-4 rounded-lg border border-border bg-bg px-6 py-4 shadow-card">
       <Stat label="Statement ending balance" cents={statementCents} />
-      <span aria-hidden className="pb-1 text-lg text-muted">−</span>
+      <span aria-hidden className="hidden pb-1 text-lg text-muted sm:inline">−</span>
       <Stat label="Cleared balance" cents={clearedCents} />
-      <span aria-hidden className="pb-1 text-lg text-muted">=</span>
+      <span aria-hidden className="hidden pb-1 text-lg text-muted sm:inline">=</span>
       <div className="flex flex-col gap-0.5" aria-live="polite">
         <span className="text-xs text-muted">Difference</span>
         <span className={cn("num text-xl font-bold", zero ? "text-success" : "text-fg")}>{formatMoney(diff)}</span>
