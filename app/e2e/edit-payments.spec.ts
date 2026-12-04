@@ -93,17 +93,15 @@ test.describe("edit payments and deposits", () => {
     const a = await newInvoice(page, name);
     const b = await newInvoice(page, name);
     const p1 = await receive(page, cid, a);
-    const p2 = await receive(page, cid, b);
+    await receive(page, cid, b);
     await page.goto("/sales/deposits/new");
     const box = (n: number) => page.getByRole("checkbox", { name: new RegExp(`from ${esc(name)}, \\$125\\.00`) }).nth(n);
     await box(0).check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/\/sales\/deposits\/[0-9a-f-]{36}\?saved=1/);
     const dep = page.url().match(ID)![1];
-    // which payment went in: the one whose edit page says it's fixed
-    await page.goto(`/sales/payments/${p1}/edit`);
-    const inDeposit = await seen(page, "Amount, account and customer are fixed").isVisible();
-    const kept = inDeposit ? p1 : p2;
+    // waiting payments are listed by date, then by when they were saved, so the first box is p1
+    const kept = p1;
     await page.goto(`/sales/payments/${kept}/edit`);
     await expect(seen(page, "Amount, account and customer are fixed")).toBeVisible();
     await expect(label(page, "Amount received")).toBeDisabled();
