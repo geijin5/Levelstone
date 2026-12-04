@@ -164,3 +164,17 @@ cash basis and export, which were blocked before); 16 new unit tests (`test/reco
 `test/report-detail.test.ts`). 143 unit tests pass.
 
 Must-haves: 37 of 46 done (was 31). Parity 63.8 (was 53.5).
+
+## Finishing must-haves: edit after saving (/replica-build, 2026-12-03)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S30 S32 S33 edit | 2026-12-03 | done | bill payments and card credits still void-and-redo | the guards: once paid or used the vendor locks and the total can't drop below it; reconciled keeps date, amount and account; filed from a bank line keeps amount and account. Expense, check and card charge switch between each other on save |
+| S25 S26 edit | 2026-12-03 | done | no edit screenshot (the seed has no receipt or memo, and adding one shifts totals other specs check); the form is S25/S26 prefilled | a receipt in a bank deposit keeps its total and account; a bigger credit memo tops up open invoices |
+
+Still void-and-redo: customer payments, bill payments, deposits, journal entries, transfers. Their
+applications to invoices and bills make editing a re-application problem, not a re-post, so they're
+the next slice of this item.
+
+Tests: `test/purchase-edit.test.ts` (10), 3 in `test/sales.test.ts`, `e2e/edit-purchases.spec.ts` (8),
+`e2e/edit-sales.spec.ts` (3).

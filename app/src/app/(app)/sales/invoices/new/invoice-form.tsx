@@ -7,7 +7,7 @@ import {
   Table, TBody, Td, Th, THead, Tr, Textarea, buttonStyles, formatMoney, type ComboOption,
 } from "@/components/ui";
 import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
-import { addCustomer, addItem, saveCreditMemo, saveInvoice, saveInvoiceEdit, saveSalesReceipt, type ActionResult } from "../../actions";
+import { addCustomer, addItem, saveCreditMemo, saveInvoice, saveInvoiceEdit, saveSalesReceiptEdit, saveCreditMemoEdit, saveSalesReceipt, type ActionResult } from "../../actions";
 import { Checkbox } from "@/components/ui";
 
 export type ItemOption = { id: string; name: string; description: string | null; priceCents: string | null };
@@ -39,8 +39,14 @@ export type SalesInitial = {
   memo: string;
   note: string;
   lines: { itemId: string | null; description: string; qty: string; rateCents: string | null }[];
-  /** paid or credited so far; the total can't go below it */
+  /** paid or credited so far (for a credit memo: used on invoices); the total can't go below it */
   appliedCents: number;
+  /** sales receipts */
+  depositToId?: string | null;
+  methodId?: string | null;
+  refNo?: string;
+  /** a receipt in a bank deposit, or tied to a bank line: amount and account stay */
+  lockedReason?: string | null;
 };
 
 const COPY: Record<SalesKind, { title: string; dateLabel: string; numberLabel: string; memoLabel: string; noun: string; cancel: string }> = {
@@ -106,9 +112,9 @@ export function InvoiceForm({
   const [docNumber, setDocNumber] = React.useState(initial?.docNumber ?? "");
   const [memo, setMemo] = React.useState(initial?.memo ?? "");
   const [note, setNote] = React.useState(initial?.note ?? "");
-  const [depositTo, setDepositTo] = React.useState(depositAccounts[0]?.id ?? "");
-  const [methodId, setMethodId] = React.useState("");
-  const [refNo, setRefNo] = React.useState("");
+  const [depositTo, setDepositTo] = React.useState(initial?.depositToId ?? depositAccounts[0]?.id ?? "");
+  const [methodId, setMethodId] = React.useState(initial?.methodId ?? "");
+  const [refNo, setRefNo] = React.useState(initial?.refNo ?? "");
   const [applyNow, setApplyNow] = React.useState(true);
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [closingPassword, setClosingPassword] = React.useState("");
@@ -165,7 +171,9 @@ export function InvoiceForm({
     const pw = needsPassword ? closingPassword : null;
     startTransition(async () => {
       let r: ActionResult | undefined;
-      if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then, pw);
+      if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw);
+      else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw);
+      else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then, pw);
       else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw);
       else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw);
       else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then);
@@ -221,14 +229,15 @@ export function InvoiceForm({
         banner={
           error && (!error.field || error.field === "closingPassword" || error.field === "lines") ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
-          : initial && initial.appliedCents > 0 ? <Banner tone="info" title={`${formatMoney(initial.appliedCents)} is already paid or credited`}>The customer can’t change, and the total can’t go below that amount.</Banner>
+          : initial?.lockedReason ? <Banner tone="info" title="Amount and account are fixed">{initial.lockedReason}</Banner>
+          : initial && initial.appliedCents > 0 ? <Banner tone="info" title={`${formatMoney(initial.appliedCents)} is already ${kind === "credit" ? "used on invoices" : "paid or credited"}`}>The customer can’t change, and the total can’t go below that amount.</Banner>
           : undefined
         }
-        footerLeft={<Link href={initial ? `/sales/invoices/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={initial ? `/sales/${kind === "receipt" ? "receipts" : kind === "credit" ? "credit-memos" : "invoices"}/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
             {!editing && kind !== "credit" && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
-            <Button onClick={() => submit("view")} loading={pending}>Save</Button>
+            <Button onClick={() => submit("view")} loading={pending}>{editing ? "Save changes" : "Save"}</Button>
           </>
         }
       >
@@ -265,7 +274,7 @@ export function InvoiceForm({
             {kind === "receipt" && (
               <>
                 <Field label="Deposit to" required error={fieldError("depositToAccountId")} help="Choose the bank account, or hold it to deposit with other payments">
-                  <Select value={depositTo} onChange={(e) => setDepositTo(e.target.value)}>
+                  <Select value={depositTo} onChange={(e) => setDepositTo(e.target.value)} disabled={!!initial?.lockedReason}>
                     {depositAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </Select>
                 </Field>

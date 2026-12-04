@@ -11,8 +11,7 @@ import { appUrl } from "@/lib/auth/session";
 import { hit, LIMITS } from "@/lib/auth/rate-limit";
 import {
   applyOpenCredits, closingOverride, createCreditMemo, createDeposit, createSalesReceipt, saveCustomer, saveItem, setCustomerActive, setItemActive,
-  updateInvoice, type CustomerInput, type ItemInput,
-} from "@/lib/services/sales";
+  updateInvoice, type CustomerInput, type ItemInput, updateCreditMemo, updateSalesReceipt } from "@/lib/services/sales";
 import { sendInvoice } from "@/lib/services/documents";
 import type { z } from "zod";
 import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
@@ -217,4 +216,24 @@ export async function saveDeposit(input: z.input<typeof depositInput>, closingPa
     return toResult(e);
   }
   redirect(`/sales/deposits/${id}?saved=1`);
+}
+
+export async function saveSalesReceiptEdit(id: string, input: z.input<typeof salesReceiptInput>, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateSalesReceipt(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/receipts/${id}?saved=1`);
+}
+
+export async function saveCreditMemoEdit(id: string, input: z.input<typeof creditMemoInput>, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateCreditMemo(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/credit-memos/${id}?saved=1`);
 }

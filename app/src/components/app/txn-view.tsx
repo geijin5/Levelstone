@@ -13,6 +13,9 @@ import { SendInvoice } from "./send-invoice";
 import { ApplyCredits } from "./apply-credits";
 import { can } from "@/lib/auth/permissions";
 
+/** sales documents that reopen in their form; payments and deposits are voided and redone */
+const SALE_EDIT: Record<string, string> = { invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos" };
+
 export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit";
 export { TYPE_LABEL, txnHref };
 const NEW: Record<ViewKind, { href: string; label: string }> = {
@@ -66,8 +69,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
                 <Download aria-hidden className="size-4" />PDF
               </a>
             )}
-            {isInvoice && canWrite && !voided && (
-              <Link href={`/sales/invoices/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}><Pencil aria-hidden className="size-4" />Edit</Link>
+            {canWrite && !voided && SALE_EDIT[t.txn_type] && (
+              <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}><Pencil aria-hidden className="size-4" />Edit</Link>
             )}
             {isInvoice && canWrite && !voided && (
               <SendInvoice

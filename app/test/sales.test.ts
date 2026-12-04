@@ -7,7 +7,7 @@ import { createInvoice, createPayment, getTransaction } from "@/lib/services/tra
 import { deleteTransaction, voidTransaction } from "@/lib/services/accounting";
 import {
   applyOpenCredits, createCreditMemo, createDeposit, createSalesReceipt, customerTransactions, docByToken, getCustomer, listItemsFull,
-  markViewed, pendingDeposits, saveCustomer, saveItem, setCustomerActive, updateInvoice,
+  markViewed, pendingDeposits, saveCustomer, saveItem, setCustomerActive, updateCreditMemo, updateInvoice, updateSalesReceipt,
 } from "@/lib/services/sales";
 import { docPdfData, sendInvoice } from "@/lib/services/documents";
 import { renderDocPdf, pdfSafe } from "@/lib/pdf/invoice";
@@ -184,5 +184,42 @@ describe("send and the customer view (S22)", () => {
     const pdf = await renderDocPdf(data);
     expect(pdf.length).toBeGreaterThan(2000);
     expect(pdfSafe("Zoë 🍰 – “ok”")).toBe("Zoë ? – “ok”");
+  });
+});
+
+describe("edit sales receipts and credit memos", () => {
+  it("a receipt: lines, date and deposit account re-post; once in a deposit, only lines that keep the total", async () => {
+    const r = await createSalesReceipt(db, co, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "3000")] });
+    const bank0 = await balanceOf(checking);
+    await updateSalesReceipt(db, co, r, { customerId: cust, txnDate: "2026-11-26", depositToAccountId: uf, refNo: "R-9", lines: [line("2", "2000")] });
+    expect(await getTransaction(db, co, r, today)).toMatchObject({ txn_date: "2026-11-26", total_cents: 4000, status: "open", ref_no: "R-9" });
+    expect(await balanceOf(checking)).toBe(bank0 - 3000);
+    const dep = await createDeposit(db, co, { accountId: checking, txnDate: "2026-11-27", itemIds: [r] });
+    await expect(updateSalesReceipt(db, co, r, { customerId: cust, txnDate: "2026-11-26", depositToAccountId: uf, lines: [line("1", "1000")] })).rejects.toThrow(/in a bank deposit/);
+    await updateSalesReceipt(db, co, r, { customerId: cust, txnDate: "2026-11-26", depositToAccountId: uf, customerMemo: "thanks", lines: [line("4", "1000")] });
+    expect((await getTransaction(db, co, r, today))?.status).toBe("deposited");
+    await voidTransaction(db, co, dep);
+    expect(await trialBalance()).toBe(0);
+  });
+
+  it("a credit memo: can't drop below what's used or change customer; a bigger one tops up open invoices", async () => {
+    const c3 = await saveCustomer(db, co, null, { displayName: "Memo Edit Customer" });
+    const a = await createInvoice(db, co, { customerId: c3, txnDate: "2026-10-01", dueDate: "2026-10-31", lines: [line("1", "5000")] });
+    const cm = await createCreditMemo(db, co, { customerId: c3, txnDate: "2026-11-01", lines: [line("1", "2000")] });
+    expect((await getTransaction(db, co, a, today))?.balance_cents).toBe(3000);
+    await expect(updateCreditMemo(db, co, cm, { customerId: c3, txnDate: "2026-11-01", lines: [line("1", "1000")] })).rejects.toThrow(/20\.00 of it is already used/);
+    await expect(updateCreditMemo(db, co, cm, { customerId: cust, txnDate: "2026-11-01", lines: [line("1", "2000")] })).rejects.toThrow(/customer can't change/);
+    await updateCreditMemo(db, co, cm, { customerId: c3, txnDate: "2026-11-01", lines: [line("1", "3500")] });
+    expect((await getTransaction(db, co, a, today))?.balance_cents).toBe(1500);
+    expect(await getTransaction(db, co, cm, today)).toMatchObject({ total_cents: 3500, balance_cents: 0, status: "closed" });
+    expect(await trialBalance()).toBe(0);
+  });
+
+  it("void ones, and another user, are refused", async () => {
+    const r = await createSalesReceipt(db, co, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "100")] });
+    const other = asUser(base, await makeUser(base));
+    await expect(updateSalesReceipt(other, co, r, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "999")] })).rejects.toThrow(/no longer exists/);
+    await voidTransaction(db, co, r);
+    await expect(updateSalesReceipt(db, co, r, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "100")] })).rejects.toThrow(/void/);
   });
 });

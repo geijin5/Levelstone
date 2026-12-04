@@ -547,3 +547,95 @@ export async function markViewed(base: Queryable, id: string) {
 
 export const fmtAddress = (a: Record<string, string> | null | undefined) =>
   !a ? [] : [a.line1, a.line2, [a.city, a.region, a.postal].filter(Boolean).join(", "), a.country].filter((x): x is string => !!x && x.trim() !== "");
+
+// ---------------------------------------------------------------------------
+// edit after saving: sales receipt (S25) and credit memo (S26)
+// ---------------------------------------------------------------------------
+
+function editFail(e: unknown): never {
+  if (e instanceof UserError) throw e;
+  const msg = String((e as Error)?.message);
+  if (msg.includes("books are closed")) throw new UserError("That date is in a closed period. Enter the closing password to change it.", "closingPassword");
+  if (msg.includes("is reconciled")) throw new UserError("This transaction is reconciled, so its date, amount and account can't change. You can still change its lines' products, descriptions and notes, or undo the reconciliation first.");
+  friendlyDbError(e);
+}
+
+/**
+ * change a saved sales receipt. Its amount and deposit account stay put once the money is in a bank
+ * deposit or tied to a bank line (the deposit and the bank say how much arrived where).
+ */
+export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof salesReceiptInput>, override: Override = noOverride) {
+  const input = salesReceiptInput.parse(raw);
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = (await tx.query<{ voided_at: string | null; total_cents: string; account_id: string; doc_number: string | null; deposited: boolean; from_bank: boolean }>(
+        `select t.voided_at, t.total_cents, t.account_id, t.doc_number,
+                exists (select 1 from transaction_links l join transactions d on d.id = l.from_transaction_id
+                         where l.to_transaction_id = t.id and l.link_type = 'deposit_item' and d.voided_at is null) as deposited,
+                exists (select 1 from bank_feed_txns f where f.company_id = t.company_id
+                         and (f.resolved_transaction_id = t.id or exists (select 1 from bank_feed_matches m where m.bank_feed_txn_id = f.id and m.transaction_id = t.id))) as from_bank
+           from transactions t where t.id = $1 and t.company_id = $2 and t.txn_type = 'sales_receipt' for update`,
+        [id, companyId],
+      )).rows[0];
+      if (!cur) throw new UserError("That sales receipt no longer exists");
+      if (cur.voided_at) throw new UserError("A void sales receipt can't be changed");
+      const dep = await depositAccount(tx, companyId, input.depositToAccountId);
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total <= 0) throw new UserError("A sales receipt total must be above zero. Use a refund for money going back.");
+      const moved = Number(cur.total_cents) !== total || cur.account_id !== input.depositToAccountId;
+      if (moved && cur.deposited) throw new UserError("This money is in a bank deposit, so its amount and where it went can't change. Change the products and notes here, or take it out of the deposit first.", "lines");
+      if (moved && cur.from_bank) throw new UserError("This came from a line on your bank statement, so its amount and account follow the bank. Change the products and notes here, or undo the line on Banking.", "lines");
+      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines });
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, account_id = $6, payment_method_id = $7, subtotal_cents = $8, total_cents = $8,
+                status = case when $11::boolean then status else $9 end,
+                customer_memo = $10, private_note = $12, details = $13::jsonb, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.customerId, input.depositToAccountId, input.paymentMethodId ?? null, total,
+         dep.account_type === "bank" ? "deposited" : "open", input.customerMemo || null, cur.deposited, input.privateNote || null, JSON.stringify(input.refNo ? { ref_no: input.refNo } : {})],
+      );
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+    } catch (e) {
+      editFail(e);
+    }
+  });
+}
+
+/** change a saved credit memo. Once some of it is used on invoices, the customer stays and the total can't go below that. */
+export async function updateCreditMemo(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof creditMemoInput>, override: Override = noOverride) {
+  const input = creditMemoInput.parse(raw);
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = (await tx.query<{ voided_at: string | null; contact_id: string; doc_number: string | null; used: string }>(
+        `select voided_at, contact_id, doc_number,
+                coalesce((select sum(amount_cents) from transaction_links l where l.from_transaction_id = t.id and l.link_type = 'credit_application'), 0)::bigint as used
+           from transactions t where id = $1 and company_id = $2 and txn_type = 'credit_memo' for update`,
+        [id, companyId],
+      )).rows[0];
+      if (!cur) throw new UserError("That credit memo no longer exists");
+      if (cur.voided_at) throw new UserError("A void credit memo can't be changed");
+      const used = Number(cur.used);
+      if (used > 0 && cur.contact_id !== input.customerId) throw new UserError(`${(used / 100).toFixed(2)} of it is already used on invoices, so its customer can't change`, "customerId");
+      const ar = await systemAccountId(tx, companyId, "accounts_receivable");
+      const lines = await resolveSalesLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total <= 0) throw new UserError("A credit memo total must be above zero");
+      if (total < used) throw new UserError(`${(used / 100).toFixed(2)} of it is already used on invoices, so the total can't go below that`, "lines");
+      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, subtotal_cents = $6, total_cents = $6, balance_cents = $6::bigint - $7::bigint,
+                status = case when $6::bigint - $7::bigint = 0 then 'closed' else 'open' end,
+                customer_memo = $8, private_note = $9, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.customerId, total, used, input.customerMemo || null, input.privateNote || null],
+      );
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      if (input.applyNow && total > used) await applyCreditTopUp(tx, companyId, id, input.customerId, total - used, used);
+    } catch (e) {
+      editFail(e);
+    }
+  });
+}
