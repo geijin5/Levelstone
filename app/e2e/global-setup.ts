@@ -4,6 +4,9 @@ import { chromium, type FullConfig } from "@playwright/test";
 export const USERS = {
   demo: { email: "demo@example.test", password: "e2e-demo-password", state: "e2e/.auth/demo.json", company: "Juniper Lane Design Co." },
   second: { email: "second@example.test", password: "e2e-second-password", state: "e2e/.auth/second.json", company: "Second Shop" },
+  /** members of the demo company with narrower roles */
+  viewer: { email: "viewer@example.test", password: "e2e-viewer-password", state: "e2e/.auth/viewer.json", company: "Juniper Lane Design Co." },
+  staff: { email: "staff@example.test", password: "e2e-staff-password", state: "e2e/.auth/staff.json", company: "Juniper Lane Design Co." },
 } as const;
 
 /** sign each seeded user in once and keep the cookie, so specs don't burn the sign-in rate limit */

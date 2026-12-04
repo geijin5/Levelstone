@@ -28,7 +28,7 @@ export function StatusPill({ status, label: custom, detail, className }: { statu
     <span className={cn("inline-flex h-6 items-center gap-1 rounded-pill px-2 text-xs whitespace-nowrap", styles[tone[status]], className)}>
       <span aria-hidden className="size-1.5 rounded-pill bg-current" />
       {label}
-      {detail && <span className="opacity-80">· {detail}</span>}
+      {detail && <span className="font-normal">· {detail}</span>}
     </span>
   );
 }

@@ -114,3 +114,10 @@ describe("CSV export", () => {
     expect(out2).toContain("'-Neg,-5.00,0.00,0.00,0.00,0.00,-5.00");
   });
 });
+
+describe("general ledger links", () => {
+  it("an account id from other books, or one that doesn't exist, falls back to every account", async () => {
+    const gl = await generalLedger(db, co, { from: "2026-05-01", to: "2026-05-31", accountId: "00000000-0000-0000-0000-000000000000", fiscalStartMonth: 1 });
+    expect(gl.accounts.length).toBeGreaterThan(1);
+  });
+});

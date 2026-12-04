@@ -38,7 +38,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
         <h2 id="accounts-h" className="text-base font-semibold">Your accounts</h2>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {accounts.map((a) => (
-            <li key={a.account_id} className="flex flex-col gap-1 rounded-lg border border-border p-4 text-sm">
+            <li key={a.account_id} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border p-4 text-sm">
               <span className="truncate font-semibold" title={a.name}>{a.name}</span>
               <span className="flex justify-between gap-2 text-muted"><span>Reconciled through</span><span className="num">{a.last_end_date ? formatDate(a.last_end_date) : "never"}</span></span>
               <span className="flex justify-between gap-2 text-muted"><span>{a.account_type === "credit_card" ? "Reconciled owed" : "Reconciled balance"}</span><Amount cents={a.beginning_cents} /></span>

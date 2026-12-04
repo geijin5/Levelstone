@@ -374,7 +374,14 @@ export async function reconcileReport(db: Queryable, companyId: string, id: stri
     [companyId, rec.account_id, id, rec.statement_end_date],
   );
   const cleared = (await q(`ci.reconciliation_id = $3 and $4::date is not null`)).rows.map(toLine);
-  const uncleared = (await q(`t.voided_at is null and t.txn_date <= $4::date and (ci.reconciliation_id is distinct from $3 or ci.id is null) and coalesce(ci.status, '') <> 'reconciled'`)).rows.map((l) => ({ ...toLine(l), cleared: false }));
+  // outstanding when it was finished: in the books by then, dated on or before the statement, not in
+  // this one, and not reconciled before it (lines a later reconciliation cleared still count)
+  const uncleared = (await q(
+    `t.voided_at is null and t.txn_date <= $4::date
+     and t.created_at <= (select completed_at from reconciliations where id = $3)
+     and (ci.id is null or ci.reconciliation_id is null or (ci.reconciliation_id <> $3 and (ci.status = 'cleared'
+          or (select later.statement_end_date > $4::date from reconciliations later where later.id = ci.reconciliation_id))))`,
+  )).rows.map((l) => ({ ...toLine(l), cleared: false }));
   const adj = rec.adjustment_transaction_id ? cleared.find((l) => l.id === rec.adjustment_transaction_id)?.cents ?? 0 : 0;
   return {
     id, account: a.name, account_type: a.account_type, status: rec.status, statement_end_date: rec.statement_end_date, completed_at: rec.completed_at,

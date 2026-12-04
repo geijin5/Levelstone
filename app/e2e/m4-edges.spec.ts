@@ -166,12 +166,18 @@ test.describe("F08 enter a bill and pay it", () => {
     await page.keyboard.press("Enter");
     await expect(page.locator("[cmdk-input]")).toBeFocused(); // a person reads the list before typing
     await page.keyboard.type(name);
+    // wait for the list to filter down to it, as a person would see before pressing Enter
+    await expect(page.getByRole("option", { name: new RegExp(`^${name}`) }).first()).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("combobox", { name: "Vendor" })).toContainText(name);
+    // the vendor list has closed (otherwise its search box is still the one on screen)
+    await expect(page.getByRole("combobox", { name: "Vendor" })).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("[cmdk-input]")).toHaveCount(0);
     await page.getByRole("combobox", { name: "Category line 1" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("[cmdk-input]")).toBeFocused();
     await page.keyboard.type("Office supplies");
+    await expect(page.getByRole("option", { name: /Office supplies/ }).first()).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("combobox", { name: "Category line 1" })).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("combobox", { name: "Category line 1" })).toBeFocused();

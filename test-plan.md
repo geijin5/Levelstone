@@ -1,6 +1,6 @@
 # Test plan
 
-Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales), M4 (purchases) and M5 (banking from files). Case IDs: H = happy path, E = edge, N = negative.
+Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales), M4 (purchases), M5 (banking from files) and M6 (reconcile and reports). Case IDs: H = happy path, E = edge, N = negative.
 **auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
 
 Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
@@ -12,18 +12,18 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | edge | how it's covered |
 | --- | --- |
 | empty input | AUTH-E1, F01-E1, F04-N1, F04-E13, F06-N1, F18-N1, M3-R2 |
-| very long input | F01-E1 (66 chars), F04-E7 (680-char line), F04-E18 (300-char word at 390px), M3-C1 (60-char name) |
+| very long input | F10-E6, F01-E1 (66 chars), F04-E7 (680-char line), F04-E18 (300-char word at 390px), M3-C1 (60-char name) |
 | emoji and accents | F01-E1, F04-E1, F04-E15 (view, customer view, PDF), AUTH-E2 |
-| two tabs | F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab), F08-E3, F02-E1 |
-| double click on submit | AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
-| back button | F04-E9, F06-E8 |
-| refresh mid-flow | F01-E3 |
+| two tabs | F10-E3, F10-N2, F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab), F08-E3, F02-E1 |
+| double click on submit | F10-E4, AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
+| back button | F04-E9, F06-E8, F10-E5 |
+| refresh mid-flow | F01-E3, F10-H1 (ticks kept) |
 | slow network, offline | manual M-6 (the app has no offline mode; checks it fails visibly) |
 | expired session | F04-E11, F04-E17 (Send), AUTH-E4 |
-| second user's data | ISO-1, M3-C4, F04-N4 (PDF, edit, receipt, deposit list), `test/rls.test.ts` (unit, every table) |
+| second user's data | ISO-1, ISO-6, M3-C4, F04-N4 (PDF, edit, receipt, deposit list), `test/rls.test.ts` (unit, every table) |
 | time zones and DST | F11-E6 (browser at UTC+14), manual M-7 (DST) |
 | mobile width | every screen at 390px (A11Y-*), F01-A11Y, F04-E12, F06-E5, F11-E7 |
-| keyboard only | KBD-1, F01-A11Y |
+| keyboard only | KBD-1, F01-A11Y, F10-E7 |
 | screen reader labels | axe on every screen; manual M-5 with a real screen reader |
 
 ## AUTH Accounts (added in /replica-backend)
@@ -234,24 +234,55 @@ Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `
 | S46-E2 | Purchases read plainly in the audit log; tax ID change says "tax ID", never the ciphertext; adding and deleting a file is logged (BUG-014, BUG-015) | auto |
 | F11-E5 | A bill and an expense reach the P&L; open bills are A/P on the balance sheet, which still balances | unit |
 
-## F10 Monthly reconciliation — blocked (M6)
-F10-H1 difference reaches zero; F10-E1 undo; F10-E2 edit a reconciled line warns; F10-N1 wrong statement balance.
+## F10 Monthly reconciliation (S10 S11 S12)
+
+| id | case | how |
+| --- | --- | --- |
+| F10-H1 | Start, tick to zero, ticks survive a reload, finish, report, history, undo (M6-R1) | auto |
+| F10-H2 | Card account: reconciled to what's owed, charges are money out | unit |
+| F10-H3 | Lines already matched in the bank feed come ticked | unit |
+| F10-E1 | Statement date on or before the last finished one: refused | auto, unit |
+| F10-E2 | A reconciled line can't be voided or deleted (clear message); after undo it can | auto, unit |
+| F10-E3 | Two tabs: finished in one, a tick in the other is refused and put back | auto |
+| F10-E4 | Double click Finish: one reconciliation | auto |
+| F10-E5 | Back after finishing: the report, not an editable workspace | auto |
+| F10-E6 | 60-character name with emoji at 390px on S10, S11, report | auto |
+| F10-E7 | Keyboard only: Space ticks, Enter finishes | auto |
+| F10-E8 | Difference left: finish with an adjustment against Reconciliation differences (M6-R2) | auto |
+| F10-E9 | Adjustment in a closed period needs the closing password | unit |
+| F10-E10 | Save for later, resume from S10, edit statement info, discard (M6-R3) | auto |
+| F10-E11 | An earlier reconciliation's report keeps its outstanding lines after later ones (BUG-021) | unit |
+| F10-E12 | Beginning balance follows the reconciled lines after an undo and a void | unit |
+| F10-E13 | Undoing a bank-feed line whose transaction is reconciled: refused with words | unit |
+| F10-N1 | Missing date or balance: field errors (M6-N1) | auto |
+| F10-N2 | Discarded in another tab: a tick says it's gone | auto |
+| F10-N3 | Reports-only member: reads S10 and S12, no start, no ticks, no undo; axe at 1440px | auto |
+| F10-N4 | Standard member: can reconcile, can't undo | auto |
+| F10-N5 | Only the latest can be undone | unit |
+| ISO-6 | Second company: can't open the workspace, history shows none of it (M6-N2) | auto, unit |
 
 ## F11 Run the P&L, drill in, export
 
 | id | case | how |
 | --- | --- | --- |
 | F11-H1 | P&L shows income; balance sheet balances; axe | auto |
-| F11-H2 | Drill into a line | blocked (M6) |
-| F11-E1 | Cash basis | blocked (M6) |
-| F11-E2 | Export CSV / PDF | blocked (M6) |
+| F11-H2 | Drill from a P&L row into the ledger, then into a transaction | auto |
+| F11-H3 | General ledger, trial balance, A/R and A/P aging (summary, detail) run; axe | auto |
+| F11-E1 | Cash basis changes the P&L and says so; timing by payment, in proportion | auto, unit |
+| F11-E2 | Export CSV: rows, plain numbers, totals; formulas defused, commas quoted | auto, unit |
 | F11-E3 | Empty period says so | auto |
 | F11-E4 | Saved custom report | blocked |
 | F11-E5 | Start after end: warning | auto |
 | F11-E6 | Browser at UTC+14 shows the same dates as Chicago | auto |
-| F11-E7 | 390px fits | auto |
+| F11-E7 | 390px fits (all six reports) | auto |
 | F11-N1 | `2026-02-30`, month 13, `abc`, `9999-99-99` in the URL: page still renders | auto |
 | F11-N2 | Unknown report: not-found page | auto |
+| F11-N3 | Export signed out: sent to sign in; unknown or unbuilt report: 404 | auto |
+| F11-N4 | Junk or unknown account in the ledger URL: all accounts (BUG-024) | auto, unit |
+| F11-E8 | Drill from the balance sheet: this fiscal year's lines with the opening balance | auto |
+| F11-E9 | Print (PDF): header, sidebar and options hidden | auto |
+| F11-E10 | Aging as of a past date counts only payments by then; buckets from the due date | unit |
+| F11-E11 | Trial balance debits equal credits; earlier years as retained earnings | unit |
 
 ## F12 Adjusting journal entry — blocked (M5)
 F12-H1 balanced entry posts; F12-N1 unbalanced refused (database constraint, unit-tested in `ledger.integration.test.ts`).
@@ -303,6 +334,8 @@ F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes 
 
 ## Screens
 
+A11Y-{S10,S11,S12,S12-report}@{1440,390} (`m6-*.spec.ts`); the six reports at 1440px (F11-H3) and 390px (F11-E7). Role users `viewer@` (reports only) and `staff@` (standard) are seeded into the demo company for role cases.
+
 A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,account}@{1440,390}, A11Y-{S05,S07,S08}@{1440,390} (`m5-*.spec.ts`), A11Y-{S18,S19,S20,S25,S26,S37}@{1440,390} (`m3-sales.spec.ts`), S17 and S22 scanned inside M3-C1 and M3-I2: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
 
 ## Manual checklist (can't be automated here)
@@ -321,4 +354,8 @@ You run these; tell me what you see and I'll file anything that fails.
 - [ ] **M-11 Supabase Storage.** With your own `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and a private bucket: attach a receipt, download it (the address bar briefly shows your Supabase domain), delete it (gone from the bucket). Then a 10 MB PDF on the deployed site: expect it to fail until signed uploads are built (Vercel's 4.5 MB request cap).
 - [ ] **M-12 Phone photo.** On your phone, open a saved expense, tap the drop zone, take a photo: it attaches (JPEG or HEIC).
 - [ ] **M-13 Your own bank's files.** Download a month from each of your banks as CSV and as QFX/OFX and upload both: the columns are guessed right (or say which were wrong), dates and signs read correctly, and the second format adds nothing new. Card statements especially: are charges shown as money out?
+- [ ] **M-14 Reconcile a real statement.** With last month's statement for one of your accounts (after uploading that month on Banking): reconcile it in Ledger. Does the beginning balance match the statement? How many lines did you have to tick by hand? Did anything not fit?
+- [ ] **M-15 Reports against your accountant's numbers.** Run P&L (both bases), balance sheet and A/R aging for a period your accountant already closed. Note any line that differs.
+- [ ] **M-16 Print to PDF.** Print the P&L, the general ledger for a busy month, and a reconciliation report to PDF from Edge or Chrome: no app header or sidebar, tables not cut off, page breaks acceptable.
+- [ ] **M-17 CSV in Excel and Google Sheets.** Open an exported general ledger: accents and emoji are right, amounts are numbers (they sum), dates are dates.
 - [ ] **M-8 Visual pass.** Look over `replica/clone-screens/` at both widths for anything clipped or overlapping.

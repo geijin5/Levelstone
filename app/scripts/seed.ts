@@ -165,6 +165,16 @@ async function main() {
     await setCleared(db, co, open, onStatement.slice(0, Math.ceil(onStatement.length / 2)).map((l) => l.id), true);
   }
 
+  // SEED_MEMBERS="email:password:role,…" adds people to this company (e2e uses it to test roles)
+  for (const m of (process.env.SEED_MEMBERS ?? "").split(",").filter(Boolean)) {
+    const [mEmail, mPassword, role] = m.split(":");
+    const uid = (await base.query<{ id: string }>(
+      `insert into app_auth.users (email, password_hash, email_verified_at) values ($1, $2, now()) returning id`,
+      [mEmail, await hashPassword(mPassword)],
+    )).rows[0].id;
+    await base.query(`insert into company_members (company_id, user_id, role) values ($1, $2, $3)`, [co, uid, role]);
+  }
+
   console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);
   await base.close();

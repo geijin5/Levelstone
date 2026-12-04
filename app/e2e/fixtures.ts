@@ -29,6 +29,8 @@ export const test = base.extend<{ guard: void }>({
 /** a signed-in page for one of the seeded users */
 export const asDemo = { storageState: USERS.demo.state };
 export const asSecond = { storageState: USERS.second.state };
+export const asViewer = { storageState: USERS.viewer.state };
+export const asStaff = { storageState: USERS.staff.state };
 
 /** WCAG 2.1 A/AA scan of what's on screen now */
 export async function expectAccessible(page: Page) {

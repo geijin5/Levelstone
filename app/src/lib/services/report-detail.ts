@@ -46,6 +46,8 @@ export async function generalLedger(db: Queryable, companyId: string, opts: { fr
        from accounts a where a.company_id = $1 and ($4::uuid is null or a.id = $4)`,
     [companyId, from, fy, opts.accountId ?? null],
   )).rows;
+  // an account that isn't in these books (a stale or foreign link): show every account instead
+  if (opts.accountId && accts.length === 0) return generalLedger(db, companyId, { ...opts, accountId: null });
   const lines = (await db.query<{ account_id: string; transaction_id: string; txn_type: string; doc_number: string | null; txn_date: string; contact: string | null; memo: string | null; debit_cents: string; credit_cents: string }>(
     `select l.account_id, t.id as transaction_id, t.txn_type, t.doc_number, l.txn_date::text as txn_date,
             coalesce(c.display_name, tc.display_name) as contact, coalesce(l.memo, t.private_note) as memo, l.debit_cents, l.credit_cents

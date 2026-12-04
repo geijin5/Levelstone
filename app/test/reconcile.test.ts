@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import type { BaseDb, Db } from "@/lib/db/core";
 import { asUser, freshDb, makeUser } from "./helpers";
+import { UserError } from "@/lib/services/lists";
 import { createCompany } from "@/lib/services/company";
-import { closingOverride, createTransfer, deleteTransaction, setClosing, voidTransaction } from "@/lib/services/accounting";
+import { closingOverride, createAccount, createTransfer, deleteTransaction, setClosing, voidTransaction } from "@/lib/services/accounting";
 import { createExpense } from "@/lib/services/purchases";
-import { addFromFeed, importStatement, listFeed } from "@/lib/services/banking";
+import { addFromFeed, importStatement, listFeed, undoLine } from "@/lib/services/banking";
 import { guessMapping, parseCsv } from "@/lib/banking/parse";
 import {
   discardReconciliation, editStatement, finishReconciliation, reconcileAccounts, reconcileHistory, reconcileReport, setCleared,
@@ -155,5 +156,36 @@ describe("dates", () => {
     const [h] = await reconcileHistory(db, co);
     const local = (await db.query<{ d: string }>(`select (now() at time zone 'America/Chicago')::date::text d`)).rows[0].d;
     expect(h.completed_at).toBe(local);
+  });
+});
+
+describe("an earlier reconciliation's report stays as it was", () => {
+  it("BUG-021: lines outstanding then stay listed after a later reconciliation clears them; lines entered later aren't added", async () => {
+    const acc = await createAccount(db, co, { name: "History check", accountType: "bank", detailType: "Checking", openingBalanceCents: 10000, openingDate: "2027-01-01" });
+    const outstanding = await spend(acc, "2027-01-20", 700);
+    const jan = await startReconciliation(db, co, { accountId: acc, statementEndDate: "2027-01-31", endingBalanceCents: 10000 });
+    const opening = (await workspace(db, co, jan))!.lines.find((l) => l.cents === 10000)!.id;
+    await setCleared(db, co, jan, [opening], true);
+    await finishReconciliation(db, co, jan);
+    const before = (await reconcileReport(db, co, jan))!;
+    expect(before.uncleared.map((l) => l.id)).toEqual([outstanding]);
+    // February clears the January cheque; then someone back-dates a line into January
+    const feb = await startReconciliation(db, co, { accountId: acc, statementEndDate: "2027-02-28", endingBalanceCents: 9300 });
+    await setCleared(db, co, feb, [outstanding], true);
+    await finishReconciliation(db, co, feb);
+    const late = await spend(acc, "2027-01-25", 100);
+    const after = (await reconcileReport(db, co, jan))!;
+    expect(after.uncleared.map((l) => l.id)).toEqual([outstanding]);
+    expect(after.uncleared.some((l) => l.id === late)).toBe(false);
+    expect(after.cleared.map((l) => l.id)).toEqual([opening]);
+  });
+});
+
+describe("bank feed and reconciled lines", () => {
+  it("undoing a bank line whose transaction is reconciled says why, in words", async () => {
+    const l = (await listFeed(db, co, { accountId: savings, tab: "categorized" })).find((x) => x.description === "LUNCH")!;
+    const err = await undoLine(db, co, l.id, await closingOverride(base, co, "shut-it")).catch((e) => e);
+    expect(err).toBeInstanceOf(UserError);
+    expect(err.message).toBe("This transaction is reconciled. Undo the reconciliation before changing it.");
   });
 });
