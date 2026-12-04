@@ -11,6 +11,7 @@ import {
   saveVendor, setVendorActive, vendorCredits,
 } from "@/lib/services/purchases";
 import { decryptField } from "@/lib/crypto/secrets";
+import { balanceSheet, profitAndLoss } from "@/lib/services/reports";
 
 let base: BaseDb;
 let db: Db;
@@ -143,7 +144,7 @@ describe("vendor credit (S33) and pay bills (S31)", () => {
 
   it("refuses paying more than is left, using credit the vendor doesn't have, and a payment dated before the bill", async () => {
     const b2 = (await openBills(db, co, today, vendor2))[0];
-    await expect(payBills(db, co, { paymentAccountId: checking, txnDate: today, bills: [{ billId: b2.id, payCents: 100_001, creditCents: 0 }] })).rejects.toThrow(/only has 1000.00 left/);
+    await expect(payBills(db, co, { paymentAccountId: checking, txnDate: today, bills: [{ billId: b2.id, payCents: 100_001, creditCents: 0 }] })).rejects.toThrow(/only has \$1000\.00 left/);
     await expect(payBills(db, co, { paymentAccountId: checking, txnDate: today, bills: [{ billId: b2.id, payCents: 0, creditCents: 1 }] })).rejects.toThrow(/more credit/);
     await expect(payBills(db, co, { paymentAccountId: checking, txnDate: "2026-12-01", bills: [{ billId: b2.id, payCents: 1, creditCents: 0 }] })).rejects.toThrow(/before the bills/);
     await expect(payBills(db, co, { paymentAccountId: checking, txnDate: today, bills: [{ billId: b2.id, payCents: 0, creditCents: 0 }] })).rejects.toThrow(/Enter an amount/);
@@ -185,5 +186,20 @@ describe("vendor credit (S33) and pay bills (S31)", () => {
     expect(open.every((b) => b.txn_type === "bill" && b.balance_cents > 0)).toBe(true);
     const spent = await listExpenses(db, co, { today, type: "expense" });
     expect(new Set(spent.map((x) => x.txn_type))).toEqual(new Set(["expense", "check", "cc_charge"]));
+  });
+});
+
+describe("reports see purchases (F11 with M4)", () => {
+  it("a bill and an expense are expenses on the P&L; open bills are Accounts payable on the balance sheet", async () => {
+    const before = await profitAndLoss(db, co, "2026-01-01", "2026-12-31");
+    const bsBefore = await balanceSheet(db, co, "2026-12-31", 1);
+    const v = await saveVendor(db, co, null, { displayName: `Report Vendor ${Date.now()}` });
+    await createBill(db, co, { vendorId: v, txnDate: "2026-11-10", dueDate: "2026-12-10", lines: [cat(rent, 70000)] });
+    await createExpense(db, co, { paymentAccountId: checking, txnDate: "2026-11-11", lines: [cat(supplies, 1500)] });
+    const after = await profitAndLoss(db, co, "2026-01-01", "2026-12-31");
+    expect(before.netIncome - after.netIncome).toBe(71500);
+    const bs = await balanceSheet(db, co, "2026-12-31", 1);
+    expect(bs.totals.liabilities - bsBefore.totals.liabilities).toBe(70000);
+    expect(bs.totals.assets).toBe(bs.totals.liabilities + bs.totals.equity);
   });
 });

@@ -12,7 +12,7 @@ import { txnHref } from "@/components/app/txn-view";
 export const metadata: Metadata = { title: "Audit log" };
 type SP = Promise<{ entity?: string; before?: string }>;
 
-const ENTITIES: Record<string, string> = { transactions: "Transactions", accounts: "Accounts", contacts: "Customers and vendors", items: "Products and services", companies: "Company settings", company_members: "Team" };
+const ENTITIES: Record<string, string> = { transactions: "Transactions", accounts: "Accounts", contacts: "Customers and vendors", items: "Products and services", companies: "Company settings", company_members: "Team", attachments: "Attachments" };
 const ACTION: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted" };
 const when = (ts: string, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(ts));
 

@@ -1,3 +1,4 @@
+import { TYPE_LABEL } from "@/lib/util/txn-labels";
 import { z } from "zod";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, toScaled, type Entry } from "@/lib/ledger/post";
@@ -599,25 +600,27 @@ export type AuditRow = {
   id: string; created_at: string; user_id: string | null; entity_type: string; entity_id: string; action: string; closing_override: boolean;
   what: string; amount_cents: number | null; changes: string[];
 };
-const TABLE_LABEL: Record<string, string> = { transactions: "Transaction", accounts: "Account", contacts: "Contact", items: "Product or service", companies: "Company settings", company_members: "Team member", invitations: "Invitation" };
-const TXN_LABEL: Record<string, string> = { invoice: "Invoice", payment: "Payment", journal_entry: "Journal entry", transfer: "Transfer", deposit: "Deposit", bill: "Bill", expense: "Expense" };
+const TABLE_LABEL: Record<string, string> = { transactions: "Transaction", accounts: "Account", contacts: "Contact", items: "Product or service", companies: "Company settings", company_members: "Team member", invitations: "Invitation", attachments: "Attachment" };
+const CONTACT_LABEL: Record<string, string> = { customer: "Customer", vendor: "Vendor", employee: "Employee" };
 /** fields that change on every write and say nothing to a person reading the log */
 const NOISE = new Set(["updated_at", "created_at", "updated_by", "created_by", "id", "company_id"]);
 
 function describe(entity: string, row: Record<string, unknown> | null): { what: string; amount: number | null } {
   if (!row) return { what: TABLE_LABEL[entity] ?? entity, amount: null };
   if (entity === "transactions") {
-    const label = TXN_LABEL[String(row.txn_type)] ?? String(row.txn_type).replace(/_/g, " ");
+    const label = TYPE_LABEL[String(row.txn_type)] ?? String(row.txn_type).replace(/_/g, " ");
     return { what: row.doc_number ? `${label} ${row.doc_number}` : label, amount: row.total_cents == null ? null : Number(row.total_cents) };
   }
-  const name = (row.display_name ?? row.name ?? row.email) as string | undefined;
-  return { what: name ? `${TABLE_LABEL[entity] ?? entity}: ${name}` : TABLE_LABEL[entity] ?? entity, amount: null };
+  const name = (row.display_name ?? row.name ?? row.file_name ?? row.email) as string | undefined;
+  const kind = entity === "contacts" ? CONTACT_LABEL[String(row.kind)] : undefined;
+  return { what: name ? `${kind ?? TABLE_LABEL[entity] ?? entity}: ${name}` : TABLE_LABEL[entity] ?? entity, amount: null };
 }
 
 /** plain names for columns whose own names mean nothing to a bookkeeper */
 const FIELD_LABEL: Record<string, string> = {
   public_token_hash: "customer link", sent_at: "sent date", viewed_at: "opened date", bill_email: "invoice email",
   txn_date: "date", doc_number: "number", customer_memo: "message to customer", private_note: "internal note",
+  tax_id: "tax ID", account_number: "account no.", track_1099: "1099 tracking",
 };
 
 export async function auditLog(db: Queryable, companyId: string, opts: { entity?: string; before?: string; limit?: number } = {}): Promise<AuditRow[]> {

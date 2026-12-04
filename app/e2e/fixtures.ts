@@ -62,6 +62,8 @@ export const freshEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-${
 
 /** sign up through the UI and confirm via the captured email; ends on /setup */
 export async function signUpAndConfirm(page: Page, email: string, password = "a long e2e password") {
+  // each test sign-up comes from its own address, so the suite doesn't trip the 10-per-hour sign-up limit
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}` });
   await page.goto("/sign-up");
   await label(page, "Email").fill(email);
   await label(page, "Password").fill(password);

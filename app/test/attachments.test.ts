@@ -43,6 +43,8 @@ describe("attachments (S52)", () => {
 
   it("keeps a file for its own company only, and deleting removes the blob", async () => {
     const id = await saveAttachment(a, coA, { name: "logo.png", bytes: PNG }, null);
+    const [row] = await listAttachments(a, coA);
+    expect(row.added_on).toMatch(/^\d{4}-\d{2}-\d{2}$/); // BUG-016: a date in the company's zone, not a Date object
     const got = await openAttachment(a, coA, id);
     expect(got && "bytes" in got.body && got.body.bytes.equals(PNG)).toBe(true);
     expect(await openAttachment(b, coB, id)).toBeNull();

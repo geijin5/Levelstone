@@ -193,11 +193,14 @@ test.describe("attachments", () => {
     await expect(page.getByRole("link", { name: "receipt café.pdf" })).toHaveCount(0);
     await page.goto("/settings/lists/attachments?show=unlinked");
     await expect(page.getByRole("link", { name: "receipt café.pdf" }).first()).toBeVisible();
+    // the Added date reads like every other date in the app
+    await expect(page.getByRole("row", { name: /receipt café\.pdf/ }).first()).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+    await expect(page.locator("main")).not.toContainText("undefined");
     await expectAccessible(page);
   });
 
   test("M4-A2 another company can't download your file, and a cross-site upload is refused", async ({ page, browser, request }) => {
-    await page.goto("/settings/lists/attachments");
+    await page.goto("/settings/lists/attachments", { waitUntil: "networkidle" });
     await page.locator('input[type="file"]').setInputFiles({ name: `private-${uniq()}.png`, mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000000d49484452", "hex") });
     const href = await page.getByRole("link", { name: /^private-/ }).first().getAttribute("href");
     expect(href).toMatch(/^\/api\/attachments\/[0-9a-f-]{36}$/);

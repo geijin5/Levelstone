@@ -455,7 +455,7 @@ export async function payBills(db: DbWithTx, companyId: string, raw: z.input<typ
         const b = byId.get(r.billId);
         if (!b) throw new UserError("One of those bills was voided or deleted. Reload and try again.", "bills");
         if (r.payCents + r.creditCents > Number(b.balance_cents)) {
-          throw new UserError(`Bill ${b.doc_number ?? "without a number"} only has ${(Number(b.balance_cents) / 100).toFixed(2)} left to pay. Someone may have paid it meanwhile.`, "bills");
+          throw new UserError(`Bill ${b.doc_number ?? "without a number"} only has $${(Number(b.balance_cents) / 100).toFixed(2)} left to pay. Someone may have paid it meanwhile.`, "bills");
         }
         if (b.txn_date > input.txnDate) throw new UserError("The payment date can't be before the bills it pays", "txnDate");
         byVendor.set(b.contact_id, [...(byVendor.get(b.contact_id) ?? []), r]);

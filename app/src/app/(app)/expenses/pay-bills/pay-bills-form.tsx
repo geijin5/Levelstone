@@ -74,7 +74,14 @@ export function PayBillsForm({
       const p = payFor(b);
       const c = creditFor[b.id] ?? 0;
       if (p == null || p < 0) return setError({ message: `Bill ${b.doc_number ?? `from ${b.vendor}`}: enter a payment like 120.00` });
-      if (p + c > b.balance_cents) return setError({ message: `Bill ${b.doc_number ?? `from ${b.vendor}`}: that's more than the ${formatMoney(b.balance_cents)} left to pay` });
+      if (p + c > b.balance_cents) {
+        const which = `Bill ${b.doc_number ?? `from ${b.vendor}`}`;
+        return setError({
+          message: c > 0
+            ? `${which}: ${formatMoney(c)} of credit comes off first, so pay at most ${formatMoney(b.balance_cents - c)}. To pay it all in money, untick “Use vendor credits first”.`
+            : `${which}: that's more than the ${formatMoney(b.balance_cents)} left to pay`,
+        });
+      }
       if (p + c === 0) return setError({ message: `Bill ${b.doc_number ?? `from ${b.vendor}`}: enter an amount, or untick it` });
     }
     start(async () => {

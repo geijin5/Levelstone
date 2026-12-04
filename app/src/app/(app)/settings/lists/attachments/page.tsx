@@ -49,7 +49,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                     ))}
                   </Td>
                   <Td numeric className="hidden sm:table-cell">{fileSize(a.size_bytes)}</Td>
-                  <Td className="num hidden whitespace-nowrap sm:table-cell">{formatDate(String(a.created_at).slice(0, 10))}</Td>
+                  <Td className="num hidden whitespace-nowrap sm:table-cell">{formatDate(a.added_on)}</Td>
                   <Td className="text-right">{canWrite && <DeleteAttachment id={a.id} name={a.file_name} linked={a.links.length} />}</Td>
                 </Tr>
               ))}

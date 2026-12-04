@@ -16,7 +16,7 @@ export { ACCEPT, MAX_BYTES, sniff } from "@/lib/util/file-kind";
 export const cleanName = (n: string) => (n.split(/[\\/]/).pop() ?? "file").replace(/[\x00-\x1f\x7f"<>]/g, "").trim().slice(0, 200) || "file";
 
 export type AttachmentRow = {
-  id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string;
+  id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string; added_on: string;
   links: { transaction_id: string; txn_type: string; doc_number: string | null; txn_date: string }[];
 };
 
@@ -49,7 +49,7 @@ export async function saveAttachment(db: Pick<Db, "transaction" | "query">, comp
 
 export async function listAttachments(db: Queryable, companyId: string, opts: { transactionId?: string | null; unlinked?: boolean } = {}): Promise<AttachmentRow[]> {
   const r = await db.query<AttachmentRow>(
-    `select a.id, a.file_name, a.mime_type, a.size_bytes, a.created_at,
+    `select a.id, a.file_name, a.mime_type, a.size_bytes, a.created_at::text as created_at, (a.created_at at time zone (select c.timezone from companies c where c.id = a.company_id))::date::text as added_on,
             coalesce(json_agg(json_build_object('transaction_id', t.id, 'txn_type', t.txn_type, 'doc_number', t.doc_number, 'txn_date', t.txn_date::text)) filter (where t.id is not null), '[]') as links
        from attachments a
        left join attachment_links l on l.attachment_id = a.id
@@ -57,7 +57,7 @@ export async function listAttachments(db: Queryable, companyId: string, opts: { 
       where a.company_id = $1
         and ($2::uuid is null or exists (select 1 from attachment_links x where x.attachment_id = a.id and x.transaction_id = $2))
         and (not $3 or not exists (select 1 from attachment_links x where x.attachment_id = a.id))
-      group by a.id order by a.created_at desc limit 500`,
+      group by a.id order by a.created_at desc, a.id limit 500`,
     [companyId, opts.transactionId ?? null, !!opts.unlinked],
   );
   return r.rows;
