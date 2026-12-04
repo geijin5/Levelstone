@@ -9,7 +9,7 @@
     "lint": "eslint",
     "tokens": "python ../design/contrast.py ../design/tokens.json && python ../design/build_tokens.py && node -e \"for (const f of ['tokens.css','tailwind-theme.css']) require('fs').copyFileSync('../design/'+f,'src/app/'+f)\"",
     "test": "vitest run",
-    "seed": "tsx scripts/seed.ts",
+    "seed": "tsx --conditions=react-server scripts/seed.ts",
     "db:reset": "node -e \"require('fs').rmSync('.data',{recursive:true,force:true})\"",
     "typecheck": "tsc --noEmit",
     "e2e": "node scripts/e2e.mjs",

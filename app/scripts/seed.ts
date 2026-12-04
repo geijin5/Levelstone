@@ -13,6 +13,8 @@ import { companyToday, createCompany, systemAccountId } from "../src/lib/service
 import { createContact, createItem } from "../src/lib/services/lists";
 import { createInvoice, createPayment } from "../src/lib/services/transactions";
 import { createBill, createExpense, createVendorCredit, payBills, saveVendor } from "../src/lib/services/purchases";
+import { addFromFeed, excludeLines, importStatement, listFeed, saveRule } from "../src/lib/services/banking";
+import { guessMapping, parseCsv } from "../src/lib/banking/parse";
 
 const addDays = (iso: string, n: number) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -123,6 +125,27 @@ async function main() {
   await createExpense(db, co, { payeeId: v.cloud, paymentAccountId: card, txnDate: addDays(today, -42), lines: [cat(software, 4900, "Design suite, monthly")] });
   await createExpense(db, co, { payeeId: null, paymentAccountId: checking, txnDate: addDays(today, -8), refNo: "Parking", lines: [cat(supplies, 1800, "Parking for client meeting")] });
   await createExpense(db, co, { payeeId: v.paper, paymentAccountId: checking, txnDate: addDays(today, -15), asCheck: true, refNo: "1042", lines: [cat(supplies, 12500, "Rush proof prints")] });
+
+  // banking: a rule, then a month of checking and card statements. Some lines match what's above,
+  // one is a transfer, one is personal, the rest wait for review.
+  const meals = await acct("Meals");
+  const travel = await acct("Travel");
+  await saveRule(db, co, null, { name: "Rideshare", direction: "out", conditions: [{ field: "description", op: "contains", value: "rideshare" }], splits: [{ accountId: travel, percent: 100 }] });
+  const mdy = (daysAgo: number) => { const [y, m, d] = addDays(today, -daysAgo).split("-"); return `${m}/${d}/${y}`; };
+  const statement = (rows: [number, string, string][]) => ["Date,Description,Amount", ...rows.map(([d, desc, amt]) => `${mdy(d)},"${desc}",${amt}`)].join(String.fromCharCode(10));
+  const importCsv = (accountId: string, text: string) => importStatement(db, co, { accountId, fileName: "statement.csv", text, mapping: guessMapping(parseCsv(text)) });
+  await importCsv(checking, statement([
+    [29, "CHECK 1041", "-2100.00"], [26, "COFFEE ROASTERS #12", "-6.75"], [21, "RIDESHARE *TRIP 8812", "-23.40"],
+    [15, "CHECK 1042", "-125.00"], [14, "TRANSFER TO SAVINGS 7781", "-1500.00"], [11, "OFFICE PIZZA CO", "-64.20"],
+    [8, "CITY PARKING GARAGE", "-18.00"], [6, "ONLINE PMT ADA OKAFOR", "-1200.00"], [4, "STREAMING SVC PERSONAL", "-15.49"],
+    [3, "RIDESHARE *TRIP 9020", "-17.85"], [2, "MOBILE DEPOSIT", "450.00"], [1, "INTEREST PAID", "1.12"],
+  ]));
+  await importCsv(card, statement([[42, "STACKHOUSE CLOUD TOOLS", "-49.00"], [12, "STACKHOUSE CLOUD TOOLS", "-49.00"], [9, "HARDWARE STORE 220", "-38.16"], [5, "HARDWARE STORE 220 RETURN", "12.99"]]));
+  const lines = await listFeed(db, co, { accountId: checking, tab: "for_review" });
+  const pizza = lines.find((l) => l.description === "OFFICE PIZZA CO");
+  if (pizza) await addFromFeed(db, co, pizza.id, { splits: [{ accountId: meals, amountCents: 6420 }], memo: "Team lunch" });
+  const personal = lines.find((l) => l.description === "STREAMING SVC PERSONAL");
+  if (personal) await excludeLines(db, co, [personal.id]);
 
   console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);

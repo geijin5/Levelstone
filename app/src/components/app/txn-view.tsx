@@ -1,5 +1,5 @@
 import { Missing } from "./missing";
-import { TYPE_LABEL } from "@/lib/util/txn-labels";
+import { TYPE_LABEL, txnHref } from "@/lib/util/txn-labels";
 import Link from "next/link";
 import { Download, Pencil } from "lucide-react";
 import { appContext } from "@/lib/context";
@@ -14,14 +14,7 @@ import { ApplyCredits } from "./apply-credits";
 import { can } from "@/lib/auth/permissions";
 
 export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit";
-export { TYPE_LABEL };
-const PATHS: Record<string, string> = {
-  invoice: "/sales/invoices", payment: "/sales/payments", sales_receipt: "/sales/receipts", credit_memo: "/sales/credit-memos",
-  deposit: "/sales/deposits", journal_entry: "/accounting/journal-entries", transfer: "/accounting/transfers",
-  bill: "/expenses/bills", bill_payment: "/expenses/bill-payments", expense: "/expenses/expenses", check: "/expenses/expenses", cc_charge: "/expenses/expenses", cc_credit: "/expenses/expenses",
-  vendor_credit: "/expenses/vendor-credits",
-};
-export const txnHref = (type: string, id: string) => (PATHS[type] ? `${PATHS[type]}/${id}` : "/sales");
+export { TYPE_LABEL, txnHref };
 const NEW: Record<ViewKind, { href: string; label: string }> = {
   invoice: { href: "/sales/invoices/new", label: "New invoice" },
   payment: { href: "/sales/payments/new", label: "Receive payment" },

@@ -12,7 +12,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-shots-"));
 const problems = [];
 
 const PASSWORD = "screenshot-password-1";
-const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, SEED_PASSWORD: PASSWORD, DATABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", ...extra }, stdio: "inherit" });
+const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "--conditions=react-server", "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, FILES_DIR: path.join(dbDir, "..", "files"), SEED_PASSWORD: PASSWORD, DATABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", ...extra }, stdio: "inherit" });
 
 async function server(dbDir, port) {
   const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", SUPABASE_URL: "", FILES_DIR: path.join(dbDir, "..", "files"), DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
@@ -142,7 +142,24 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   await shoot(stranger, base, "S22", payLink);
   await stranger.close();
 }
-await shoot(ctx, base, "stub", "/banking");
+// M5 banking: the seeded statements, a rule, one line filed and one excluded
+{
+  const csv = path.join(tmp, "statement.csv");
+  fs.writeFileSync(csv, ["Posting date,Details,Debit,Credit", "11/30/2026,HARDWARE STORE 220,38.16,", "12/01/2026,CLIENT TRANSFER,,900.00", ""].join(String.fromCharCode(10)));
+  await shoot(ctx, base, "S05", "/banking");
+  await shoot(ctx, base, "S05-open", "/banking", async (pg) => { await pg.getByRole("button", { name: /^Review: COFFEE ROASTERS/ }).click(); });
+  await shoot(ctx, base, "S05-categorized", "/banking?tab=categorized");
+  await shoot(ctx, base, "S07", "/banking/upload");
+  await shoot(ctx, base, "S07-map", "/banking/upload", async (pg) => {
+    await pg.getByLabel("Account", { exact: true }).selectOption({ label: "Checking" });
+    await pg.locator("input[type=file]").setInputFiles(csv);
+    await pg.getByRole("button", { name: "Next" }).click();
+    await pg.getByRole("heading", { name: /what each column holds/ }).waitFor();
+  });
+  await shoot(ctx, base, "S08", "/banking/rules");
+  await shoot(ctx, base, "S08-new", "/banking/rules/new");
+}
+await shoot(ctx, base, "stub", "/reconcile");
 await shoot(ctx, base, "account", "/account");
 await browser.close();
 s.kill();

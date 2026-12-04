@@ -4,3 +4,12 @@ export const TYPE_LABEL: Record<string, string> = {
   deposit: "Deposit", journal_entry: "Journal entry", transfer: "Transfer",
   bill: "Bill", bill_payment: "Bill payment", expense: "Expense", check: "Check", cc_charge: "Card charge", cc_credit: "Card credit", vendor_credit: "Vendor credit",
 };
+
+/** where each kind of transaction is shown */
+const PATHS: Record<string, string> = {
+  invoice: "/sales/invoices", payment: "/sales/payments", sales_receipt: "/sales/receipts", credit_memo: "/sales/credit-memos",
+  deposit: "/sales/deposits", journal_entry: "/accounting/journal-entries", transfer: "/accounting/transfers",
+  bill: "/expenses/bills", bill_payment: "/expenses/bill-payments", expense: "/expenses/expenses", check: "/expenses/expenses", cc_charge: "/expenses/expenses", cc_credit: "/expenses/expenses",
+  vendor_credit: "/expenses/vendor-credits",
+};
+export const txnHref = (type: string, id: string) => (PATHS[type] ? `${PATHS[type]}/${id}` : "/sales");
