@@ -18,7 +18,7 @@ export { TYPE_LABEL };
 const PATHS: Record<string, string> = {
   invoice: "/sales/invoices", payment: "/sales/payments", sales_receipt: "/sales/receipts", credit_memo: "/sales/credit-memos",
   deposit: "/sales/deposits", journal_entry: "/accounting/journal-entries", transfer: "/accounting/transfers",
-  bill: "/expenses/bills", bill_payment: "/expenses/bill-payments", expense: "/expenses/expenses", check: "/expenses/expenses", cc_charge: "/expenses/expenses",
+  bill: "/expenses/bills", bill_payment: "/expenses/bill-payments", expense: "/expenses/expenses", check: "/expenses/expenses", cc_charge: "/expenses/expenses", cc_credit: "/expenses/expenses",
   vendor_credit: "/expenses/vendor-credits",
 };
 export const txnHref = (type: string, id: string) => (PATHS[type] ? `${PATHS[type]}/${id}` : "/sales");
@@ -114,6 +114,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>
         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+          {isDeposit && t.contact.id && <><dt className="text-muted">Received from</dt><dd className="wrap-anywhere">{t.contact.display_name}</dd></>}
           {!isDeposit && <><dt className="text-muted">Customer</dt><dd className="wrap-anywhere"><Link href={`/sales/customers/${t.contact.id}`} className="text-accent underline-offset-2 hover:underline">{t.contact.display_name}</Link></dd></>}
           <dt className="text-muted">Date</dt><dd className="num">{formatDate(t.txn_date)}</dd>
           {t.due_date && <><dt className="text-muted">Due</dt><dd className="num">{formatDate(t.due_date)}{t.terms ? ` (${t.terms})` : ""}</dd></>}
@@ -125,11 +126,11 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
         {t.lines.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
-              <THead><tr><Th>#</Th><Th>Product or service</Th><Th>Description</Th><Th numeric>Qty</Th><Th numeric>Rate</Th><Th numeric>Amount</Th></tr></THead>
+              <THead><tr><Th>#</Th><Th>{isDeposit ? "Category" : "Product or service"}</Th><Th>Description</Th><Th numeric>Qty</Th><Th numeric>Rate</Th><Th numeric>Amount</Th></tr></THead>
               <TBody>
                 {t.lines.map((l) => (
                   <Tr key={l.line_no}>
-                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.item}</Td><Td className="max-w-md wrap-anywhere text-muted">{l.description}</Td>
+                    <Td className="num text-muted">{l.line_no}</Td><Td>{l.line_kind === "category" ? l.account : l.item}</Td><Td className="max-w-md wrap-anywhere text-muted">{l.description}</Td>
                     <Td numeric>{l.qty ? Number(l.qty).toString() : ""}</Td>
                     <Td numeric>{l.rate_cents ? <Amount cents={Number(l.rate_cents)} /> : ""}</Td>
                     <Td numeric><Amount cents={l.amount_cents} /></Td>
@@ -142,7 +143,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
         )}
 
         {isInvoice && <LinkList title="Payments and credits" empty="Nothing paid or credited yet." links={ins} />}
-        {isDeposit && <LinkList title="In this deposit" empty="Nothing in this deposit." links={outs} />}
+        {isDeposit && (outs.length > 0 || t.lines.length === 0) && <LinkList title="In this deposit" empty="Nothing in this deposit." links={outs} />}
         {(t.txn_type === "payment" || t.txn_type === "credit_memo") && (
           <LinkList title="Applied to" empty="Not applied to any invoice yet. It stays as a credit for this customer." links={outs} />
         )}

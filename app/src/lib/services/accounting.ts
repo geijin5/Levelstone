@@ -482,7 +482,7 @@ async function refreshBalances(tx: Queryable, invoiceIds: string[]) {
   }
 }
 
-const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit", "bill", "bill_payment", "expense", "check", "cc_charge", "vendor_credit"]);
+const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit", "bill", "bill_payment", "expense", "check", "cc_charge", "cc_credit", "vendor_credit"]);
 
 /**
  * Void keeps the document (number, customer, lines) for the record but takes every amount out of

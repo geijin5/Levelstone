@@ -12,7 +12,7 @@ import { Attachments } from "./attachments";
 
 export type PurchaseViewKind = "bill" | "bill_payment" | "expense" | "vendor_credit";
 const ACCEPTS: Record<PurchaseViewKind, string[]> = {
-  bill: ["bill"], bill_payment: ["bill_payment"], expense: ["expense", "check", "cc_charge"], vendor_credit: ["vendor_credit"],
+  bill: ["bill"], bill_payment: ["bill_payment"], expense: ["expense", "check", "cc_charge", "cc_credit"], vendor_credit: ["vendor_credit"],
 };
 const NEW: Record<PurchaseViewKind, { href: string; label: string }> = {
   bill: { href: "/expenses/bills/new", label: "New bill" },
@@ -49,7 +49,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
   const isBill = t.txn_type === "bill";
   const isCredit = t.txn_type === "vendor_credit";
   const isPayment = t.txn_type === "bill_payment";
-  const isSpend = ["expense", "check", "cc_charge"].includes(t.txn_type);
+  const isSpend = ["expense", "check", "cc_charge", "cc_credit"].includes(t.txn_type);
   const ins = t.links.filter((l) => l.direction === "in");
   const outs = t.links.filter((l) => l.direction === "out");
   const who = t.contact.display_name;
@@ -95,7 +95,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
           <dd className="wrap-anywhere">{hasVendor ? <Link href={`/expenses/vendors/${t.contact.id}`} className="text-accent underline-offset-2 hover:underline">{who}</Link> : "Not recorded"}</dd>
           <dt className="text-muted">Date</dt><dd className="num">{formatDate(t.txn_date)}</dd>
           {t.due_date && <><dt className="text-muted">Due</dt><dd className="num">{formatDate(t.due_date)}{t.terms ? ` (${t.terms})` : ""}</dd></>}
-          {(isSpend || isPayment) && t.account && <><dt className="text-muted">Paid from</dt><dd>{t.account}</dd></>}
+          {(isSpend || isPayment) && t.account && <><dt className="text-muted">{t.txn_type === "cc_credit" ? "Credited to" : "Paid from"}</dt><dd>{t.account}</dd></>}
           {t.payment_method && <><dt className="text-muted">Payment method</dt><dd>{t.payment_method}</dd></>}
         </dl>
 

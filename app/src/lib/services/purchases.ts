@@ -238,7 +238,7 @@ export function postPurchase(doc: { creditAccountId: string; contactId: string |
   return assertBalanced(doc.reverse ? entries.map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })) : entries);
 }
 
-async function writePurchaseLines(tx: Queryable, companyId: string, txnId: string, date: string, lines: PurchaseLine[], entries: Entry[]) {
+export async function writePurchaseLines(tx: Queryable, companyId: string, txnId: string, date: string, lines: PurchaseLine[], entries: Entry[]) {
   const lineIds = new Map<number, string>();
   for (const l of lines) {
     const r = await tx.query<{ id: string }>(
@@ -559,7 +559,7 @@ export async function applyVendorCredits(db: DbWithTx, companyId: string, vendor
 // reads
 // ---------------------------------------------------------------------------
 
-export const PURCHASE_TYPES = ["bill", "bill_payment", "expense", "check", "cc_charge", "vendor_credit"] as const;
+export const PURCHASE_TYPES = ["bill", "bill_payment", "expense", "check", "cc_charge", "cc_credit", "vendor_credit"] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
 export type ExpenseRow = {
@@ -581,7 +581,7 @@ export async function listExpenses(
             (t.txn_type = 'bill' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date) as is_overdue
        from transactions t left join contacts c on c.id = t.contact_id left join accounts a on a.id = t.account_id
       where t.company_id = $1 and t.txn_type = any($3::text[])
-        and ($4::text is null or t.txn_type = $4 or ($4 = 'expense' and t.txn_type in ('expense','check','cc_charge')))
+        and ($4::text is null or t.txn_type = $4 or ($4 = 'expense' and t.txn_type in ('expense','check','cc_charge','cc_credit')))
         and ($5::uuid is null or t.contact_id = $5)
         and ($6::text is null
              or ($6 = 'overdue' and t.txn_type = 'bill' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date)
