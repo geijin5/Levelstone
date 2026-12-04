@@ -1,11 +1,11 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
-| S2 | 2 | 2 | 0 |
+| S2 | 3 | 3 | 0 |
 | S3 | 15 | 15 | 0 |
 | S4 | 8 | 8 | 0 |
 
@@ -334,6 +334,16 @@ Expected: the lines in the order they were typed, with the same running balance 
 Actual: lines of one document were sorted by their random ledger id, so they came out in a different order from run to run and the running balance between them changed. Totals were always right.
 Evidence: `diffs/regress-EDIT-S40-general-ledger.png` (invoice 1008's two lines swapped); unit `report-detail.test.ts` "lists one document's lines in the order they were typed" failed 3 of 3 before the fix.
 Status: fixed in b572622.
+
+### BUG-026: Editing a bank-line deposit could swap its categories for payments
+
+Severity: S2
+Found: 2026-12-04 (/replica-build, while adding money-in editing; reasoning from the code, then reproduced by a unit test).
+Steps: file a money-in bank line as a deposit to a category (say $12.00 of interest to Interest income). Have a $12.00 customer payment waiting in Payments to deposit. Open the deposit, choose Edit, tick the payment, then Save changes.
+Expected: a deposit filed from a bank line is split by category, so it's edited by category; the payment list doesn't apply.
+Actual: the save went through. The interest-income credit was replaced by the payment's, so income was understated by $12.00 and the payment showed as deposited. Nothing warned, because the total and account matched the bank line.
+Evidence: unit `journal-edit.test.ts` "a bank deposit split by category" failed ("promise resolved instead of rejecting") with the guard removed, and passes with it.
+Status: fixed in 3271899. The deposit editor refuses deposits with category lines; their Edit opens the category form (money in) instead.
 
 ## To check (suspected, not reproduced)
 
