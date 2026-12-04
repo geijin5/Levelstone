@@ -22,7 +22,6 @@ import { createPayment, friendlyDbError } from "./transactions";
 type DbWithTx = Pick<Db, "transaction">;
 const noOverride: Override = async () => {};
 const uuid = z.string().uuid();
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
 /** run a service that opens its own transaction inside ours, so the line and its posting commit together */
 const within = (tx: Queryable): DbWithTx => ({ transaction: (fn) => fn(tx) });
 
@@ -195,13 +194,14 @@ type RuleActions = { action: "categorize" | "exclude"; splits: { accountId: stri
 
 export type RuleRow = {
   id: string; name: string; priority: number; direction: "in" | "out"; bank_account_ids: string[] | null; match_mode: "all" | "any";
-  conditions: RuleConds; actions: RuleActions; auto_confirm: boolean; is_active: boolean; applied: number;
+  conditions: RuleConds; actions: RuleActions; auto_confirm: boolean; is_active: boolean; applied: number; waiting: number;
 };
 
 export async function listRules(db: Queryable, companyId: string): Promise<RuleRow[]> {
   const r = await db.query<RuleRow>(
     `select r.id, r.name, r.priority, r.direction, r.bank_account_ids, r.match_mode, r.conditions, r.actions, r.auto_confirm, r.is_active,
-            (select count(*)::int from bank_feed_txns f where f.rule_id = r.id and f.status = 'categorized') as applied
+            (select count(*)::int from bank_feed_txns f where f.rule_id = r.id and f.status = 'categorized') as applied,
+            (select count(*)::int from bank_feed_txns f where f.rule_id = r.id and f.status = 'for_review') as waiting
        from bank_rules r where r.company_id = $1 order by r.priority, r.name`,
     [companyId],
   );
