@@ -1,6 +1,6 @@
 # Test plan
 
-Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales) and M4 (purchases). Case IDs: H = happy path, E = edge, N = negative.
+Ledger (working name). Written 2026-12-02 by /replica-test, extended 2026-12-03 for M3 (sales), M4 (purchases) and M5 (banking from files). Case IDs: H = happy path, E = edge, N = negative.
 **auto** = a Playwright case in `app/e2e/` (or a vitest case in `app/test/`, marked unit), **manual** = in the checklist at the end, **blocked** = the feature isn't built yet (milestone in brackets).
 
 Every automated case also fails on a console error, an uncaught page error or any 5xx response (`e2e/fixtures.ts`), and every screen gets an axe WCAG 2.1 AA scan at 1440px and 390px (`e2e/screens.spec.ts`).
@@ -14,7 +14,7 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | empty input | AUTH-E1, F01-E1, F04-N1, F04-E13, F06-N1, F18-N1, M3-R2 |
 | very long input | F01-E1 (66 chars), F04-E7 (680-char line), F04-E18 (300-char word at 390px), M3-C1 (60-char name) |
 | emoji and accents | F01-E1, F04-E1, F04-E15 (view, customer view, PDF), AUTH-E2 |
-| two tabs | F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab) |
+| two tabs | F06-E2, F06-E6 (same deposit), F06-N3 (void in the other tab), F08-E3, F02-E1 |
 | double click on submit | AUTH-E3, F01-E2, F04-E2, F04-E14 (Send), F06-E4, F25-E1, M3-C6 |
 | back button | F04-E9, F06-E8 |
 | refresh mid-flow | F01-E3 |
@@ -55,13 +55,59 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | F01-A11Y | 390px, Enter submits | auto |
 | F01-N1 | Bank login fails / user cancels Link | blocked (M7) |
 
-## F02 Categorize a downloaded transaction — blocked (M2 bank feed)
+## F02 Review a bank line (S05)
 
-F02-H1 categorize and add; F02-E1 split across two categories; F02-E2 two tabs categorizing the same line; F02-E3 match to an existing payment; F02-N1 the account was deleted meanwhile.
+Specs: `e2e/m5-banking.spec.ts` (M5-*), `e2e/m5-edges.spec.ts` (F02-*, F03-*, S07-*), unit `test/banking.test.ts`, `test/bank-parse.test.ts`.
 
-## F03 Create a bank rule — blocked (M2)
+| id | case | how |
+| --- | --- | --- |
+| F02-H1 | Open a line by keyboard, split across two categories, Add: Categorized shows "(split)"; Undo puts it back | auto (M5-R2), unit |
+| F02-H2 | Accept a suggested match in one click; the expense is linked from Categorized | auto (M5-R3), unit |
+| F02-H3 | Money in pays an open invoice: the payment is recorded, the invoice closes; Undo reopens it | auto (M5-R4), unit |
+| F02-E1 | Two tabs file the same line: the second is refused, one expense | auto |
+| F02-E2 | Double click Add: one expense | auto |
+| F02-E3 | Transfer between own accounts: suggested on both sides whichever was uploaded first; both lines filed (BUG-019) | auto, unit |
+| F02-E4 | Voiding the expense a line made, from the expense page: the line goes back to For review | auto, unit |
+| F02-E5 | Back and reload after filing: the line isn't offered again | auto |
+| F02-E6 | 60-character unbroken description with emoji and accents at 390px, editor open; axe | auto |
+| F02-E7 | Search by amount as "1234.50", "$1,234.50", "1234.5" or "-1234.50" (BUG-018) | auto, unit |
+| F02-E8 | Accept suggestions in bulk: lines with nothing to accept are counted, not filed | auto (also M5-R5 exclude and restore) |
+| F02-E9 | Several transactions that add up match one line; ones that don't are refused with both totals | unit |
+| F02-E10 | Card line matches a card charge already entered; a card refund becomes a card credit | unit |
+| F02-E11 | Splits that don't add up: refused with both amounts | auto (F02-H1), unit |
+| F02-N1 | Line in a closed period: closing password asked; wrong one refused | auto, unit |
+| F02-N2 | Filing after the session ended: goes to sign in; the line still waits | auto |
+| F02-N3 | Junk and foreign ids in `?account=`, `?tab=`, `?q=`, rule ids: ignored or not found | auto |
+| F02-N4 | A category made inactive meanwhile; an expense already matched to another line | unit |
+| F02-N5 | Viewer role: no buttons; actions refused by the server | unit (permissions), by design of `actionContext("write")` |
 
-F03-H1 rule from a transaction applies to future lines; F03-E1 two rules match (priority); F03-E2 rule text with accents; F03-N1 rule pointing to a deleted category.
+## F03 Bank rules (S08)
+
+| id | case | how |
+| --- | --- | --- |
+| F03-H1 | "Make a rule" from a line: the form starts with its words and direction (BUG-020) | auto |
+| F03-H2 | Create a rule with a 60/40 split; the next upload suggests it with the split amounts; delete it | auto (M5-B1) |
+| F03-E1 | Two rules fit: the higher wins; moving the other up changes the suggestion | auto, unit |
+| F03-E2 | Auto-add rule: new lines filed on upload, and the result says how many | auto, unit |
+| F03-E3 | Accented rule text matches accented statement text; turning a rule off drops its suggestion | auto |
+| F03-E4 | Auto-add into a closed period: left as a suggestion, the upload still succeeds | unit |
+| F03-E5 | Rule form at 390px; axe | auto (M5-B2) |
+| F03-N1 | Half-filled rule: refused field by field; double click on an invalid form saves nothing | auto |
+| F03-N2 | Percentages not adding to 100, A/R or A/P as category, duplicate name, amount condition with "contains" | auto (M5-B1), unit |
+
+## S07 Upload a statement
+
+| id | case | how |
+| --- | --- | --- |
+| S07-H1 | Two-column CSV mapped and previewed, bad row reported; the same file again adds nothing | auto (M5-U1), unit |
+| S07-E1 | OFX download: no column step, bank balance on the account card; the same download again adds nothing | auto |
+| S07-E2 | Card file with charges as positive: flip ticked for you | auto |
+| S07-E3 | European file: byte-order mark, semicolons, day/month/year, comma cents | auto, unit |
+| S07-E4 | Double click Import: lines come in once | auto |
+| S07-E5 | Back keeps the account; over 3 MB and empty files refused before upload | auto |
+| S07-E6 | Two identical lines on one day both kept; overlapping file adds only the new one; CSV then OFX of the same lines not doubled | unit |
+| S07-N1 | Not a statement (PNG), unreadable rows (Import disabled), no account chosen | auto (M5-U2) |
+| S07-N2 | An account that isn't a bank or card; another company's account | unit |
 
 ## F04 Create and send an invoice
 
@@ -149,7 +195,7 @@ Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `
 | F08-E11 | Full amount typed while a credit applies: the message explains the credit (BUG-017) | auto |
 | F08-E12 | Vendor credit comes off first; payment is the difference | auto (M4-B2), unit |
 | F08-E13 | Billable lines pushed to an invoice | blocked (M8) |
-| F08-E14 | Payment matched when it clears the bank | blocked (M5) |
+| F08-E14 | Payment matched when it clears the bank: a bank line matches the bill payment, or pays the open bill | unit (`test/banking.test.ts`), auto (M5-R3 for an expense) |
 | F08-N1 | Void a bill with a payment: refused until the payment is voided | auto |
 | F08-N2 | Payment dated before the bill: refused at the date field | auto, unit |
 | F08-N3 | Paying a bill voided in another tab: refused, nothing paid | auto |
@@ -170,7 +216,7 @@ Specs: `e2e/m4-purchases.spec.ts` (M4-*), `e2e/m4-edges.spec.ts` (F08-*), unit `
 | F09-E4 | Card expense with no payee; on the Expenses list | auto (M4-E1) |
 | F09-N1 | Upload after the session ended: "signed out" message, nothing saved | auto |
 | F09-N2 | HTML renamed .pdf, empty file, .exe renamed .csv: refused (browser and server) | auto (M4-A1), unit |
-| F09-N3 | Photo capture, OCR, match to a bank line | blocked (M7, M5) |
+| F09-N3 | Photo capture, OCR, match to a bank line | blocked (M7) |
 
 ## S28-S33, S52 purchases screens
 
@@ -253,10 +299,11 @@ F19-H1 invite and accept: blocked (M7, no UI). F19-N1 each role sees and writes 
 | ISO-2 | Every company table returns zero rows to an outsider, writes refused even with the id | unit |
 | ISO-3 | Second user opens the first user's vendor, vendor edit, bill: not found; `?vendor=` preselects nothing; attaching a file to their bill refused | auto |
 | ISO-4 | Second user downloads the first user's file: 404; cross-site upload: 403 | auto (M4-A2), unit |
+| ISO-5 | Second user searches for the first user's bank line, opens their rule: nothing, not found; their lines, rules and accounts can't be read or filed | auto (M5-I1), unit |
 
 ## Screens
 
-A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,banking stub,account}@{1440,390}, A11Y-{S18,S19,S20,S25,S26,S37}@{1440,390} (`m3-sales.spec.ts`), S17 and S22 scanned inside M3-C1 and M3-I2: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
+A11Y-{S02,S13,S16,S21,S24,S27,S39,S40,S40b,account}@{1440,390}, A11Y-{S05,S07,S08}@{1440,390} (`m5-*.spec.ts`), A11Y-{S18,S19,S20,S25,S26,S37}@{1440,390} (`m3-sales.spec.ts`), S17 and S22 scanned inside M3-C1 and M3-I2: one main landmark, no sideways scroll, axe clean. KBD-1: skip link works, focus ring visible.
 
 ## Manual checklist (can't be automated here)
 
@@ -273,4 +320,5 @@ You run these; tell me what you see and I'll file anything that fails.
 - [ ] **M-10 PDF look.** Open a sent invoice's PDF in Acrobat or Preview and in the browser: layout, page breaks on a 60-line invoice, totals on the last page.
 - [ ] **M-11 Supabase Storage.** With your own `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and a private bucket: attach a receipt, download it (the address bar briefly shows your Supabase domain), delete it (gone from the bucket). Then a 10 MB PDF on the deployed site: expect it to fail until signed uploads are built (Vercel's 4.5 MB request cap).
 - [ ] **M-12 Phone photo.** On your phone, open a saved expense, tap the drop zone, take a photo: it attaches (JPEG or HEIC).
+- [ ] **M-13 Your own bank's files.** Download a month from each of your banks as CSV and as QFX/OFX and upload both: the columns are guessed right (or say which were wrong), dates and signs read correctly, and the second format adds nothing new. Card statements especially: are charges shown as money out?
 - [ ] **M-8 Visual pass.** Look over `replica/clone-screens/` at both widths for anything clipped or overlapping.

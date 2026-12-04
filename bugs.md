@@ -1,13 +1,13 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
 | S2 | 1 | 1 | 0 |
-| S3 | 7 | 7 | 0 |
-| S4 | 4 | 4 | 0 |
+| S3 | 13 | 13 | 0 |
+| S4 | 6 | 6 | 0 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -255,6 +255,36 @@ Actual: "Bill CM-…: that's more than the $100.00 left to pay": contradicts wha
 Evidence: e2e F08-E11; screenshot in the failure artifacts.
 Status: fixed in 08f06df. The server's message for the same case (someone paid meanwhile) also gained its dollar sign.
 
+### BUG-018: Searching bank lines for "$1,234.50" finds nothing
+
+Severity: S3
+Found: 2026-12-03 (M5).
+Steps: upload a line of -1234.50. On Banking, search for `$1,234.50`, then `1234.5`.
+Expected: the line is found either way, as it is for `1234.50`.
+Actual: "No lines match". Only the amount typed exactly as digits with two decimals worked, because the search compared text. Workaround: type the amount with no dollar sign or comma and both decimals.
+Evidence: e2e F02-E7; unit "BUG-018 an amount is found however it's typed".
+Status: fixed in fc1a855. What's typed is read as money (sign, $ and commas ignored) and compared in cents.
+
+### BUG-019: A transfer is only suggested on the account whose statement was uploaded second
+
+Severity: S3
+Found: 2026-12-03 (M5).
+Steps: upload Checking with -275.00 "XFER OUT". Then upload Savings with +275.00 "XFER IN" the next day. Open Checking on Banking.
+Expected: the Checking line suggests "Transfer to Savings", as the Savings line suggests "Transfer from Checking".
+Actual: the Checking line says "Not categorized". Suggestions were worked out only for the lines just imported, and the other side didn't exist yet. Workaround: pick Savings as the category by hand.
+Evidence: e2e F02-E3; unit "BUG-019 the first side of a transfer gets the suggestion once the other side arrives".
+Status: fixed in fc1a855. After an import, waiting lines elsewhere that mirror a new line (opposite amount, within 3 days, nothing better suggested) are suggested again.
+
+### BUG-020: No way to start a rule from a bank line
+
+Severity: S3
+Found: 2026-12-03 (M5).
+Steps: on Banking, open a repeating line (a gym membership) to file it, and look for a way to make a rule for it.
+Expected: as in the recon flow F03 (row → create rule → save), a rule can be started from the line, with its words and direction filled in.
+Actual: no link. Workaround: Banking → Rules → New rule, and type the words again.
+Evidence: e2e F03-H1.
+Status: fixed in fc1a855. "Make a rule" in the line editor opens the rule form with the description as a "contains" condition, its payee as the name, and money in or out set.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
@@ -270,7 +300,11 @@ Status: fixed in 08f06df. The server's message for the same case (someone paid m
 - Attaching a file to a void transaction through the upload address (not the page, which hides it) is allowed. Harmless, but could be refused.
 - Supabase Storage driver is untested here (needs your keys): manual M-11.
 - Uploads over 4.5 MB will fail on Vercel until signed direct uploads are built.
+- Bank statements go through a server action with a 4 MB body limit (raised from 1 MB). On Vercel the 4.5 MB request cap still applies; a 3 MB file is fine, but check on the real host.
+- Your own banks' files (manual M-13). The parsers are tested on synthetic CSV, SGML OFX and XML OFX; real banks have quirks (extra header lines above the columns, a trailing balance row, "DR"/"CR" columns). A file with summary lines above the header is likely to need its rows skipped by hand.
+- A bank line can be matched to a transaction dated up to 120 days away (the picker shows 60). Generous on purpose for slow-clearing checks; QuickBooks narrows it by default.
+- Suggestions aren't refreshed when you enter a transaction by hand after the line was imported: the line keeps "Not categorized" until a rule is saved or "Find a match" is opened (which does find it). Not a bug yet; a refresh on page load would cost a query per line.
 
 ## Checked and fine
 
-M4: two tabs paying one bill, double Save payments, back and reload after paying, a bill or credit voided in another tab, payment dated before the bill, closed-period bills, another company's vendor, bill, files and upload, cross-site upload, disguised and oversized files, upload after sign-out, 60-character unbroken names on phones, accented and emoji payees, reports after purchases. Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead. M3: double Send, double Save on customers and receipts, two tabs depositing one receipt, paying an invoice voided in another tab, editing below the paid amount, void deposit and void credit memo releasing what they held, emoji through view, customer view and PDF, junk filter URLs, another company's PDF and edit links, Send after the session ended.
+M5: two tabs filing one line, double Add, double Import, back and reload after filing, void from the expense page releasing the line, closed-period lines and auto-add rules, filing after sign-out, junk and foreign ids in the address, 60-character unbroken emoji descriptions on phones, re-imported files, CSV then OFX of the same lines, identical lines on one day, European files, card files with positive charges, card-charge matching, another company's lines, rules and accounts. M4: two tabs paying one bill, double Save payments, back and reload after paying, a bill or credit voided in another tab, payment dated before the bill, closed-period bills, another company's vendor, bill, files and upload, cross-site upload, disguised and oversized files, upload after sign-out, 60-character unbroken names on phones, accented and emoji payees, reports after purchases. Double submits (sign-up, setup, invoice, payment), two tabs overpaying one invoice, invoice number collision, huge amounts, open redirects through `?next=`, unsigned and replayed webhooks, cron without its secret, a second user opening the first user's links, a browser 14 hours ahead. M3: double Send, double Save on customers and receipts, two tabs depositing one receipt, paying an invoice voided in another tab, editing below the paid amount, void deposit and void credit memo releasing what they held, emoji through view, customer view and PDF, junk filter URLs, another company's PDF and edit links, Send after the session ended.
