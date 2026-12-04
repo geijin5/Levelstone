@@ -333,7 +333,7 @@ Steps: enter an invoice with two or more lines to the same account, then open th
 Expected: the lines in the order they were typed, with the same running balance each time.
 Actual: lines of one document were sorted by their random ledger id, so they came out in a different order from run to run and the running balance between them changed. Totals were always right.
 Evidence: `diffs/regress-EDIT-S40-general-ledger.png` (invoice 1008's two lines swapped); unit `report-detail.test.ts` "lists one document's lines in the order they were typed" failed 3 of 3 before the fix.
-Status: fixed in FIXHASH.
+Status: fixed in b572622.
 
 ## To check (suspected, not reproduced)
 
