@@ -159,7 +159,21 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   await shoot(ctx, base, "S08", "/banking/rules");
   await shoot(ctx, base, "S08-new", "/banking/rules/new");
 }
-await shoot(ctx, base, "stub", "/reconcile");
+// M6 reconcile: a finished card statement and checking in progress
+{
+  const p = await ctx.newPage();
+  await p.goto(base + "/reconcile", { waitUntil: "networkidle" });
+  const resume = await p.getByRole("link", { name: /^Resume: statement ending/ }).first().getAttribute("href");
+  await p.goto(base + "/reconcile/history", { waitUntil: "networkidle" });
+  const report = await p.getByRole("table").getByRole("link").first().getAttribute("href");
+  await p.close();
+  await shoot(ctx, base, "S10", "/reconcile");
+  await shoot(ctx, base, "S11", resume);
+  await shoot(ctx, base, "S11-finish", resume, async (pg) => { await pg.getByRole("button", { name: "Finish now" }).click(); await pg.getByRole("dialog").waitFor(); });
+  await shoot(ctx, base, "S12", "/reconcile/history");
+  await shoot(ctx, base, "S12-report", report);
+}
+await shoot(ctx, base, "stub", "/banking/connect");
 await shoot(ctx, base, "account", "/account");
 await browser.close();
 s.kill();

@@ -15,6 +15,7 @@ import { createInvoice, createPayment } from "../src/lib/services/transactions";
 import { createBill, createExpense, createVendorCredit, payBills, saveVendor } from "../src/lib/services/purchases";
 import { addFromFeed, excludeLines, importStatement, listFeed, saveRule } from "../src/lib/services/banking";
 import { guessMapping, parseCsv } from "../src/lib/banking/parse";
+import { editStatement, finishReconciliation, setCleared, startReconciliation, workspace } from "../src/lib/services/reconcile";
 
 const addDays = (iso: string, n: number) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -146,6 +147,23 @@ async function main() {
   if (pizza) await addFromFeed(db, co, pizza.id, { splits: [{ accountId: meals, amountCents: 6420 }], memo: "Team lunch" });
   const personal = lines.find((l) => l.description === "STREAMING SVC PERSONAL");
   if (personal) await excludeLines(db, co, [personal.id]);
+
+  // reconciliation: last month's card statement finished; checking started and left in progress
+  {
+    const end = addDays(today, -31);
+    const rec = await startReconciliation(db, co, { accountId: card, statementEndDate: end, endingBalanceCents: 0 });
+    await setCleared(db, co, rec, (await workspace(db, co, rec))!.lines.map((l) => l.id), true);
+    await editStatement(db, co, rec, { statementEndDate: end, endingBalanceCents: (await workspace(db, co, rec))!.cleared_balance_cents });
+    await finishReconciliation(db, co, rec);
+    const [y, m] = today.split("-").map(Number);
+    const monthEnd = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+    // checking: half ticked; the statement matches everything except the last two lines
+    const open = await startReconciliation(db, co, { accountId: checking, statementEndDate: monthEnd, endingBalanceCents: 0 });
+    const ls = (await workspace(db, co, open))!.lines;
+    const onStatement = ls.slice(0, Math.max(0, ls.length - 2));
+    await editStatement(db, co, open, { statementEndDate: monthEnd, endingBalanceCents: (await workspace(db, co, open))!.beginning_cents + onStatement.reduce((s, l) => s + l.cents, 0) });
+    await setCleared(db, co, open, onStatement.slice(0, Math.ceil(onStatement.length / 2)).map((l) => l.id), true);
+  }
 
   console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);

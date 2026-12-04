@@ -75,7 +75,7 @@ export function AppShell({ company, account, children }: { company: React.ReactN
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-(--ds-z-toast) focus:rounded-md focus:bg-bg focus:p-2">
         Skip to content
       </a>
-      <header className="sticky top-0 z-(--ds-z-nav) flex h-topbar items-center gap-3 border-b border-border bg-bg px-3 lg:px-4">
+      <header className="sticky top-0 z-(--ds-z-nav) flex h-topbar print:hidden items-center gap-3 border-b border-border bg-bg px-3 lg:px-4">
         <IconButton className="lg:hidden" label="Open navigation" icon={<Menu />} onClick={() => setDrawer(true)} aria-expanded={drawer} />
         <div className="min-w-0 truncate text-sm font-semibold">{company}</div>
         <Popover open={createOpen} onOpenChange={setCreateOpen}>
@@ -103,7 +103,7 @@ export function AppShell({ company, account, children }: { company: React.ReactN
       </header>
 
       <div className="flex flex-1">
-        <div className="sticky top-topbar hidden h-[calc(100dvh-var(--ds-size-topbar))] lg:block">
+        <div className="sticky top-topbar hidden h-[calc(100dvh-var(--ds-size-topbar))] lg:block print:hidden">
           <Sidebar><Nav /></Sidebar>
         </div>
         {drawer && (

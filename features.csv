@@ -38,8 +38,8 @@ Categorize transaction with split,banking,must,yes,yes,"F02; build: payee, one o
 Match bank line to existing invoice payment bill or deposit,banking,must,yes,yes,"F02; build: suggested when amount and account fit within 10 days; one or several transactions that add up; or an open invoice or bill, which records the payment; voiding or deleting a matched transaction anywhere sends the line back"
 Dedupe re-imported bank lines,banking,must,yes,yes,"build: by date, amount and description counted per day, so two identical coffees survive and the same lines from a CSV and an OFX file are one; bank IDs when the file has them"
 Bank rules with conditions priority and auto-confirm,banking,must,yes,yes,"S08 F03; build: description and amount conditions (all or any), money in or out, chosen accounts, category with percent splits, payee, memo, or exclude; order up and down; auto-add (skipped, left as a suggestion, in a closed period); saving re-runs it on lines waiting"
-Reconcile account to statement with difference to zero,banking,must,yes,no,S10 S11 F10
-Reconciliation report and history,banking,must,yes,no,S12
+Reconcile account to statement with difference to zero,banking,must,yes,yes,"S10 S11 F10; ticks save as you go; lines matched in the bank feed come pre-ticked; bank and card"
+Reconciliation report and history,banking,must,yes,yes,"S12 history by account; report with reconciled and not-yet-cleared lines; print or save as PDF"
 Profit and loss report (cash and accrual),reports,must,yes,partial,S40 F11; build: accrual only; cash basis in M6
 Balance sheet report,reports,must,yes,yes,S40; build: with an assets = liabilities + equity check
 General ledger and transaction detail by account,reports,must,yes,no,S40
@@ -50,10 +50,10 @@ Global + New menu,navigation,should,yes,partial,"S03; build: menu with every cre
 Global search across transactions and contacts,navigation,should,yes,no,S04
 Connect bank via licensed aggregator (Plaid MX Teller),banking,should,yes,no,S06 F01; your own aggregator contract
 Receipt upload and email-in with field extraction,banking,should,yes,no,S09; OCR via your own provider
-Save reconciliation for later and resume,banking,should,yes,no,S11
-Undo a reconciliation,banking,should,yes,no,S12
-Finish reconciliation with adjusting entry,banking,should,yes,no,help article 8
-Warn on editing reconciled transactions,banking,should,yes,no,hard part 3
+Save reconciliation for later and resume,banking,should,yes,yes,"S11 Save for later; S10 resume banner and link; Discard"
+Undo a reconciliation,banking,should,yes,yes,"S12 latest only, admin or accountant; lines stay ticked, adjustment stays"
+Finish reconciliation with adjusting entry,banking,should,yes,yes,"journal entry against Reconciliation differences on the statement date; closing password in a closed period"
+Warn on editing reconciled transactions,banking,should,yes,partial,"changes to date, amount or account, voids and deletes are refused on save with a clear message (DB trigger); no warning when the form opens yet"
 Estimates with accept and convert to invoice,sales,should,yes,no,S23 F07
 Online invoice payment page (card and ACH via Stripe),sales,should,yes,partial,"S22 F05; build: customer view by private link (no login, token hashed), PDF download, view tracking, phone layout; the Stripe webhook records card/ACH payments; no Pay button or PaymentIntent route yet (M7)"
 Payment payout matching with fees,sales,should,yes,no,F05
