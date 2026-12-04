@@ -8,7 +8,7 @@ type Acct = { id: string; name: string; balance_cents: number };
 
 /** a saved transfer being edited */
 export type TransferInitial = {
-  id: string; fromId: string; toId: string; amountCents: number; txnDate: string; memo: string;
+  id: string; version: number; fromId: string; toId: string; amountCents: number; txnDate: string; memo: string;
   /** why some of it can't change, or null */
   lockedReason: string | null;
   /** accounts whose side is fixed (reconciled on them, or a bank line on them); with any, the amount is fixed too */
@@ -42,7 +42,7 @@ export function TransferForm({ accounts, today, initial }: { accounts: Acct[]; t
     start(async () => {
       const input = { fromAccountId: fromId, toAccountId: toId, amountCents: amount, txnDate, memo };
       const pw = needsPassword ? closingPassword : null;
-      const r = ini ? await saveTransferEdit(ini.id, input, pw) : await saveTransfer(input, pw);
+      const r = ini ? await saveTransferEdit(ini.id, input, pw, ini.version) : await saveTransfer(input, pw);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });

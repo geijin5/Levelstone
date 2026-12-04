@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { assertVersion } from "./stale";
 import { z } from "zod";
 import { byName } from "@/lib/util/sort";
 import type { Db, Queryable } from "@/lib/db/core";
@@ -230,12 +231,13 @@ async function rewriteLines(tx: Queryable, companyId: string, txnId: string, dat
 }
 
 /** change a saved invoice: its lines and postings are rewritten in one transaction */
-export async function updateInvoice(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof invoiceUpdate>, override: Override = noOverride) {
+export async function updateInvoice(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof invoiceUpdate>, override: Override = noOverride, version?: number | null) {
   const input = invoiceUpdate.parse(raw);
   if (input.dueDate < input.txnDate) throw new UserError("The due date can't be before the invoice date", "dueDate");
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = (await tx.query<{ contact_id: string; voided_at: string | null; doc_number: string | null; applied: number }>(
         `select contact_id, voided_at, doc_number,
                 coalesce((select sum(amount_cents) from transaction_links l where l.to_transaction_id = t.id and l.link_type in ('payment_application','credit_application')), 0)::bigint as applied
@@ -565,11 +567,12 @@ function editFail(e: unknown): never {
  * change a saved sales receipt. Its amount and deposit account stay put once the money is in a bank
  * deposit or tied to a bank line (the deposit and the bank say how much arrived where).
  */
-export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof salesReceiptInput>, override: Override = noOverride) {
+export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof salesReceiptInput>, override: Override = noOverride, version?: number | null) {
   const input = salesReceiptInput.parse(raw);
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = (await tx.query<{ voided_at: string | null; total_cents: string; account_id: string; doc_number: string | null; deposited: boolean; from_bank: boolean }>(
         `select t.voided_at, t.total_cents, t.account_id, t.doc_number,
                 exists (select 1 from transaction_links l join transactions d on d.id = l.from_transaction_id
@@ -605,11 +608,12 @@ export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: st
 }
 
 /** change a saved credit memo. Once some of it is used on invoices, the customer stays and the total can't go below that. */
-export async function updateCreditMemo(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof creditMemoInput>, override: Override = noOverride) {
+export async function updateCreditMemo(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof creditMemoInput>, override: Override = noOverride, version?: number | null) {
   const input = creditMemoInput.parse(raw);
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = (await tx.query<{ voided_at: string | null; contact_id: string; doc_number: string | null; used: string }>(
         `select voided_at, contact_id, doc_number,
                 coalesce((select sum(amount_cents) from transaction_links l where l.from_transaction_id = t.id and l.link_type = 'credit_application'), 0)::bigint as used

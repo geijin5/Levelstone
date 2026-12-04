@@ -162,10 +162,10 @@ export async function changeItemActive(id: string, active: boolean): Promise<Act
 
 // invoice edit and send (S21) -------------------------------------------------
 
-export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceUpdate>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceUpdate>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateInvoice(db, companyId, id, input, override);
+    await updateInvoice(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }
@@ -219,40 +219,40 @@ export async function saveDeposit(input: z.input<typeof depositInput>, closingPa
   redirect(`/sales/deposits/${id}?saved=1`);
 }
 
-export async function saveSalesReceiptEdit(id: string, input: z.input<typeof salesReceiptInput>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveSalesReceiptEdit(id: string, input: z.input<typeof salesReceiptInput>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateSalesReceipt(db, companyId, id, input, override);
+    await updateSalesReceipt(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }
   redirect(`/sales/receipts/${id}?saved=1`);
 }
 
-export async function saveCreditMemoEdit(id: string, input: z.input<typeof creditMemoInput>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveCreditMemoEdit(id: string, input: z.input<typeof creditMemoInput>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateCreditMemo(db, companyId, id, input, override);
+    await updateCreditMemo(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }
   redirect(`/sales/credit-memos/${id}?saved=1`);
 }
 
-export async function savePaymentEdit(id: string, input: PaymentInput, closingPassword?: string | null): Promise<ActionResult> {
+export async function savePaymentEdit(id: string, input: PaymentInput, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updatePayment(db, companyId, id, input, override);
+    await updatePayment(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }
   redirect(`/sales/payments/${id}?saved=1`);
 }
 
-export async function saveDepositEdit(id: string, input: z.input<typeof depositEdit>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveDepositEdit(id: string, input: z.input<typeof depositEdit>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateDeposit(db, companyId, id, input, override);
+    await updateDeposit(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }

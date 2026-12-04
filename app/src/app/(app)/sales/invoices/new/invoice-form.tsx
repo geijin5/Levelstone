@@ -31,6 +31,8 @@ export type SalesFormData = {
 /** a saved invoice, loaded into the form for editing */
 export type SalesInitial = {
   id: string;
+  /** sent back on save, so a save over someone else's change is refused */
+  version: number;
   customerId: string;
   termsId: string | null;
   txnDate: string;
@@ -171,11 +173,11 @@ export function InvoiceForm({
     const pw = needsPassword ? closingPassword : null;
     startTransition(async () => {
       let r: ActionResult | undefined;
-      if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw);
-      else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw);
+      if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw, initial.version);
+      else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw, initial.version);
       else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then, pw);
       else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw);
-      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw);
+      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw, initial.version);
       else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertVersion } from "./stale";
 import { byName } from "@/lib/util/sort";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, autoApply, lineAmountCents, type Entry } from "@/lib/ledger/post";
@@ -616,12 +617,13 @@ const EDIT_TYPES: Record<EditablePurchase, string[]> = { bill: ["bill"], expense
  * a reconciled line keeps its date, amount and account (the database refuses otherwise); dates in a
  * closed period need the closing password.
  */
-export async function updatePurchase(db: DbWithTx, companyId: string, id: string, kind: EditablePurchase, raw: unknown, override: Override = noOverride) {
+export async function updatePurchase(db: DbWithTx, companyId: string, id: string, kind: EditablePurchase, raw: unknown, override: Override = noOverride, version?: number | null) {
   const input = kind === "bill" ? { ...billInput.parse(raw), payeeId: null } : kind === "vendor_credit" ? { ...vendorCreditInput.parse(raw), payeeId: null } : expenseInput.parse(raw);
   if (kind === "bill" && "dueDate" in input && input.dueDate < input.txnDate) throw new UserError("The due date can't be before the bill date", "dueDate");
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = (await tx.query<{ txn_type: string; contact_id: string | null; voided_at: string | null; used: string }>(
         `select txn_type, contact_id, voided_at,
                 (case when txn_type = 'vendor_credit'
@@ -703,12 +705,13 @@ export const moneyInInput = z.object({
  * it stays; while the bank line still points at it the amount stays too. Categories, who it came
  * from, the date (unless reconciled) and notes can change.
  */
-export async function updateMoneyIn(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof moneyInInput>, override: Override = noOverride) {
+export async function updateMoneyIn(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof moneyInInput>, override: Override = noOverride, version?: number | null) {
   const input = moneyInInput.parse(raw);
   if (input.lines.some((l) => l.kind !== "category")) throw new UserError("Money in is split by category only", "lines");
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = (await tx.query<{ txn_type: string; voided_at: string | null; account_id: string; total_cents: string; from_bank: boolean; categories: boolean }>(
         `select txn_type, voided_at, account_id, total_cents,
                 exists (select 1 from bank_feed_txns f where f.company_id = t.company_id

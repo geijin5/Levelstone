@@ -1,4 +1,5 @@
 import { TYPE_LABEL } from "@/lib/util/txn-labels";
+import { assertVersion } from "./stale";
 import { z } from "zod";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, toScaled, type Entry } from "@/lib/ledger/post";
@@ -451,12 +452,13 @@ const FIXED_WHY = { reconciled: "it's reconciled", bank: "it matches a line on t
  * bank line it was filed or matched from, must still add up to what they did (and a reconciled entry
  * keeps its date). A closed period needs the closing password, for the old date and the new.
  */
-export async function updateJournalEntry(db: DbWithTx, companyId: string, id: string, raw: JournalInput, override: Override = noOverride): Promise<void> {
+export async function updateJournalEntry(db: DbWithTx, companyId: string, id: string, raw: JournalInput, override: Override = noOverride, version?: number | null): Promise<void> {
   const input = journalInput.parse(raw);
   const { lines, dr } = journalLines(input);
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = await lockedForEdit(tx, companyId, id, "journal_entry");
       const had = new Set((await tx.query<{ account_id: string }>(`select account_id from ledger_entries where transaction_id = $1`, [id])).rows.map((r) => r.account_id));
       await checkJournalAccounts(tx, companyId, lines, had);
@@ -528,12 +530,13 @@ export async function createTransfer(db: DbWithTx, companyId: string, raw: Trans
  * change a saved transfer. A transfer filed from a bank line keeps its amount and the accounts its
  * bank lines are on; a reconciled one keeps its date, amount and accounts (the database refuses too).
  */
-export async function updateTransfer(db: DbWithTx, companyId: string, id: string, raw: TransferInput, override: Override = noOverride): Promise<void> {
+export async function updateTransfer(db: DbWithTx, companyId: string, id: string, raw: TransferInput, override: Override = noOverride, version?: number | null): Promise<void> {
   const input = transferInput.parse(raw);
   if (input.fromAccountId === input.toAccountId) throw new UserError("Choose two different accounts", "toAccountId");
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = await lockedForEdit(tx, companyId, id, "transfer");
       const r = await tx.query<{ id: string; account_type: AccountType; is_active: boolean }>(`select id, account_type, is_active from accounts where company_id = $1 and id = any($2::uuid[])`, [companyId, [input.fromAccountId, input.toAccountId]]);
       for (const [aid, field] of [[input.fromAccountId, "fromAccountId"], [input.toAccountId, "toAccountId"]] as const) {

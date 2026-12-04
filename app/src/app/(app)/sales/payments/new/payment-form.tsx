@@ -11,7 +11,7 @@ import { loadOpenInvoices, savePayment, savePaymentEdit } from "../../actions";
 
 /** a saved payment being changed; `open` lists its customer's invoices with this payment taken off them */
 export type PaymentInitial = {
-  id: string; customerId: string; txnDate: string; methodId: string | null; refNo: string; depositId: string; memo: string;
+  id: string; version: number; customerId: string; txnDate: string; methodId: string | null; refNo: string; depositId: string; memo: string;
   amountCents: number; applied: Record<string, number>; open: OpenInvoice[];
   /** in a deposit, from a bank line, or a card payment: amount, account and customer stay */
   lockedReason: string | null;
@@ -100,7 +100,7 @@ export function PaymentForm({
     const over = open.find((i) => (applied[i.id] ?? 0) > i.balance_cents);
     if (over) return setError({ message: `Invoice ${over.doc_number} only has ${formatMoney(over.balance_cents)} left to pay` });
     startTransition(async () => {
-      const r = await (ini ? (p: Parameters<typeof savePayment>[0]) => savePaymentEdit(ini.id, p, needsPassword ? password : null) : savePayment)({
+      const r = await (ini ? (p: Parameters<typeof savePayment>[0]) => savePaymentEdit(ini.id, p, needsPassword ? password : null, ini.version) : savePayment)({
         customerId,
         txnDate,
         paymentMethodId: methodId || null,

@@ -131,10 +131,10 @@ export async function savePayBills(input: z.input<typeof payBillsInput>, closing
 const VIEW: Record<EditablePurchase, string> = { bill: "bills", expense: "expenses", vendor_credit: "vendor-credits" };
 
 /** save changes to a bill, expense (check, card charge) or vendor credit */
-export async function updatePurchaseAction(id: string, kind: EditablePurchase, input: unknown, closingPassword?: string | null): Promise<ActionResult> {
+export async function updatePurchaseAction(id: string, kind: EditablePurchase, input: unknown, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updatePurchase(db, companyId, id, kind, input, override);
+    await updatePurchase(db, companyId, id, kind, input, override, version);
   } catch (e) {
     return toResult(e);
   }
@@ -143,11 +143,11 @@ export async function updatePurchaseAction(id: string, kind: EditablePurchase, i
 }
 
 /** change money in from a bank line, split by category: a card credit, or a bank deposit filed from the statement */
-export async function saveMoneyInEdit(id: string, input: z.input<typeof moneyInInput>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveMoneyInEdit(id: string, input: z.input<typeof moneyInInput>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   let type: string | undefined;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateMoneyIn(db, companyId, id, input, override);
+    await updateMoneyIn(db, companyId, id, input, override, version);
     type = (await db.query<{ txn_type: string }>(`select txn_type from transactions where id = $1 and company_id = $2`, [id, companyId])).rows[0]?.txn_type;
   } catch (e) {
     return toResult(e);
@@ -157,10 +157,10 @@ export async function saveMoneyInEdit(id: string, input: z.input<typeof moneyInI
 }
 
 /** change a saved bill payment */
-export async function saveBillPaymentEdit(id: string, input: z.input<typeof billPaymentEdit>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveBillPaymentEdit(id: string, input: z.input<typeof billPaymentEdit>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateBillPayment(db, companyId, id, input, override);
+    await updateBillPayment(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }

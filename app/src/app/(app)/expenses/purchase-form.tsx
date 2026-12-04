@@ -30,7 +30,7 @@ export type PurchaseFormData = {
 
 /** a saved document being edited: what the form starts from */
 export type PurchaseInitial = {
-  id: string; vendorId: string | null; termsId: string | null; txnDate: string; dueDate: string | null; docNumber: string;
+  id: string; version: number; vendorId: string | null; termsId: string | null; txnDate: string; dueDate: string | null; docNumber: string;
   payFromId: string | null; asCheck: boolean; methodId: string | null; note: string;
   cats: { accountId: string; description: string; amountCents: number }[];
   items: { itemId: string; description: string; qty: string; rateCents: string | null }[];
@@ -158,13 +158,13 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
     start(async () => {
       let r: ActionResult | undefined;
       if (ini && moneyIn) {
-        r = await saveMoneyInEdit(ini.id, { payeeId: vendorId, txnDate, refNo: docNumber.trim() || null, privateNote: note, lines: lines.map((l) => ({ kind: "category" as const, accountId: l.accountId!, description: l.description, amountCents: l.amountCents! })) }, pw);
+        r = await saveMoneyInEdit(ini.id, { payeeId: vendorId, txnDate, refNo: docNumber.trim() || null, privateNote: note, lines: lines.map((l) => ({ kind: "category" as const, accountId: l.accountId!, description: l.description, amountCents: l.amountCents! })) }, pw, ini.version);
       } else if (ini) {
         const k = kind === "credit" ? "vendor_credit" : kind as "bill" | "expense";
         const input = kind === "bill" ? { vendorId, txnDate, dueDate: effectiveDue, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : kind === "credit" ? { vendorId, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
-        r = await updatePurchaseAction(ini.id, k, input, pw);
+        r = await updatePurchaseAction(ini.id, k, input, pw, ini.version);
       } else if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw);
       else if (kind === "credit") r = await saveVendorCredit({ vendorId: vendorId!, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }, pw);
       else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw);

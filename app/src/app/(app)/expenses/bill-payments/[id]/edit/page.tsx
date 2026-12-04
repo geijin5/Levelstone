@@ -54,7 +54,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       bills={bills}
       payFrom={payFrom.map((a) => ({ id: a.id, name: a.name, isCard: a.account_type === "credit_card" }))}
       methods={methods.map((m) => ({ id: m.id, name: m.name }))}
-      initial={{ accountId: t.account_id ?? "", txnDate: t.txn_date, methodId: flags.payment_method_id, checkNo: t.doc_number ?? "", memo: t.private_note ?? "", lockedReason }}
+      initial={{ version: t.version, accountId: t.account_id ?? "", txnDate: t.txn_date, methodId: flags.payment_method_id, checkNo: t.doc_number ?? "", memo: t.private_note ?? "", lockedReason }}
       today={today}
     />
   );

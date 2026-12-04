@@ -50,6 +50,7 @@ export async function EditSale({ id, kind }: { id: string; kind: Kind }) {
       savedNotice={null}
       initial={{
         id: t.id,
+        version: t.version,
         customerId: t.contact.id,
         termsId: null,
         txnDate: t.txn_date,

@@ -126,6 +126,21 @@ describe("edit a transfer", () => {
     expect(await trialBalance()).toBe(0);
   });
 
+  it("a save from an out-of-date form is refused (BUG-027): someone else's change isn't quietly undone", async () => {
+    const id = await createTransfer(db, co, { fromAccountId: checking, toAccountId: savings, amountCents: 2000, txnDate: "2026-11-27", memo: "start" });
+    const opened = (await txn(id)).version;
+    // tab one saves first
+    await updateTransfer(db, co, id, { fromAccountId: checking, toAccountId: savings, amountCents: 2000, txnDate: "2026-11-27", memo: "tab one" }, undefined, opened);
+    // tab two still has the version it opened
+    await expect(updateTransfer(db, co, id, { fromAccountId: checking, toAccountId: savings, amountCents: 2500, txnDate: "2026-11-27", memo: "start" }, undefined, opened)).rejects.toThrow(/changed since you opened it/);
+    expect(await txn(id)).toMatchObject({ total_cents: 2000, private_note: "tab one", version: opened + 1 });
+    // the same check guards every edit service; one more kind for good measure
+    const je = await createJournalEntry(db, co, { txnDate: "2026-11-27", lines: [dr(meals, 100), cr(checking, 100)] });
+    const v = (await txn(je)).version;
+    await updateJournalEntry(db, co, je, { txnDate: "2026-11-27", lines: [dr(meals, 200), cr(checking, 200)] }, undefined, v);
+    await expect(updateJournalEntry(db, co, je, { txnDate: "2026-11-27", lines: [dr(meals, 300), cr(checking, 300)] }, undefined, v)).rejects.toThrow(/changed since you opened it/);
+  });
+
   it("from a bank line: the amount and that bank's side stay; the other account and date can change", async () => {
     const line = await bankLine(checking, "11/22/2026,MOVE TO SAVINGS,-300.00");
     const id = await addFromFeed(db, co, line.id, { splits: [{ accountId: savings, amountCents: 30000 }] });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertVersion } from "./stale";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, postPayment } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
@@ -68,7 +69,7 @@ async function release(tx: Queryable, id: string, linkType: string): Promise<voi
 // ---------------------------------------------------------------------------
 
 /** change a received payment: date, method, reference, amount, where it went, and which invoices it pays */
-export async function updatePayment(db: DbWithTx, companyId: string, id: string, raw: PaymentInput, override: Override = noOverride): Promise<void> {
+export async function updatePayment(db: DbWithTx, companyId: string, id: string, raw: PaymentInput, override: Override = noOverride, version?: number | null): Promise<void> {
   const input = paymentInput.parse(raw);
   const apps = input.applications.filter((a) => a.amountCents > 0);
   const applied = apps.reduce((s, a) => s + a.amountCents, 0);
@@ -77,6 +78,7 @@ export async function updatePayment(db: DbWithTx, companyId: string, id: string,
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = await current(tx, companyId, id, "payment", "payment");
       guardMoved(cur, input.amountCents, input.depositToAccountId, "invoices it pays");
       if ((cur.deposit_date || cur.from_bank || cur.clearing) && cur.contact_id !== input.customerId) throw new UserError("This payment is tied to a deposit, bank line or card payment, so its customer can't change", "customerId");
@@ -135,7 +137,7 @@ export const billPaymentEdit = z.object({
 });
 
 /** change a bill payment: its date, account, check number, and how much goes to each of the vendor's bills */
-export async function updateBillPayment(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof billPaymentEdit>, override: Override = noOverride): Promise<void> {
+export async function updateBillPayment(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof billPaymentEdit>, override: Override = noOverride, version?: number | null): Promise<void> {
   const input = billPaymentEdit.parse(raw);
   const rows = input.bills.filter((b) => b.payCents > 0);
   if (new Set(rows.map((r) => r.billId)).size !== rows.length) throw new UserError("A bill is listed twice", "bills");
@@ -144,6 +146,7 @@ export async function updateBillPayment(db: DbWithTx, companyId: string, id: str
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = await current(tx, companyId, id, "bill_payment", "bill payment");
       guardMoved(cur, total, input.paymentAccountId, "bills it pays");
       const acct = (await tx.query<{ account_type: string }>(`select account_type from accounts where id = $1 and company_id = $2 and is_active`, [input.paymentAccountId, companyId])).rows[0];
@@ -195,12 +198,13 @@ export const depositEdit = z.object({
 });
 
 /** change a deposit: its date, bank account, memo, and which waiting payments are in it */
-export async function updateDeposit(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof depositEdit>, override: Override = noOverride): Promise<void> {
+export async function updateDeposit(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof depositEdit>, override: Override = noOverride, version?: number | null): Promise<void> {
   const input = depositEdit.parse(raw);
   const ids = [...new Set(input.itemIds)];
   await db.transaction(async (tx) => {
     try {
       await override(tx);
+      await assertVersion(tx, companyId, id, version);
       const cur = await current(tx, companyId, id, "deposit", "deposit");
       // a deposit filed from a bank line is split by category, not made of payments: it has its own editor
       if ((await tx.query(`select 1 from transaction_lines where transaction_id = $1 and line_kind = 'category' limit 1`, [id])).rows.length) {

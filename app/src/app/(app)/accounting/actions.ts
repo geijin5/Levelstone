@@ -88,10 +88,10 @@ export async function saveTransfer(input: TransferInput, closingPassword?: strin
 }
 
 /** S35 edit: rewrite a saved entry, then back to its page */
-export async function saveJournalEdit(id: string, input: JournalInput, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveJournalEdit(id: string, input: JournalInput, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateJournalEntry(db, companyId, id, input, override);
+    await updateJournalEntry(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }
@@ -99,10 +99,10 @@ export async function saveJournalEdit(id: string, input: JournalInput, closingPa
 }
 
 /** S36 edit */
-export async function saveTransferEdit(id: string, input: TransferInput, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveTransferEdit(id: string, input: TransferInput, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateTransfer(db, companyId, id, input, override);
+    await updateTransfer(db, companyId, id, input, override, version);
   } catch (e) {
     return toResult(e);
   }

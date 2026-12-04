@@ -53,6 +53,7 @@ export async function EditPurchase({ id, kind: asked }: { id: string; kind: Purc
       savedNotice={null}
       initial={{
         id: t.id,
+        version: t.version,
         vendorId: t.contact.id || null,
         termsId: t.terms_id,
         txnDate: t.txn_date,

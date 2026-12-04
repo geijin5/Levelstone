@@ -282,13 +282,15 @@ export type TxnDetail = {
   bill_email: string[] | null;
   links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number; direction: "in" | "out" }[];
   is_overdue: boolean;
+  /** bumped by every edit; an edit form sends it back so a save over someone else's change is refused */
+  version: number;
 };
 
 export async function getTransaction(db: Queryable, companyId: string, id: string, today: string): Promise<TxnDetail | null> {
   const h = await db.query<Omit<TxnDetail, "contact" | "lines" | "links"> & { contact_id: string; display_name: string; emails: string[]; billing_address: Record<string, string> }>(
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date,
             case when t.voided_at is not null then 'voided' else t.status end as status,
-            t.total_cents, t.balance_cents, t.customer_memo, t.private_note,
+            t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
             t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue

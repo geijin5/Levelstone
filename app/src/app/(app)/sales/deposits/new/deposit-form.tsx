@@ -7,7 +7,7 @@ import {
 import { saveDeposit, saveDepositEdit } from "../../actions";
 
 /** a saved deposit being changed: its own payments are in `pending` too, ticked */
-export type DepositInitial = { id: string; accountId: string; txnDate: string; memo: string; itemIds: string[]; lockedReason: string | null };
+export type DepositInitial = { id: string; version: number; accountId: string; txnDate: string; memo: string; itemIds: string[]; lockedReason: string | null };
 
 export type Pending = { id: string; kind: string; number: string | null; date: string; customer: string | null; method: string | null; cents: number };
 
@@ -38,7 +38,7 @@ export function DepositForm({ pending, banks, today, initial }: { pending: Pendi
     if (chosen.size === 0) return setError({ message: ini ? "Keep at least one payment in the deposit. To undo it altogether, void it." : "Tick the payments that went into this deposit" });
     start(async () => {
       const input = { accountId, txnDate: date, memo, itemIds: [...chosen] };
-      const r = ini ? await saveDepositEdit(ini.id, input, needsPassword ? password : null) : await saveDeposit(input, needsPassword ? password : null);
+      const r = ini ? await saveDepositEdit(ini.id, input, needsPassword ? password : null, ini.version) : await saveDeposit(input, needsPassword ? password : null);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });

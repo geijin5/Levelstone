@@ -47,7 +47,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       today={today}
       banks={accounts.filter((a) => a.account_type === "bank").map((a) => ({ id: a.id, name: a.name }))}
       pending={pending.map((p) => ({ id: p.id, kind: TYPE_LABEL[p.txn_type] ?? p.txn_type, number: p.doc_number, date: p.txn_date, customer: p.contact, method: p.method, cents: p.total_cents }))}
-      initial={{ id: t.id, accountId: t.account_id ?? "", txnDate: t.txn_date, memo: t.private_note ?? "", itemIds: mine, lockedReason }}
+      initial={{ id: t.id, version: t.version, accountId: t.account_id ?? "", txnDate: t.txn_date, memo: t.private_note ?? "", itemIds: mine, lockedReason }}
     />
   );
 }

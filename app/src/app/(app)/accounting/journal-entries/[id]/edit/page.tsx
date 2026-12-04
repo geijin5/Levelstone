@@ -46,6 +46,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       savedNumber={null}
       initial={{
         id: t.id,
+        version: t.version,
         txnDate: t.txn_date,
         docNumber: t.doc_number ?? "",
         memo: t.private_note ?? "",

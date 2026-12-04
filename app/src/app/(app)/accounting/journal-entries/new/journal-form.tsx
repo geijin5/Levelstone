@@ -14,7 +14,7 @@ const blank = (): Line => ({ key: ++k, accountId: null, debit: null, credit: nul
 
 /** a saved entry being edited */
 export type JournalInitial = {
-  id: string; txnDate: string; docNumber: string; memo: string; isAdjusting: boolean;
+  id: string; version: number; txnDate: string; docNumber: string; memo: string; isAdjusting: boolean;
   lines: { accountId: string; debit: number | null; credit: number | null; description: string; contactId: string | null }[];
   /** why some of it can't change (reconciled, or from a bank line), or null */
   lockedReason: string | null;
@@ -59,7 +59,7 @@ export function JournalForm({ accounts, contacts, today, savedNumber, initial }:
     };
     const pw = needsPassword ? closingPassword : null;
     start(async () => {
-      const r = ini ? await saveJournalEdit(ini.id, input, pw) : await saveJournalEntry(input, then, pw);
+      const r = ini ? await saveJournalEdit(ini.id, input, pw, ini.version) : await saveJournalEntry(input, then, pw);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });

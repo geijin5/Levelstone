@@ -38,7 +38,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       accounts={accounts.filter((a) => (a.is_active && TRANSFER_TYPES.has(a.account_type)) || a.id === ids.account_id || a.id === ids.to_account_id).map((a) => ({ id: a.id, name: a.name, balance_cents: a.balance_cents }))}
       today={today}
       initial={{
-        id: t.id, fromId: ids.account_id, toId: ids.to_account_id, amountCents: t.total_cents, txnDate: t.txn_date, memo: t.private_note ?? "",
+        id: t.id, version: t.version, fromId: ids.account_id, toId: ids.to_account_id, amountCents: t.total_cents, txnDate: t.txn_date, memo: t.private_note ?? "",
         lockedReason,
         // reconciled: the database keeps both accounts, the amount and the date
         fixedAccountIds: reconciled ? [ids.account_id, ids.to_account_id] : fixedIds,

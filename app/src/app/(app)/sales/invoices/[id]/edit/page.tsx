@@ -26,6 +26,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       data={data}
       initial={{
         id: t.id,
+        version: t.version,
         customerId: t.contact.id,
         termsId: t.terms_id,
         txnDate: t.txn_date,

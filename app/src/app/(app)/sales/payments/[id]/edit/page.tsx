@@ -69,6 +69,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       presetOpen={[]}
       initial={{
         id: t.id,
+        version: t.version,
         customerId: t.contact.id,
         txnDate: t.txn_date,
         methodId: flags.payment_method_id,

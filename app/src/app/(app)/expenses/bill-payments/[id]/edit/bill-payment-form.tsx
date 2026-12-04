@@ -18,7 +18,7 @@ export function BillPaymentForm({
   bills: EditableBill[];
   payFrom: { id: string; name: string; isCard: boolean }[];
   methods: { id: string; name: string }[];
-  initial: { accountId: string; txnDate: string; methodId: string | null; checkNo: string; memo: string; lockedReason: string | null };
+  initial: { version: number; accountId: string; txnDate: string; methodId: string | null; checkNo: string; memo: string; lockedReason: string | null };
   today: string;
 }) {
   const locked = !!initial.lockedReason;
@@ -49,7 +49,7 @@ export function BillPaymentForm({
       const r = await saveBillPaymentEdit(id, {
         paymentAccountId: accountId, txnDate: date, paymentMethodId: methodId || null, checkNo: checkNo.trim() || null, memo: memo || null,
         bills: Object.entries(pay).filter(([, c]) => c > 0).map(([billId, payCents]) => ({ billId, payCents })),
-      }, needsPassword ? password : null);
+      }, needsPassword ? password : null, initial.version);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
