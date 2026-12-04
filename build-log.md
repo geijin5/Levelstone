@@ -113,3 +113,29 @@ Tests: 11 new browser tests (`e2e/m4-purchases.spec.ts`), 15 new unit tests; 149
 tests pass.
 
 Must-haves: 25 of 46 done (was 21), 2 more partial. Parity 45.1 (was 37.7).
+
+## M5 banking from files (/replica-build, 2026-12-03)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S07 upload | 2026-12-03 | done | saved column mappings per bank, files over 3 MB | CSV is read in the browser so the column picker shows a live preview of what will be imported; the server reads the file again and never trusts the preview. Duplicates are counted per (day, amount, text), not just looked up, so two identical $5 coffees on one day both stay while a re-import adds nothing, and the same lines from a CSV and an OFX file aren't doubled |
+| S05 bank transactions | 2026-12-03 | done | find-match by date range or amount search, reconciled-line lock (comes with S10), attachments from the row | a line becomes an expense, card charge, deposit, card credit (new type) or transfer by reusing the purchase engine inside the same database transaction; a database trigger sends a line back to For review when its transaction is voided or deleted from anywhere, so the bank and the books can't silently disagree; matching to an open invoice or bill records the payment for it, and Undo removes that payment |
+| S08 rules | 2026-12-03 | done | rules on the memo or by payee list, a "test this rule" preview, copy a rule | an auto-add rule that hits a closed period mustn't fail the whole import: each runs in a savepoint and falls back to a suggestion |
+
+Suggestions, in order: the first rule that fits, then a transaction already in the books for the same
+amount within 10 days, then an open invoice or bill for that amount, then the other side of a
+transfer in another account, then the category this payee was filed under last time.
+
+Also: "Card credit" (a refund on a card) is a new transaction type with its own view, list entry and
+void; deposits show their category lines; `txnHref` moved next to the labels so client screens can
+link to transactions. The seed script runs with the server export condition (the file store is
+server-only).
+
+Seed: a Rideshare rule; a month of checking lines (bill payments, a check, parking, a transfer, a
+deposit, interest) and card lines (two subscriptions, a purchase and its return); one line filed,
+one excluded.
+
+Tests: 11 new browser tests (`e2e/m5-banking.spec.ts`), 28 new unit tests (`test/bank-parse.test.ts`,
+`test/banking.test.ts`).
+
+Must-haves: 31 of 46 done (was 25). Parity 53.5 (was 45.1).

@@ -32,12 +32,12 @@ Bill entry with category and item lines,expenses,must,yes,partial,"S30 F08; buil
 Pay bills in a batch,expenses,must,yes,yes,"S31 F08; build: tick bills across vendors, one payment per vendor, part payments, vendor credits used first (oldest), numbered checks in sequence, warning when it's more than the bank balance in your books, overpay refused"
 Vendor credit,expenses,must,yes,yes,"S33; build: category and product lines; applied from its page, the vendor page, or automatically in Pay bills"
 Attach files to transactions,expenses,must,yes,partial,"S52; build: drop zone on every saved purchase, list with download and remove, Attachments page with unlinked uploads and delete; type checked by file bytes in the browser and again on the server, 25 MB cap; local disk in dev, your Supabase Storage bucket in production. Missing: attach on sales forms and while filling a form, signed direct uploads past Vercel's 4.5 MB request limit"
-Bank transactions screen For review Categorized Excluded,banking,must,yes,no,S05 F02
-Import bank transactions from CSV QFX OFX,banking,must,yes,no,S07; phase 1 bank source
-Categorize transaction with split,banking,must,yes,no,F02
-Match bank line to existing invoice payment bill or deposit,banking,must,yes,no,F02 F05; hard part 2
-Dedupe re-imported bank lines,banking,must,yes,no,hard part 2
-Bank rules with conditions priority and auto-confirm,banking,must,yes,no,S08 F03
+Bank transactions screen For review Categorized Excluded,banking,must,yes,yes,"S05 F02; build: account cards (bank balance from OFX, book balance, count to review), three tabs, search, batch accept/exclude/restore, row editor, phone layout"
+Import bank transactions from CSV QFX OFX,banking,must,yes,yes,"S07; build: CSV (header or not, one or two amount columns, date order, decimal comma, card sign flip) with a live preview; QFX/OFX/QBO (SGML and XML) with the bank balance; 3 MB cap; the file is kept"
+Categorize transaction with split,banking,must,yes,yes,"F02; build: payee, one or many categories that must add up, memo; becomes an expense, card charge, deposit or card credit; a bank or card category records a transfer and files the other account's line too"
+Match bank line to existing invoice payment bill or deposit,banking,must,yes,yes,"F02; build: suggested when amount and account fit within 10 days; one or several transactions that add up; or an open invoice or bill, which records the payment; voiding or deleting a matched transaction anywhere sends the line back"
+Dedupe re-imported bank lines,banking,must,yes,yes,"build: by date, amount and description counted per day, so two identical coffees survive and the same lines from a CSV and an OFX file are one; bank IDs when the file has them"
+Bank rules with conditions priority and auto-confirm,banking,must,yes,yes,"S08 F03; build: description and amount conditions (all or any), money in or out, chosen accounts, category with percent splits, payee, memo, or exclude; order up and down; auto-add (skipped, left as a suggestion, in a closed period); saving re-runs it on lines waiting"
 Reconcile account to statement with difference to zero,banking,must,yes,no,S10 S11 F10
 Reconciliation report and history,banking,must,yes,no,S12
 Profit and loss report (cash and accrual),reports,must,yes,partial,S40 F11; build: accrual only; cash basis in M6
