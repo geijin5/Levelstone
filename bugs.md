@@ -1,13 +1,13 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
-| S2 | 1 | 1 | 0 |
-| S3 | 13 | 13 | 0 |
-| S4 | 6 | 6 | 0 |
+| S2 | 2 | 2 | 0 |
+| S3 | 15 | 15 | 0 |
+| S4 | 7 | 7 | 0 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -285,12 +285,57 @@ Actual: no link. Workaround: Banking → Rules → New rule, and type the words 
 Evidence: e2e F03-H1.
 Status: fixed in fc1a855. "Make a rule" in the line editor opens the rule form with the description as a "contains" condition, its payee as the name, and money in or out set.
 
+### BUG-021: An earlier reconciliation's report changes after later ones
+
+Severity: S2
+Found: 2026-12-03 (M6).
+Steps: reconcile January with a cheque left outstanding; reconcile February, ticking that cheque; enter a new line dated in January; open January's report.
+Expected: January's report shows what was outstanding when January was finished: the cheque, and nothing entered afterwards.
+Actual: the cheque is gone from "Not yet cleared" (it's reconciled now), and the line entered later shows up instead. The report is the record you'd hand an accountant, and it silently rewrote itself; there's no workaround.
+Evidence: unit `reconcile.test.ts` "BUG-021" (fails on 4d5276f, passes after the fix).
+Status: fixed in b9859f7. Outstanding lines are now those in the books when it was finished, dated on or before the statement, not reconciled before it; lines a later reconciliation cleared still count.
+
+### BUG-022: Long account names push the S10 account cards off a phone screen
+
+Severity: S3
+Found: 2026-12-03 (M6).
+Steps: add a bank account with a 60-character name, open Reconcile at 390px.
+Expected: the name is cut short with an ellipsis; the card fits.
+Actual: every card in "Your accounts" grows to the long name's width; dates and balances fall off the right edge and the page scrolls sideways.
+Evidence: e2e F10-E6.
+Status: fixed in b9859f7 (grid items can shrink, so the name truncates).
+
+### BUG-023: The date inside a status pill fails colour contrast
+
+Severity: S3
+Found: 2026-12-03 (M6), but the pill dates from M4 (Expenses "Overdue · due …" uses it too).
+Steps: open Reconciliation history at 1440px (the Status column shows), run axe.
+Expected: no contrast failures.
+Actual: "serious color-contrast" on the faded "· date" part of each pill. The 390px scans missed it because the column is hidden there.
+Evidence: e2e F10-N3 (axe at 1440px as a reports-only member).
+Status: fixed in b9859f7 (no fading; normal weight sets it apart instead).
+
+### BUG-024: A ledger link with an unknown account shows an empty report
+
+Severity: S4
+Found: 2026-12-03 (M6).
+Steps: open `/reports/general-ledger?account=` with an id that isn't one of your accounts (an old bookmark, a deleted account, someone else's link).
+Expected: the whole general ledger.
+Actual: an empty "No entries in this period", which reads as if the books are empty.
+Evidence: e2e F11-N4, unit `report-detail.test.ts` "general ledger links".
+Status: fixed in b9859f7.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
 - Slow network / offline behaviour of Save (manual M-6). Double clicks were safe in every test.
 - A real screen reader pass (M-5): axe is clean, but axe doesn't catch announcement order.
 - Two people editing the same invoice at once: the later Save wins without a warning. QuickBooks behaves much the same; worth a "changed since you opened it" check later.
+- Reconcile: ticking two lines quickly and having the first save fail puts the screen back to before the first tick, briefly un-showing the second (it is saved; a refresh shows it).
+- Aging dates credit applications by the credit's own date, so a credit applied later counts as applied early on an aging run in between. Customer overpayments (money not applied to any invoice) aren't on A/R aging.
+- Cash-basis P&L: journal entries that touch A/R or A/P are left out entirely, and applied credits aren't re-timed (said in the footnote). Compare with an accountant's cash-basis numbers on real books.
+- Drill-down from a cash-basis P&L opens the general ledger, which is always as posted (accrual), so the amounts differ from the row clicked. The footnote says so; a cash-basis transaction list would be better.
+- Undo is limited to admins and accountants; QuickBooks limits it to accountants. Decide which you want.
 - Invoice email rate limit counts sends, not recipients (100 sends × up to 5 addresses an hour). Fine for real use; tighten if abuse shows up.
 - PDF: a 60-character customer name with no spaces in the Bill to block may run past its column (the line wrapper handles descriptions; the address block wasn't checked). Manual M-10.
 - Sign-in rate limit by IP (30 per 15 min) would also hit people behind one office NAT. Not a bug yet; revisit with 2FA.
