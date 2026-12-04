@@ -4,6 +4,8 @@ import path from "node:path";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
+  // bank statements (S07) are sent as text through a server action; they are capped at 3 MB in the service
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },
