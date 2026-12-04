@@ -53,8 +53,10 @@ export async function generalLedger(db: Queryable, companyId: string, opts: { fr
             coalesce(c.display_name, tc.display_name) as contact, coalesce(l.memo, t.private_note) as memo, l.debit_cents, l.credit_cents
        from ledger_entries l join transactions t on t.id = l.transaction_id
        left join contacts c on c.id = l.contact_id left join contacts tc on tc.id = t.contact_id
+       left join transaction_lines tl on tl.id = l.transaction_line_id
       where l.company_id = $1 and l.txn_date between $2::date and $3::date and ($4::uuid is null or l.account_id = $4)
-      order by l.txn_date, t.created_at, l.id
+      -- a document's lines in the order they were typed (its own totals after them), so the running balance is the same every time
+      order by l.txn_date, t.created_at, t.id, tl.line_no nulls last, l.id
       limit ${GL_LINE_LIMIT + 1}`,
     [companyId, from, to, opts.accountId ?? null],
   )).rows;

@@ -63,6 +63,18 @@ describe("general ledger", () => {
     const nextYear = await generalLedger(db, co, { from: "2027-01-01", to: "2027-01-31", accountId: income, fiscalStartMonth: 1 });
     expect(nextYear.accounts[0].opening_cents).toBe(0);
   });
+
+  it("lists one document's lines in the order they were typed, every time", async () => {
+    // eight lines on one invoice, in books of their own; ledger ids are random, so a sort by id would shuffle them
+    const own = await createCompany(db, { name: "Line Order Books", timezone: "America/Chicago" });
+    const inc = (await db.query<{ id: string }>(`select id from accounts where company_id = $1 and name = 'Service income'`, [own])).rows[0].id;
+    const who = await createContact(db, own, { kind: "customer", displayName: "Line Order Co" });
+    const item = await createItem(db, own, { name: "Hours", type: "service", unitPriceCents: 100, incomeAccountId: inc });
+    const lines = Array.from({ length: 8 }, (_, i) => ({ itemId: item, qty: "1", rateCents: String(100 * (i + 1)), description: `Line ${i + 1}` }));
+    await createInvoice(db, own, { customerId: who, txnDate: "2026-09-09", dueDate: "2026-09-09", lines });
+    const gl = await generalLedger(db, own, { from: "2026-09-09", to: "2026-09-09", accountId: inc, fiscalStartMonth: 1 });
+    expect(gl.accounts[0].lines.map((l) => l.credit_cents)).toEqual([100, 200, 300, 400, 500, 600, 700, 800]);
+  });
 });
 
 describe("trial balance", () => {
