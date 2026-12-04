@@ -1,27 +1,28 @@
 # Parity
 
-Ledger (working name) against QuickBooks Online. Measured 2026-12-03 by /replica-diff at commit 5aff0c3, after M6 (reconcile and reports) and its test pass.
+Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit 361710f, after edit after saving (top-five item 1 from the M6 run).
 
-Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5.
+Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6.
 
 ## Verdict: not shippable
 
-**Overall 63.8 / 100.** This is the feature score alone. There's still no layout score (see below).
+**Overall 64.5 / 100.** That's the feature score alone. There's still no layout score (see below).
 
-- **Must-haves:** 37 of 46 done, the other 9 partly done, none left unstarted. Any must-have that isn't done means not shippable.
-- **Bugs:** none open. `bugs.md` lists 24 found and 24 fixed: 2 S2, 15 S3, 7 S4. M6 testing found 4:
-  - BUG-021 (S2): an old reconciliation report rewrote itself after later reconciliations.
-  - BUG-022 (S3): long names overflowed the S10 cards on a phone.
-  - BUG-023 (S3): a contrast failure in the status pill, there since M4.
-  - BUG-024 (S4): a ledger link with an unknown account showed an empty report.
-- **Tests:** all pass.
-  - 232 browser tests, in Edge at 1440px and 390px wide, now including reports-only and standard members. Every screen gets an axe scan, and any console or server error fails the test.
-  - 146 unit tests.
-  - One keyboard test (F08-E9) failed once in the full run. The cause was the test typing faster than the vendor list could close, not the app. It's fixed and passed 10 times in a row.
-- **In plain terms:** the month-end routine now works.
-  - Upload the month, file the lines, then reconcile against the statement. Lines already matched come ticked.
-  - Hand your accountant the reconciliation report, the P&L on either basis, the balance sheet, the general ledger, the trial balance and both agings. Each exports to CSV and prints to PDF.
-  - What keeps it from shipping now is nine half-finished must-haves. Most of them are editing documents after saving, and finishing touches on sales.
+- **Must-haves:** 38 of 46 are done. The other 8 are partly done, and none are unstarted.
+- **Bugs:** none open. `bugs.md` lists 25 found and 25 fixed: 2 S2, 15 S3, 8 S4. This run found one:
+  - **BUG-025 (S4).** In the general ledger, two lines of one document could swap places from run to run, so the running balance between them changed. Totals were always right.
+  - The pixel regression caught it. The fix is in b572622, and a unit test now enters eight lines and checks their order.
+- **F02-E5 is solved, and it was the test, not the app.** It's the bank test that failed in three full runs and passed alone.
+  - A purchases test added today leaves an open $9.00 bill. F02-E5's bank line was also $9.00, so the app rightly offered it as a payment on that bill.
+  - Running the two specs in order reproduced it every time.
+  - The five tests that file a line as an expense now choose "Add as an expense" first.
+- **Tests:**
+  - 168 unit tests pass.
+  - The browser suite: 246 of 247 passed in the full run, in Edge at 1440px and 390px. The one failure was F02-E5. After the fix, the two specs that clashed pass 29 of 29 run together in order. I didn't re-run the whole browser suite after the fix.
+- **In plain terms:** every sales and purchase document can now be opened and corrected after saving:
+  - invoices, sales receipts, credit memos, payments and deposits;
+  - bills, expenses, checks, card charges, vendor credits and bill payments.
+  The books, balances and links follow. Reconciled, deposited and bank-matched documents keep what they must, and the form says why. Only journal entries, transfers and card credits still have to be voided and entered again.
 
 ## Feature score
 
@@ -29,14 +30,14 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 - Weights are must 3, should 2, could 1. A partly done feature counts half.
 - The 12 `skip` rows (payroll, banking licence, Intuit's own data and partners) are left out.
 
-| area | score | features | since M5 |
+| area | score | features | since M6 |
 | --- | ---: | ---: | --- |
 | onboarding | 100.0 | 2 | — |
-| banking | 86.1 | 14 | +36.1 (reconcile, report and history, save and resume, undo, adjustment) |
-| accounting | 81.1 | 13 | — |
-| expenses | 75.0 | 8 | — |
-| reports | 69.6 | 10 | +42.3 (GL, transaction detail, trial balance, aging, cash basis, drill-down, export) |
-| sales | 61.2 | 23 | — |
+| banking | 86.1 | 14 | — |
+| expenses | 82.5 | 8 | +7.5 (bill entry done: saved bills can be edited) |
+| accounting | 81.1 | 13 | — (void and delete is still partly done; see below) |
+| reports | 69.6 | 10 | — |
+| sales | 61.2 | 23 | — (sales receipts and credit memos were already counted as built; editing them finished their notes, not their rows) |
 | dashboard | 33.3 | 2 | — |
 | navigation | 25.0 | 2 | — |
 | settings | 20.0 | 6 | — |
@@ -44,49 +45,50 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 | mobile | 0.0 | 5 | — |
 | inventory, time, projects | 0.0 | 5 | (could-haves) |
 
-Banking stops at 86 because of the live bank connection, receipt capture, and the warning when a reconciled transaction is opened (that one is half done: changes are refused on save). The trial balance is a new `could` row, built alongside the ledger.
+**Why so little movement for so much work:** edit after saving touched 11 document types, but most of that work sits inside one must-have row, "void and delete transactions". That row stays partly done until journal entries, transfers and card credits can be edited too. Bill entry is the one row this work finished.
 
-### Must-haves not done (9), all partly done, in build order
+### Must-haves not done (8), all partly done, in build order
 
 - **Accounting:**
-  - Only invoices can be edited after saving. Everything else is voided and entered again.
+  - Journal entries, transfers and card credits can't be edited after saving.
   - The account register has no edit-in-place row.
   - Customer and vendor opening balances have to be entered as open invoices and bills.
   - There's one starter chart of accounts, not one per industry.
 - **Expenses:**
-  - A saved bill can't be edited.
-  - Files can't be attached on sales forms, and files over 4.5 MB need direct uploads on Vercel.
+  - Files can't be attached on sales forms.
+  - Files over 4.5 MB need direct uploads on Vercel.
 - **Sales:**
   - Invoices have no draft status.
   - Customers can't be marked tax-exempt.
   - The invoice PDF prints emoji and non-Latin text as "?".
 
-Should-haves and could-haves still missing: 27. They're listed in `features.csv` and in the output of `python parity.py features.csv`.
+27 should-haves and could-haves are still missing. They're listed in `features.csv` and in the output of `python parity.py features.csv`.
 
 ## Layout score: not measured
 
-`replica/screens/` still holds only its README. With nothing of the original to compare against, there's no layout score. To get one:
-1. Take screenshots by hand of the original's public pages (app store screenshots, help-article images) or of your own account. Don't script or scrape them.
-2. Use 1440×900 and 390×844.
-3. Name them by screen ID (`S11.png`, `S11-390.png`).
-4. Run /replica-diff again.
+`replica/screens/` still holds only its README, so there's nothing of the original to compare against. To get a layout score, capture by hand the original's public pages or your own account. Don't script or scrape them. Use 1440×900 and 390×844, named by screen ID (`S11.png`, `S11-390.png`), then run /replica-diff again.
 
-S11 (the reconcile workspace) and S40 (a report) are now the most useful to capture.
+**Clone regression.** `clone-screens/` holds 130 shots across 36 screen IDs. This run added 8, the edit forms at both widths:
+- S24-edit (payment)
+- S30-edit (bill)
+- S31-edit (bill payment)
+- S32-edit (expense)
 
-**Clone regression.** `clone-screens/` now holds 64 screens and states, each at two widths. M6 added 13:
-- S10, S11, the S11 finish dialog, S12 and the S12 report.
-- Five more S40 reports: general ledger, trial balance, A/R aging, A/P aging detail, and the cash-basis P&L.
+I compared every older shot with the post-M6 set (fc88000), pixel by pixel:
 
-I compared every older shot against the set from after M5, pixel by pixel:
-- **S39 and S40 (87 to 98.6).** These changed on purpose. More reports are built, and the report page has new options, export and print, and links on account rows. S40 at 390px is 13% taller because of the options row. Diff: `diffs/regress-M6-S40-390.png`.
-- **S32 expenses list (98.6) and S21 view at 390px (99.9).** The date inside the status pill (BUG-023) moved the status column about a pixel. The data is the same. Diff: `diffs/regress-M6-S32-list.png`.
-- **S46 audit log (88.5 at 390px).** The same ordering shuffle as last time: rows written in the same second come back in a different order. Still on the to-check list. Diff: `diffs/regress-M6-S46-390.png`.
-- **The stub page.** The stub shot now uses another unbuilt page, since `/reconcile` is real.
-- Everything else scored 100.
+**Changed on purpose:**
+- **S30 and S31 view pages (98.9 to 99.9):** they now have an Edit button. Diffs: `diffs/regress-EDIT-S30-view-390.png` and `diffs/regress-EDIT-S31-view-390.png`.
+- **S21 edit (99.4):** the invoice edit form's button now reads "Save changes". Diff: `diffs/regress-EDIT-S21-edit-390.png`.
+
+**Not on purpose:**
+- **S40 general ledger (99.7):** two lines of invoice 1008 swapped places. This was BUG-025, now fixed. Diff: `diffs/regress-EDIT-S40-general-ledger.png`.
+- **S46 audit log (92.0 at 390px):** the known shuffle of rows saved in the same second. It's still on the to-check list.
+
+**Everything else** matched to 100. Today's retake also moves every date by a day, so I compared it with yesterday's set only to look for anything bigger than that. Nothing else turned up.
 
 ## Behaviour differences, by built flow
 
-Click counts for the original are approximate, from the recon map's walkthroughs. The M5 rows are new; the rest carry over.
+Click counts for the original are approximate, from the recon map's walkthroughs. The edit-after-saving rows are new; the rest carry over.
 
 | flow | original does | clone does | fix or keep |
 | --- | --- | --- | --- |
@@ -104,7 +106,7 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | F10 a difference left | finish anyway and an adjustment is posted | the same, against "Reconciliation differences", dated on the statement; asks for the closing password in a closed period | keep |
 | F10 save for later | Save for later, resume from the start screen | the same, plus Discard; the start screen shows the resume link on every account card | keep |
 | F10 undo | accountant users only, from history | admins and accountants, latest only; lines stay ticked, the adjustment stays | decide: QuickBooks is stricter (to-check list) |
-| F10 editing a reconciled line | a warning when it's opened | refused on save with an explanation; no warning when the form opens | fix: add a "reconciled" notice on the view |
+| F10 editing a reconciled line | a warning when it's opened | the edit form says what stays fixed and why; the view page and the void action still only explain on save | fix: show the notice on the view too |
 | F01 bank connection | connect through Intuit's feeds or an aggregator | file upload only | build later with your own aggregator contract (M7) |
 | F08 bill and pay | ~10 clicks | ~8 to enter a bill, then 2 to pay it from the bill | keep |
 | F08 pay bills | one payment per vendor; print checks | one per vendor, credits first, check numbers in sequence; no printing | build check printing later |
@@ -116,30 +118,34 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | F11 reports | drill-down, cash or accrual, export to Excel and PDF | 2 clicks to the P&L; basis switch (defaults to the company's method); account rows open their lines in the ledger; CSV export and print-to-PDF | keep; consider a real PDF and .xlsx later |
 | F11 drill from a cash-basis P&L | opens the transactions behind the cash amount | opens the ledger as posted (accrual), so amounts differ; the footnote says so | fix later (cash-basis transaction list) |
 | F11 customized and saved reports | columns by month, compare years, save | not built | build later |
+| S30 S32 S33 edit a saved purchase | edit any bill, expense, check, card charge or vendor credit; a warning on reconciled ones | the same form, "Save changes" reposts it; reconciled or bank-matched ones keep date, amount and account and say why in a notice; a bill with payments can't drop below what's paid | keep |
+| S24 S31 edit a payment | change the amount or the invoices/bills it pays | the same; the old application comes off and the new one goes on in one step. A payment in a deposit, from a bank line or from card processing keeps its amount and account, with the reason shown | keep |
+| S37 edit a deposit | add or remove payments | the same; removed payments go back to waiting for a deposit | keep |
+| edit a journal entry, transfer or card credit | edit in place | void and enter again | build (last part of "void and delete") |
 | F13 close the books | closing date and password | the same, asked inline on every form and on bank lines | keep |
 | sessions | stays signed in; 2-step verification | 30-day session, sign out everywhere; no 2FA | build 2FA before bank connections |
 
 ## Top five to build next
 
-1. **Edit after saving** for bills, expenses, checks, card charges, payments, bill payments, sales receipts and deposits. Each reposts through the engine invoices already use. This finishes 2 partly done must-haves: void and redo goes away, and saved bills become editable. It also needs to respect reconciled lines and closed periods.
+1. **Finish "void and delete": edit journal entries, transfers and card credits.** This is small after this run: the same edit service, guards and form edit mode the other documents use. It finishes the accounting must-have this run nearly closed. While doing it, show the reconciled and deposited notice on the view page as well as the edit form, which finishes the half-done banking should-have.
 2. **Sales finishing:**
    - Invoice drafts that stay out of the books until saved for real.
    - Tax-exempt customers.
    - An embedded open font (Noto Sans, OFL) in the PDF, so accents beyond Latin-1, other scripts and emoji print.
    This finishes 3 sales must-haves.
 3. **Accounting finishing:**
-   - An edit-in-place row on the account register.
-   - Opening balances for customers and vendors (an "open balance" entry that becomes an open invoice or bill).
+   - An edit-in-place row on the account register. It can now reuse the edit services from this run.
+   - Opening balances for customers and vendors: an "open balance" entry that becomes an open invoice or bill.
    - A starter chart per industry, chosen at setup.
    This finishes 3 must-haves.
-4. **Attachments everywhere:** on sales forms, and while a form is still being filled in. Add signed direct uploads to your storage bucket, so files over 4.5 MB work on Vercel. This finishes the last expenses must-have.
-5. **Small wins on the busiest screens:**
-   - Accept a bank suggestion in one click from the row, with an undo toast.
-   - Show a "reconciled" notice when a reconciled transaction is opened.
-   One closes the only place where banking takes more clicks than the original; the other finishes a half-done should-have.
+4. **Attachments everywhere:**
+   - Attach files on sales forms, and while a form is still being filled in.
+   - Signed direct uploads to your storage bucket, so files over 4.5 MB work on Vercel.
+   This finishes the last expenses must-have.
+5. **Accept a bank suggestion in one click** from the row, with an undo toast. This is the only place banking still takes more clicks than the original.
 
-After these the must-haves are done, and the shippable bar becomes: feature score 80 or more, no open S1 or S2. Getting from about 70 to 80 means the should-haves: sales tax (M5 in the original plan, still blocked), the live bank connection through your own Plaid account, receipt capture, and recurring invoices.
+Once 1 to 4 are done, all 46 must-haves are done and the score should be about 72. The shippable bar is then a feature score of 80 or more with no open S1 or S2. Getting there means the should-haves: sales tax, the live bank connection through your own Plaid account, receipt capture, recurring invoices, and estimates.
 
 ## Next
 
-Run `/replica-build` for M7: edit after saving, then the sales and accounting finishing items. Run `/replica-entrepreneur` once the must-haves are in.
+Run `/replica-build` for item 1 (journal entry, transfer and card credit editing), then the sales and accounting finishing items. Run `/replica-entrepreneur` once the must-haves are in.
