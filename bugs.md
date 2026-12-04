@@ -303,6 +303,7 @@ Status: fixed in fc1a855. "Make a rule" in the line editor opens the rule form w
 - Bank statements go through a server action with a 4 MB body limit (raised from 1 MB). On Vercel the 4.5 MB request cap still applies; a 3 MB file is fine, but check on the real host.
 - Your own banks' files (manual M-13). The parsers are tested on synthetic CSV, SGML OFX and XML OFX; real banks have quirks (extra header lines above the columns, a trailing balance row, "DR"/"CR" columns). A file with summary lines above the header is likely to need its rows skipped by hand.
 - A bank line can be matched to a transaction dated up to 120 days away (the picker shows 60). Generous on purpose for slow-clearing checks; QuickBooks narrows it by default.
+- Audit log rows written in the same second come back in a different order on each load (seen as a screenshot diff, S46). Harmless, but the list should break ties by insertion order.
 - Suggestions aren't refreshed when you enter a transaction by hand after the line was imported: the line keeps "Not categorized" until a rule is saved or "Find a match" is opened (which does find it). Not a bug yet; a refresh on page load would cost a query per line.
 
 ## Checked and fine
