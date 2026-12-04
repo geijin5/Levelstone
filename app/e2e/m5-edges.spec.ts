@@ -38,6 +38,11 @@ async function upload(page: Page, account: string, rows: string[]) {
   await importIt(page);
 }
 const openLine = async (page: Page, desc: string) => page.getByRole("button", { name: new RegExp(`^(Review|Add|Match|Exclude): ${esc(desc)},`) }).click();
+/** open a line and file it as a new expense, even when another test left an open bill of the same amount to match */
+async function openAsExpense(page: Page, desc: string) {
+  await openLine(page, desc);
+  await page.getByRole("group", { name: "How to file this line" }).getByRole("button", { name: /^Add as an? / }).click();
+}
 
 /** a fresh company, so closing dates and auto-add rules don't leak into the shared demo books */
 async function freshBooks(browser: Browser, name: string) {
@@ -73,7 +78,7 @@ test.describe("F02 review a bank line", () => {
     const tag = uniq();
     await upload(page, "Savings", [`${daysAgo(1)},DOUBLE ${tag},-12.00`]);
     await page.goto(`${review}&q=${tag}`);
-    await openLine(page, `DOUBLE ${tag}`);
+    await openAsExpense(page, `DOUBLE ${tag}`);
     await pick(page, "Category 1", "Office supplies");
     await page.getByRole("button", { name: "Add", exact: true }).dblclick();
     await expect(seen(page, "Expense added")).toBeVisible();
@@ -107,7 +112,7 @@ test.describe("F02 review a bank line", () => {
     const tag = uniq();
     await upload(page, "Savings", [`${daysAgo(1)},VOID ME ${tag},-44.00`]);
     await page.goto(`${review}&q=${tag}`);
-    await openLine(page, `VOID ME ${tag}`);
+    await openAsExpense(page, `VOID ME ${tag}`);
     await pick(page, "Category 1", "Office supplies");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(seen(page, "Expense added")).toBeVisible();
@@ -125,7 +130,7 @@ test.describe("F02 review a bank line", () => {
     const tag = uniq();
     await upload(page, "Savings", [`${daysAgo(1)},BACKBTN ${tag},-9.00`]);
     await page.goto(`${review}&q=${tag}`);
-    await openLine(page, `BACKBTN ${tag}`);
+    await openAsExpense(page, `BACKBTN ${tag}`);
     await pick(page, "Category 1", "Meals");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(seen(page, "Expense added")).toBeVisible();
@@ -180,7 +185,7 @@ test.describe("F02 review a bank line", () => {
     await expect(seen(page, "Books closed")).toBeVisible();
     await upload(page, "Checking", ["12/15/2025,OLD LINE,-20.00"]);
     await page.goto(review);
-    await openLine(page, "OLD LINE");
+    await openAsExpense(page, "OLD LINE");
     await pick(page, "Category 1", "Office supplies");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(label(page, "Closing password")).toBeVisible();
@@ -197,7 +202,7 @@ test.describe("F02 review a bank line", () => {
     const tag = uniq();
     await upload(page, "Savings", [`${daysAgo(1)},EXPIRED ${tag},-7.00`]);
     await page.goto(`${review}&q=${tag}`);
-    await openLine(page, `EXPIRED ${tag}`);
+    await openAsExpense(page, `EXPIRED ${tag}`);
     await pick(page, "Category 1", "Meals");
     const state = await context.storageState();
     await context.clearCookies();
