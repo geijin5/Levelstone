@@ -1,28 +1,19 @@
 # Parity
 
-Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit 361710f, after edit after saving (top-five item 1 from the M6 run).
+Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit 6817133, after journal entry, transfer and money-in editing (top-five item 1 from the 64.5 run) and the /replica-test pass that followed.
 
-Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6.
+Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6, 64.5 after edit after saving.
 
 ## Verdict: not shippable
 
-**Overall 64.5 / 100.** That's the feature score alone. There's still no layout score (see below).
+**Overall 65.7 / 100** (+1.2). That's the feature score alone. There's still no layout score (see below).
 
-- **Must-haves:** 38 of 46 are done. The other 8 are partly done, and none are unstarted.
-- **Bugs:** none open. `bugs.md` lists 25 found and 25 fixed: 2 S2, 15 S3, 8 S4. This run found one:
-  - **BUG-025 (S4).** In the general ledger, two lines of one document could swap places from run to run, so the running balance between them changed. Totals were always right.
-  - The pixel regression caught it. The fix is in b572622, and a unit test now enters eight lines and checks their order.
-- **F02-E5 is solved, and it was the test, not the app.** It's the bank test that failed in three full runs and passed alone.
-  - A purchases test added today leaves an open $9.00 bill. F02-E5's bank line was also $9.00, so the app rightly offered it as a payment on that bill.
-  - Running the two specs in order reproduced it every time.
-  - The five tests that file a line as an expense now choose "Add as an expense" first.
-- **Tests:**
-  - 168 unit tests pass.
-  - The browser suite: 246 of 247 passed in the full run, in Edge at 1440px and 390px. The one failure was F02-E5. After the fix, the two specs that clashed pass 29 of 29 run together in order. I didn't re-run the whole browser suite after the fix.
-- **In plain terms:** every sales and purchase document can now be opened and corrected after saving:
-  - invoices, sales receipts, credit memos, payments and deposits;
-  - bills, expenses, checks, card charges, vendor credits and bill payments.
-  The books, balances and links follow. Reconciled, deposited and bank-matched documents keep what they must, and the form says why. Only journal entries, transfers and card credits still have to be voided and entered again.
+- **Must-haves:** 39 of 46 are done. The other 7 are partly done, and none are unstarted.
+- **Bugs:** one open, an S4. `bugs.md` lists 28 found and 27 fixed: 4 S2, 15 S3 and 9 S4.
+  - BUG-026 (S2) and BUG-027 (S2) were found and fixed since the last run, by the build and by /replica-test.
+  - **BUG-028 (S4, new, open).** On a phone, the journal entry table scrolls sideways inside its own box. The edit form cut "$1,200.00" to "1,200." at the box's edge, with no cue that there was more. Nothing is lost, but it reads as wrong. I spotted it in this run's new screenshots.
+- **Tests:** 180 unit tests pass. The browser suite passed 260 of 260 in Edge at 1440px and 390px.
+- **In plain terms:** every document in the books can now be opened and corrected after saving, journal entries and transfers included. Card credits and deposits that came from a bank line can be re-split by category, and their total stays tied to the bank. A reconciled document says so on its page before you click Edit. If two people edit the same document, the later save is refused instead of quietly undoing the earlier one.
 
 ## Feature score
 
@@ -30,14 +21,14 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 - Weights are must 3, should 2, could 1. A partly done feature counts half.
 - The 12 `skip` rows (payroll, banking licence, Intuit's own data and partners) are left out.
 
-| area | score | features | since M6 |
+| area | score | features | since 64.5 |
 | --- | ---: | ---: | --- |
 | onboarding | 100.0 | 2 | — |
-| banking | 86.1 | 14 | — |
-| expenses | 82.5 | 8 | +7.5 (bill entry done: saved bills can be edited) |
-| accounting | 81.1 | 13 | — (void and delete is still partly done; see below) |
+| banking | 88.9 | 14 | +2.8 (reconciled transactions now warn on the view as well as the form) |
+| accounting | 85.1 | 13 | +4.0 (void and delete is done: every type can be edited) |
+| expenses | 82.5 | 8 | — |
 | reports | 69.6 | 10 | — |
-| sales | 61.2 | 23 | — (sales receipts and credit memos were already counted as built; editing them finished their notes, not their rows) |
+| sales | 61.2 | 23 | — |
 | dashboard | 33.3 | 2 | — |
 | navigation | 25.0 | 2 | — |
 | settings | 20.0 | 6 | — |
@@ -45,12 +36,9 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 | mobile | 0.0 | 5 | — |
 | inventory, time, projects | 0.0 | 5 | (could-haves) |
 
-**Why so little movement for so much work:** edit after saving touched 11 document types, but most of that work sits inside one must-have row, "void and delete transactions". That row stays partly done until journal entries, transfers and card credits can be edited too. Bill entry is the one row this work finished.
-
-### Must-haves not done (8), all partly done, in build order
+### Must-haves not done (7), all partly done, in build order
 
 - **Accounting:**
-  - Journal entries, transfers and card credits can't be edited after saving.
   - The account register has no edit-in-place row.
   - Customer and vendor opening balances have to be entered as open invoices and bills.
   - There's one starter chart of accounts, not one per industry.
@@ -68,27 +56,25 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 
 `replica/screens/` still holds only its README, so there's nothing of the original to compare against. To get a layout score, capture by hand the original's public pages or your own account. Don't script or scrape them. Use 1440×900 and 390×844, named by screen ID (`S11.png`, `S11-390.png`), then run /replica-diff again.
 
-**Clone regression.** `clone-screens/` holds 130 shots across 36 screen IDs. This run added 8, the edit forms at both widths:
-- S24-edit (payment)
-- S30-edit (bill)
-- S31-edit (bill payment)
-- S32-edit (expense)
+**Clone regression.** `clone-screens/` holds 138 shots across 36 screen IDs (of 54), plus sign-in and stub pages. The build added 8:
+- S35-view and S35-edit (journal entry), at both widths
+- S36-view and S36-edit (transfer), at both widths
 
-I compared every older shot with the post-M6 set (fc88000), pixel by pixel:
+I compared every older shot with the set from the last run (2f52b01), pixel by pixel. Diffs are in `diffs/regress-DIFF2-*.png`.
 
 **Changed on purpose:**
-- **S30 and S31 view pages (98.9 to 99.9):** they now have an Edit button. Diffs: `diffs/regress-EDIT-S30-view-390.png` and `diffs/regress-EDIT-S31-view-390.png`.
-- **S21 edit (99.4):** the invoice edit form's button now reads "Save changes". Diff: `diffs/regress-EDIT-S21-edit-390.png`.
+- **S32 expense form at 390px (99.9):** the empty payee box now says "Choose a name" instead of "Choose a payee". The form is shared with money in, where the name can be a customer.
 
 **Not on purpose:**
-- **S40 general ledger (99.7):** two lines of invoice 1008 swapped places. This was BUG-025, now fixed. Diff: `diffs/regress-EDIT-S40-general-ledger.png`.
-- **S46 audit log (92.0 at 390px):** the known shuffle of rows saved in the same second. It's still on the to-check list.
+- **S46 audit log (96.6 at 1440px, 88.3 at 390px):** the rows differ because the screenshot run's data and timing changed. The layout is the same, and the page is the same height at 1440px.
 
-**Everything else** matched to 100. Today's retake also moves every date by a day, so I compared it with yesterday's set only to look for anything bigger than that. Nothing else turned up.
+**Everything else** matched to 100, apart from files re-encoded a byte or two larger or smaller.
+
+**The new shots, by eye:** the view pages and the desktop edit forms are fine. The phone edit form for a journal entry is BUG-028.
 
 ## Behaviour differences, by built flow
 
-Click counts for the original are approximate, from the recon map's walkthroughs. The edit-after-saving rows are new; the rest carry over.
+Click counts for the original are approximate, from the recon map's walkthroughs. The edit and two-tab rows are new; the rest carry over.
 
 | flow | original does | clone does | fix or keep |
 | --- | --- | --- | --- |
@@ -106,7 +92,7 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | F10 a difference left | finish anyway and an adjustment is posted | the same, against "Reconciliation differences", dated on the statement; asks for the closing password in a closed period | keep |
 | F10 save for later | Save for later, resume from the start screen | the same, plus Discard; the start screen shows the resume link on every account card | keep |
 | F10 undo | accountant users only, from history | admins and accountants, latest only; lines stay ticked, the adjustment stays | decide: QuickBooks is stricter (to-check list) |
-| F10 editing a reconciled line | a warning when it's opened | the edit form says what stays fixed and why; the view page and the void action still only explain on save | fix: show the notice on the view too |
+| F10 editing a reconciled line | a warning when it's opened | a "Reconciled on <account>" notice on the view page of every document type, and the edit form says what stays fixed and why. Void still only explains when you confirm it | keep |
 | F01 bank connection | connect through Intuit's feeds or an aggregator | file upload only | build later with your own aggregator contract (M7) |
 | F08 bill and pay | ~10 clicks | ~8 to enter a bill, then 2 to pay it from the bill | keep |
 | F08 pay bills | one payment per vendor; print checks | one per vendor, credits first, check numbers in sequence; no printing | build check printing later |
@@ -121,31 +107,34 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | S30 S32 S33 edit a saved purchase | edit any bill, expense, check, card charge or vendor credit; a warning on reconciled ones | the same form, "Save changes" reposts it; reconciled or bank-matched ones keep date, amount and account and say why in a notice; a bill with payments can't drop below what's paid | keep |
 | S24 S31 edit a payment | change the amount or the invoices/bills it pays | the same; the old application comes off and the new one goes on in one step. A payment in a deposit, from a bank line or from card processing keeps its amount and account, with the reason shown | keep |
 | S37 edit a deposit | add or remove payments | the same; removed payments go back to waiting for a deposit | keep |
-| edit a journal entry, transfer or card credit | edit in place | void and enter again | build (last part of "void and delete") |
+| S35 S36 edit a journal entry or transfer | edit in place | the same. A reconciled or bank-matched account's lines must keep their total, and the date stays if it's reconciled; the message names the account and the amount | keep |
+| edit a card credit or bank-line deposit | edit in place | re-split by category; the total must still equal the bank line, and the message says what it must be | keep |
+| two tabs edit one document | the later save wins | the later save is refused as out of date, and nothing is saved (BUG-027) | keep |
+| S35 journal lines on a phone | — | the table scrolls sideways in its own box and can cut an amount mid-number (BUG-028) | fix: stack each line below `sm` |
 | F13 close the books | closing date and password | the same, asked inline on every form and on bank lines | keep |
 | sessions | stays signed in; 2-step verification | 30-day session, sign out everywhere; no 2FA | build 2FA before bank connections |
 
 ## Top five to build next
 
-1. **Finish "void and delete": edit journal entries, transfers and card credits.** This is small after this run: the same edit service, guards and form edit mode the other documents use. It finishes the accounting must-have this run nearly closed. While doing it, show the reconciled and deposited notice on the view page as well as the edit form, which finishes the half-done banking should-have.
-2. **Sales finishing:**
+1. **Sales finishing:**
    - Invoice drafts that stay out of the books until saved for real.
    - Tax-exempt customers.
    - An embedded open font (Noto Sans, OFL) in the PDF, so accents beyond Latin-1, other scripts and emoji print.
    This finishes 3 sales must-haves.
-3. **Accounting finishing:**
-   - An edit-in-place row on the account register. It can now reuse the edit services from this run.
+2. **Accounting finishing:**
+   - An edit-in-place row on the account register. It reuses the edit services and version check, which now cover every document type.
    - Opening balances for customers and vendors: an "open balance" entry that becomes an open invoice or bill.
    - A starter chart per industry, chosen at setup.
    This finishes 3 must-haves.
-4. **Attachments everywhere:**
+3. **Attachments everywhere:**
    - Attach files on sales forms, and while a form is still being filled in.
    - Signed direct uploads to your storage bucket, so files over 4.5 MB work on Vercel.
    This finishes the last expenses must-have.
-5. **Accept a bank suggestion in one click** from the row, with an undo toast. This is the only place banking still takes more clicks than the original.
+4. **Accept a bank suggestion in one click** from the row, with an undo toast. This is the only place banking still takes more clicks than the original.
+5. **Journal lines on a phone (BUG-028):** stack each line below the `sm` breakpoint, as the purchase form's category lines already do. It's small, and it closes the only open bug.
 
-Once 1 to 4 are done, all 46 must-haves are done and the score should be about 72. The shippable bar is then a feature score of 80 or more with no open S1 or S2. Getting there means the should-haves: sales tax, the live bank connection through your own Plaid account, receipt capture, recurring invoices, and estimates.
+Once 1 to 3 are done, all 46 must-haves are done and the score should be about 72. The shippable bar is then a feature score of 80 or more with no open S1 or S2. Getting there means the should-haves: sales tax, the live bank connection through your own Plaid account, receipt capture, recurring invoices, and estimates.
 
 ## Next
 
-Run `/replica-build` for item 1 (journal entry, transfer and card credit editing), then the sales and accounting finishing items. Run `/replica-entrepreneur` once the must-haves are in.
+Run `/replica-build` for item 1 (invoice drafts, tax-exempt customers and the PDF font), then the accounting and attachment items. Run `/replica-entrepreneur` once the must-haves are in.

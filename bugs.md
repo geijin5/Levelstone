@@ -1,13 +1,13 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
 | S2 | 4 | 4 | 0 |
 | S3 | 15 | 15 | 0 |
-| S4 | 8 | 8 | 0 |
+| S4 | 9 | 8 | 1 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -354,6 +354,23 @@ Expected: tab two is told the transfer changed since it was opened, and nothing 
 Actual: tab two saved. The transfer became $30.00 with memo "first memo"; tab one's saved memo was gone and neither tab said so. The same applied to every edit form (no form sent back the version it opened, though the table has a version column for it), and to Back then Save changes again.
 Evidence: e2e EDIT-X1 and EDIT-X5 failed (the second tab landed on "Transfer saved" showing $30.00 and "first memo"); unit `journal-edit.test.ts` "a save from an out-of-date form is refused".
 Status: fixed in 5b79516. Every edit form sends the version it opened; all ten edit services refuse a save over a newer version with "This changed since you opened it... Nothing was saved."
+
+### BUG-028: On a phone, the journal entry table cuts an amount off mid-number
+
+- Severity: S4
+- Flow / case: edit a journal entry at 390px (also new entries with a long account name)
+- Screen: S35
+- Build: 6817133  Browser / device: Edge, 390px
+
+Steps
+1. At 390px wide, open a saved journal entry whose first line is "1450 Prepaid expenses" for $1,200.00.
+2. Click Edit.
+
+Expected: every amount on screen reads whole, or the table makes it plain that it scrolls sideways.
+Actual: the table scrolls inside its own box (it's 48rem wide). The longer account name pushes the Debit box to the box's right edge, so it shows "1,200." with the rest hidden, and the Credit column is out of sight with no cue that it's there. Scrolling the table shows it all, so nothing is lost.
+Evidence: `clone-screens/S35-edit-390.png` (from the screenshot run at 3271899); `S35-390.png`, with empty lines, shows the same layout without a value to cut.
+Suspected cause: the journal lines use the desktop table at every width; the purchase form's category lines stack on a phone instead.
+Status: open. Fix: stack each line (account, then debit and credit side by side, then description and name) below the `sm` breakpoint, with a 390px test that reads the whole amount.
 
 ## To check (suspected, not reproduced)
 
