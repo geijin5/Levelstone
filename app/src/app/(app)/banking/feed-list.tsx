@@ -311,6 +311,8 @@ function LineEditor({ row, isCard, categories, payees, onDone, onExclude }: { ro
       <div className="flex flex-wrap gap-3">
         {mode === "add" ? <Button onClick={add} loading={busy}>{isTransfer ? "Record transfer" : "Add"}</Button> : <Button onClick={match} loading={busy} disabled={!choices || (!doc && picked.size === 0)}>Match</Button>}
         <Button variant="secondary" onClick={onExclude} disabled={busy}>Exclude</Button>
+        <Link href={`/banking/rules/new?${new URLSearchParams({ text: row.description.slice(0, 200), direction: out ? "out" : "in", name: (row.payee_guess ?? row.description).slice(0, 100) })}`}
+          className="ml-auto self-center text-sm font-semibold text-accent underline-offset-2 hover:underline">Make a rule</Link>
       </div>
     </div>
   );

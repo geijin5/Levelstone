@@ -19,13 +19,14 @@ export type RuleInitial = {
 const DESC_OPS = [{ v: "contains", l: "contains" }, { v: "not_contains", l: "doesn't contain" }, { v: "is", l: "is exactly" }, { v: "starts_with", l: "starts with" }];
 const AMT_OPS = [{ v: "equals", l: "equals" }, { v: "more_than", l: "is more than" }, { v: "less_than", l: "is less than" }];
 
-export function RuleForm({ data, initial }: { data: RuleFormData; initial?: RuleInitial }) {
-  const [name, setName] = React.useState(initial?.name ?? "");
-  const [direction, setDirection] = React.useState<"in" | "out">(initial?.direction ?? "out");
+/** preset: starting a rule from a bank line (its words and direction) */
+export function RuleForm({ data, initial, preset }: { data: RuleFormData; initial?: RuleInitial; preset?: { name: string; text: string; direction: "in" | "out" } }) {
+  const [name, setName] = React.useState(initial?.name ?? preset?.name ?? "");
+  const [direction, setDirection] = React.useState<"in" | "out">(initial?.direction ?? preset?.direction ?? "out");
   const [allAccounts, setAllAccounts] = React.useState(!initial?.bankAccountIds);
   const [accounts, setAccounts] = React.useState<Set<string>>(new Set(initial?.bankAccountIds ?? []));
   const [matchMode, setMatchMode] = React.useState<"all" | "any">(initial?.matchMode ?? "all");
-  const [conds, setConds] = React.useState<Cond[]>((initial?.conditions ?? [{ field: "description", op: "contains", value: "" }]).map((c, i) => ({ ...c, key: i })));
+  const [conds, setConds] = React.useState<Cond[]>((initial?.conditions ?? [{ field: "description", op: "contains", value: preset?.text ?? "" }]).map((c, i) => ({ ...c, key: i })));
   const [action, setAction] = React.useState<"categorize" | "exclude">(initial?.action ?? "categorize");
   const [splits, setSplits] = React.useState<Split[]>((initial?.splits.length ? initial.splits : [{ accountId: null as unknown as string, percent: 100 }]).map((s, i) => ({ key: i, accountId: s.accountId, percent: String(s.percent) })));
   const [contactId, setContactId] = React.useState<string | null>(initial?.contactId ?? null);

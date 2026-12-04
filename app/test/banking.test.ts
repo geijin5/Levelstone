@@ -11,7 +11,7 @@ import { closingOverride, setClosing, voidTransaction } from "@/lib/services/acc
 import { createBill, createExpense, saveVendor } from "@/lib/services/purchases";
 import {
   acceptSuggestions, addFromFeed, bankAccounts, excludeLines, importStatement, listFeed, listRules, matchFromFeed, matchOptions, moveRule,
-  restoreLines, ruleFits, saveRule, splitCents, undoLine,
+  restoreLines, ruleFits, saveRule, searchCents, splitCents, undoLine,
 } from "@/lib/services/banking";
 import { guessMapping, parseCsv } from "@/lib/banking/parse";
 
@@ -230,6 +230,30 @@ describe("rules (S08 F03)", () => {
     expect(l.suggestion).toMatchObject({ kind: "rule" });
     await expect(addFromFeed(db, co, l.id, { splits: [{ accountId: supplies, amountCents: 900 }] })).rejects.toThrow(/closed period/);
     await addFromFeed(db, co, l.id, { splits: [{ accountId: supplies, amountCents: 900 }] }, await closingOverride(base, co, "shut-it"));
+  });
+});
+
+describe("found in M5 testing", () => {
+  it("BUG-018 an amount is found however it's typed", async () => {
+    expect([searchCents("18"), searchCents("$18.00"), searchCents("-1,234.5"), searchCents("coffee"), searchCents("1.234")]).toEqual([1800, 1800, 123450, null, null]);
+    await csv(savings, "Date,Description,Amount\n11/30/2026,BIG SPEND,-1234.50");
+    for (const q of ["1234.50", "$1,234.50", "-1234.5"]) expect((await listFeed(db, co, { accountId: savings, tab: "for_review", q })).map((l) => l.description)).toContain("BIG SPEND");
+  });
+
+  it("BUG-019 the first side of a transfer gets the suggestion once the other side arrives", async () => {
+    await csv(checking, "Date,Description,Amount\n11/20/2026,XFER OUT 77,-310.00");
+    expect((await line(checking, "XFER OUT 77")).suggestion).toBeNull();
+    await csv(savings, "Date,Description,Amount\n11/21/2026,XFER IN 77,310.00");
+    expect((await line(checking, "XFER OUT 77")).suggestion).toMatchObject({ kind: "transfer", accountId: savings });
+    expect((await line(savings, "XFER IN 77")).suggestion).toMatchObject({ kind: "transfer", accountId: checking });
+  });
+});
+
+describe("card matching", () => {
+  it("a card charge already entered is suggested as the match for the card's line, and a payment to the card for the bank's", async () => {
+    const exp = await createExpense(db, co, { paymentAccountId: card, txnDate: "2026-11-18", lines: [{ kind: "category", accountId: software, amountCents: 4900 }] });
+    await csv(card, "Date,Description,Amount" + String.fromCharCode(10) + "11/19/2026,STACKHOUSE TOOLS,-49.00");
+    expect((await line(card, "STACKHOUSE TOOLS")).suggestion).toMatchObject({ kind: "match", transactionIds: [exp] });
   });
 });
 

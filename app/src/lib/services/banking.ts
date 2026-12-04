@@ -150,6 +150,18 @@ export async function importStatement(db: DbWithTx, companyId: string, raw: z.in
       }
       await tx.query(`update import_jobs set status = 'done', imported_count = $2 where id = $1`, [jobId, newIds.length]);
       const autoAdded = await suggestLines(tx, companyId, newIds);
+      // the other side of a transfer may already be waiting in another account, imported before this
+      // file: now that both sides exist, suggest the transfer there too
+      if (newIds.length) {
+        const twins = await tx.query<{ id: string }>(
+          `select distinct o.id from bank_feed_txns o join bank_feed_txns n on n.id = any($2::uuid[])
+            where o.company_id = $1 and o.bank_account_id <> n.bank_account_id and o.status = 'for_review'
+              and o.amount_cents = -n.amount_cents and abs(o.posted_date - n.posted_date) <= 3
+              and (o.suggestion is null or o.suggestion->>'kind' = 'categorize')`,
+          [companyId, newIds],
+        );
+        await suggestLines(tx, companyId, twins.rows.map((r) => r.id));
+      }
       return { jobId, added: newIds.length, duplicates: parsed.lines.length - newIds.length, errors: parsed.errors, autoAdded, skippedBefore: 0 };
     } catch (e) {
       closedOr(e);
@@ -445,6 +457,13 @@ export type FeedRow = {
   matched: { id: string; txn_type: string; doc_number: string | null }[]; rule_name: string | null;
 };
 
+/** "18", "$18.00", "-1,234.5": what someone types when looking for an amount, in cents; anything else is text */
+export function searchCents(q: string | null | undefined): number | null {
+  const t = (q ?? "").trim().replace(/^[-+]/, "").replace(/^\$/, "").replace(/,/g, "");
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(Number(t) * 100);
+}
+
 export async function listFeed(db: Queryable, companyId: string, opts: { accountId: string; tab: FeedTab; q?: string | null; limit?: number }): Promise<FeedRow[]> {
   const r = await db.query<FeedRow>(
     `select f.id, f.posted_date::text as posted_date, f.amount_cents, f.description, f.bank_memo, f.payee_guess, f.status, f.suggestion, f.resolution,
@@ -457,9 +476,9 @@ export async function listFeed(db: Queryable, companyId: string, opts: { account
        left join contacts c on c.id = t.contact_id
        left join bank_rules r on r.id = f.rule_id
       where f.company_id = $1 and b.account_id = $2 and f.status = $3
-        and ($4::text is null or f.description ilike '%' || $4 || '%' or f.payee_guess ilike '%' || $4 || '%' or (f.amount_cents::text = replace(replace($4, '.', ''), '$', '')) or abs(f.amount_cents)::text = replace(replace($4, '.', ''), '$', ''))
+        and ($4::text is null or f.description ilike '%' || $4 || '%' or f.payee_guess ilike '%' || $4 || '%' or abs(f.amount_cents) = $6::bigint)
       order by f.posted_date desc, f.created_at desc limit $5`,
-    [companyId, opts.accountId, opts.tab, opts.q?.trim() || null, opts.limit ?? 300],
+    [companyId, opts.accountId, opts.tab, opts.q?.trim() || null, opts.limit ?? 300, searchCents(opts.q)],
   );
   return r.rows.map((x) => ({ ...x, amount_cents: Number(x.amount_cents) }));
 }
