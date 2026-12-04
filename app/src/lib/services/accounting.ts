@@ -338,8 +338,8 @@ export const journalInput = z.object({
 });
 export type JournalInput = z.input<typeof journalInput>;
 
-export async function createJournalEntry(db: DbWithTx, companyId: string, raw: JournalInput, override: Override = noOverride): Promise<string> {
-  const input = journalInput.parse(raw);
+/** the lines that count, checked on their own: an account and one side each, at least two, balanced */
+function journalLines(input: z.output<typeof journalInput>) {
   // blank rows (no account, no amount) are the form's spare lines: ignore them
   const lines = input.lines.filter((l) => l.accountId || l.debitCents || l.creditCents);
   lines.forEach((l, i) => {
@@ -351,26 +351,38 @@ export async function createJournalEntry(db: DbWithTx, companyId: string, raw: J
   const dr = lines.reduce((s, l) => s + l.debitCents, 0);
   const cr = lines.reduce((s, l) => s + l.creditCents, 0);
   if (dr !== cr) throw new UserError(`Debits and credits must be equal. They're off by ${((Math.abs(dr - cr)) / 100).toFixed(2)}.`);
+  return { lines, dr };
+}
+
+/** the accounts and names on the lines exist in these books; money owed says who owes it */
+async function checkJournalAccounts(tx: Queryable, companyId: string, lines: ReturnType<typeof journalLines>["lines"], keep: Set<string> = new Set()) {
+  const ids = [...new Set(lines.map((l) => l.accountId!))];
+  const accts = await tx.query<{ id: string; account_type: AccountType; is_active: boolean }>(`select id, account_type, is_active from accounts where company_id = $1 and id = any($2::uuid[])`, [companyId, ids]);
+  const byId = new Map(accts.rows.map((a) => [a.id, a]));
+  lines.forEach((l, i) => {
+    const a = byId.get(l.accountId!);
+    if (!a) throw new UserError(`Line ${i + 1}: choose an account`, `lines.${i}.accountId`);
+    // an account made inactive since stays usable on the entry that already had it
+    if (!a.is_active && !keep.has(a.id)) throw new UserError(`Line ${i + 1}: that account is inactive`, `lines.${i}.accountId`);
+    // money owed must say who owes it, or the customer and vendor balances stop adding up
+    if ((a.account_type === "accounts_receivable" || a.account_type === "accounts_payable") && !l.contactId) {
+      throw new UserError(`Line ${i + 1}: lines on ${a.account_type === "accounts_receivable" ? "Accounts receivable" : "Accounts payable"} need a name`, `lines.${i}.contactId`);
+    }
+  });
+  if (lines.some((l) => l.contactId)) {
+    const cids = [...new Set(lines.filter((l) => l.contactId).map((l) => l.contactId!))];
+    const ok = await tx.query(`select id from contacts where company_id = $1 and id = any($2::uuid[])`, [companyId, cids]);
+    if (ok.rows.length !== cids.length) throw new UserError("Choose a name from the list");
+  }
+}
+
+export async function createJournalEntry(db: DbWithTx, companyId: string, raw: JournalInput, override: Override = noOverride): Promise<string> {
+  const input = journalInput.parse(raw);
+  const { lines, dr } = journalLines(input);
   return db.transaction(async (tx) => {
     try {
       await override(tx);
-      const ids = [...new Set(lines.map((l) => l.accountId!))];
-      const accts = await tx.query<{ id: string; account_type: AccountType; is_active: boolean }>(`select id, account_type, is_active from accounts where company_id = $1 and id = any($2::uuid[])`, [companyId, ids]);
-      const byId = new Map(accts.rows.map((a) => [a.id, a]));
-      lines.forEach((l, i) => {
-        const a = byId.get(l.accountId!);
-        if (!a) throw new UserError(`Line ${i + 1}: choose an account`, `lines.${i}.accountId`);
-        if (!a.is_active) throw new UserError(`Line ${i + 1}: that account is inactive`, `lines.${i}.accountId`);
-        // money owed must say who owes it, or the customer and vendor balances stop adding up
-        if ((a.account_type === "accounts_receivable" || a.account_type === "accounts_payable") && !l.contactId) {
-          throw new UserError(`Line ${i + 1}: lines on ${a.account_type === "accounts_receivable" ? "Accounts receivable" : "Accounts payable"} need a name`, `lines.${i}.contactId`);
-        }
-      });
-      if (lines.some((l) => l.contactId)) {
-        const cids = [...new Set(lines.filter((l) => l.contactId).map((l) => l.contactId!))];
-        const ok = await tx.query(`select id from contacts where company_id = $1 and id = any($2::uuid[])`, [companyId, cids]);
-        if (ok.rows.length !== cids.length) throw new UserError("Choose a name from the list");
-      }
+      await checkJournalAccounts(tx, companyId, lines);
       const docNumber = input.docNumber ?? (await tx.query<{ n: string }>(`select next_doc_number($1, 'journal_entry') as n`, [companyId])).rows[0].n;
       const t = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, total_cents, status, is_adjusting, private_note, created_by, updated_by)
@@ -381,6 +393,93 @@ export async function createJournalEntry(db: DbWithTx, companyId: string, raw: J
       await writeJournal(tx, companyId, t.rows[0].id, input.txnDate, entries.map((e, i) => ({ ...e, description: lines[i].description })));
       return t.rows[0].id;
     } catch (e) {
+      friendlyAccountingError(e);
+    }
+  });
+}
+
+/** a saved entry or transfer, locked; and which of its accounts a bank statement already vouches for */
+async function lockedForEdit(tx: Queryable, companyId: string, id: string, type: "journal_entry" | "transfer") {
+  const t = (await tx.query<{ voided_at: string | null; txn_date: string; doc_number: string | null; total_cents: string; account_id: string | null; to_account_id: string | null; reconciled: boolean }>(
+    `select voided_at, txn_date::text as txn_date, doc_number, total_cents, account_id, to_account_id,
+            exists (select 1 from cleared_items c where c.transaction_id = t.id and c.status = 'reconciled') as reconciled
+       from transactions t where id = $1 and company_id = $2 and txn_type = $3 for update`,
+    [id, companyId, type],
+  )).rows[0];
+  if (!t) throw new UserError("That no longer exists");
+  if (t.voided_at) throw new UserError("A void transaction can't be changed");
+  // accounts whose side of this is fixed: reconciled on them, or a bank line on them filed or matched to it
+  const fixed = await tx.query<{ account_id: string; name: string; why: "reconciled" | "bank"; net: string }>(
+    `select a.id as account_id, a.name, k.why,
+            coalesce((select sum(l.debit_cents - l.credit_cents) from ledger_entries l where l.transaction_id = $1 and l.account_id = a.id), 0)::bigint as net
+       from (select c.account_id, 'reconciled' as why from cleared_items c where c.transaction_id = $1 and c.status = 'reconciled'
+             union
+             select b.account_id, 'bank' from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id
+              where f.company_id = $2 and (f.resolved_transaction_id = $1 or exists (select 1 from bank_feed_matches m where m.bank_feed_txn_id = f.id and m.transaction_id = $1))) k
+       join accounts a on a.id = k.account_id`,
+    [id, companyId],
+  );
+  return { ...t, total_cents: Number(t.total_cents), fixed: fixed.rows.map((f) => ({ ...f, net: Number(f.net) })) };
+}
+
+/** for an edit form: which accounts of a saved entry or transfer a statement vouches for, and why */
+export type EditLock = { account_id: string; account: string; why: "reconciled" | "bank" };
+export async function editLocks(db: Queryable, companyId: string, id: string): Promise<EditLock[]> {
+  const r = await db.query<EditLock>(
+    `select a.id as account_id, a.name as account, k.why
+       from (select c.account_id, 'reconciled' as why from cleared_items c where c.transaction_id = $1 and c.status = 'reconciled'
+             union
+             select b.account_id, 'bank' from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id
+              where f.company_id = $2 and (f.resolved_transaction_id = $1 or exists (select 1 from bank_feed_matches m where m.bank_feed_txn_id = f.id and m.transaction_id = $1))) k
+       join accounts a on a.id = k.account_id order by k.why desc, a.name`,
+    [id, companyId],
+  );
+  return r.rows;
+}
+
+/** words for what a statement vouches for: "Checking (reconciled) and Savings (from a bank line)" */
+export function lockList(locks: Pick<EditLock, "account" | "why">[]) {
+  const parts = locks.map((l) => `${l.account} (${l.why === "reconciled" ? "reconciled" : "from a bank line"})`);
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+const FIXED_WHY = { reconciled: "it's reconciled", bank: "it matches a line on that account's bank statement" } as const;
+
+/**
+ * change a saved journal entry: its lines and postings are rewritten in one transaction. What a
+ * statement already vouches for stays true: the lines on a reconciled account, or on the account of a
+ * bank line it was filed or matched from, must still add up to what they did (and a reconciled entry
+ * keeps its date). A closed period needs the closing password, for the old date and the new.
+ */
+export async function updateJournalEntry(db: DbWithTx, companyId: string, id: string, raw: JournalInput, override: Override = noOverride): Promise<void> {
+  const input = journalInput.parse(raw);
+  const { lines, dr } = journalLines(input);
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = await lockedForEdit(tx, companyId, id, "journal_entry");
+      const had = new Set((await tx.query<{ account_id: string }>(`select account_id from ledger_entries where transaction_id = $1`, [id])).rows.map((r) => r.account_id));
+      await checkJournalAccounts(tx, companyId, lines, had);
+      for (const f of cur.fixed) {
+        const net = lines.filter((l) => l.accountId === f.account_id).reduce((s, l) => s + l.debitCents - l.creditCents, 0);
+        if (net !== f.net) {
+          const side = f.net >= 0 ? "debits" : "credits";
+          throw new UserError(`The lines on ${f.name} must still come to ${(Math.abs(f.net) / 100).toFixed(2)} in ${side}, because ${FIXED_WHY[f.why]}. You can change the other lines, names and descriptions.`, "lines");
+        }
+      }
+      if (cur.fixed.some((f) => f.why === "reconciled") && input.txnDate !== cur.txn_date) throw new UserError("This entry is reconciled, so its date stays as it was. Undo the reconciliation first to change it.", "txnDate");
+      const docNumber = input.docNumber ?? cur.doc_number;
+      await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
+      await tx.query(`delete from transaction_lines where transaction_id = $1`, [id]);
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, total_cents = $5, is_adjusting = $6, private_note = $7, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, docNumber, input.txnDate, dr, input.isAdjusting, input.memo],
+      );
+      const entries = assertBalanced(lines.map((l) => ({ accountId: l.accountId!, debitCents: l.debitCents, creditCents: l.creditCents, contactId: l.contactId, memo: l.description })));
+      await writeJournal(tx, companyId, id, input.txnDate, entries.map((e, i) => ({ ...e, description: lines[i].description })));
+    } catch (e) {
+      if (!(e instanceof UserError) && String((e as Error)?.message).includes("is reconciled")) throw new UserError("This entry is reconciled, so its date and total stay as they were. You can move amounts between its other lines and change names and descriptions, or undo the reconciliation first.");
       friendlyAccountingError(e);
     }
   });
@@ -425,10 +524,54 @@ export async function createTransfer(db: DbWithTx, companyId: string, raw: Trans
   });
 }
 
+/**
+ * change a saved transfer. A transfer filed from a bank line keeps its amount and the accounts its
+ * bank lines are on; a reconciled one keeps its date, amount and accounts (the database refuses too).
+ */
+export async function updateTransfer(db: DbWithTx, companyId: string, id: string, raw: TransferInput, override: Override = noOverride): Promise<void> {
+  const input = transferInput.parse(raw);
+  if (input.fromAccountId === input.toAccountId) throw new UserError("Choose two different accounts", "toAccountId");
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = await lockedForEdit(tx, companyId, id, "transfer");
+      const r = await tx.query<{ id: string; account_type: AccountType; is_active: boolean }>(`select id, account_type, is_active from accounts where company_id = $1 and id = any($2::uuid[])`, [companyId, [input.fromAccountId, input.toAccountId]]);
+      for (const [aid, field] of [[input.fromAccountId, "fromAccountId"], [input.toAccountId, "toAccountId"]] as const) {
+        const a = r.rows.find((x) => x.id === aid);
+        const kept = aid === cur.account_id || aid === cur.to_account_id;
+        if (!a || (!a.is_active && !kept) || !TRANSFER_TYPES.has(a.account_type)) throw new UserError("Choose a bank, card, asset, liability or equity account", field);
+      }
+      for (const f of cur.fixed) {
+        const net = f.account_id === input.toAccountId ? input.amountCents : f.account_id === input.fromAccountId ? -input.amountCents : 0;
+        if (net !== f.net) {
+          throw new UserError(f.why === "reconciled"
+            ? `This transfer is reconciled on ${f.name}, so its amount and accounts stay as they were. You can change the memo, or undo the reconciliation first.`
+            : `This transfer came from a line on your ${f.name} statement, so its amount and its ${f.name} side stay as they were. You can change the date, the memo and the other account.`, "amountCents");
+        }
+      }
+      await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
+      await tx.query(
+        `update transactions set txn_date = $3, account_id = $4, to_account_id = $5, total_cents = $6, private_note = $7, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, input.txnDate, input.fromAccountId, input.toAccountId, input.amountCents, input.memo],
+      );
+      for (const [acct, dr, cr] of [[input.toAccountId, input.amountCents, 0], [input.fromAccountId, 0, input.amountCents]] as const) {
+        await tx.query(
+          `insert into ledger_entries (company_id, transaction_id, account_id, txn_date, debit_cents, credit_cents, memo) values ($1,$2,$3,$4,$5,$6,$7)`,
+          [companyId, id, acct, input.txnDate, dr, cr, input.memo],
+        );
+      }
+    } catch (e) {
+      if (!(e instanceof UserError) && String((e as Error)?.message).includes("is reconciled")) throw new UserError("This transfer is reconciled, so its date, amount and accounts stay as they were. You can change the memo, or undo the reconciliation first.");
+      friendlyAccountingError(e);
+    }
+  });
+}
+
 /** for re-opening a saved journal entry (view page) */
 export async function getJournalLines(db: Queryable, companyId: string, txnId: string) {
-  const r = await db.query<{ account: string; account_id: string; side: "debit" | "credit"; amount_cents: number; description: string | null; contact: string | null }>(
-    `select a.name as account, a.id as account_id, tl.side, tl.amount_cents, tl.description, c.display_name as contact
+  const r = await db.query<{ account: string; account_id: string; side: "debit" | "credit"; amount_cents: number; description: string | null; contact: string | null; contact_id: string | null }>(
+    `select a.name as account, a.id as account_id, tl.side, tl.amount_cents, tl.description, c.display_name as contact, tl.contact_id
        from transaction_lines tl join accounts a on a.id = tl.account_id left join contacts c on c.id = tl.contact_id
       where tl.transaction_id = $1 and tl.company_id = $2 and tl.line_kind = 'journal' order by tl.line_no`,
     [txnId, companyId],

@@ -8,10 +8,11 @@ import {
 } from "@/components/ui";
 import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
 import { dollarsToCents } from "../sales/invoices/new/invoice-form";
-import { addPurchaseItem, addVendor, saveBill, saveExpense, saveVendorCredit, updatePurchaseAction } from "./actions";
+import { addPurchaseItem, addVendor, saveBill, saveExpense, saveMoneyInEdit, saveVendorCredit, updatePurchaseAction } from "./actions";
 import type { ActionResult } from "@/lib/actions/result";
 
-export type PurchaseKind = "bill" | "expense" | "credit";
+/** money_in: a card credit or bank deposit filed from a bank line, split by category (edit only) */
+export type PurchaseKind = "bill" | "expense" | "credit" | "money_in";
 
 export type PurchaseFormData = {
   vendors: ComboOption[];
@@ -39,6 +40,9 @@ export type PurchaseInitial = {
   fromBank: boolean;
   /** reconciled: date, amount and account stay */
   reconciled: boolean;
+  /** money in only: its title ("Card credit", "Bank deposit") and where Cancel goes */
+  title?: string;
+  viewHref?: string;
 };
 
 type CatLine = { key: number; accountId: string | null; description: string; amount: string };
@@ -48,6 +52,7 @@ const COPY: Record<PurchaseKind, { title: string; who: string; date: string; num
   bill: { title: "Bill", who: "Vendor", date: "Bill date", number: "Bill no.", noun: "bill", total: "Balance due" },
   expense: { title: "Expense", who: "Payee", date: "Payment date", number: "Ref no.", noun: "expense", total: "Total paid" },
   credit: { title: "Vendor credit", who: "Vendor", date: "Credit date", number: "Credit no.", noun: "vendor credit", total: "Credit" },
+  money_in: { title: "Money in", who: "Received from", date: "Date", number: "Ref no.", noun: "entry", total: "Total" },
 };
 
 /** "1,234.56" or "$12" → whole cents; at most 2 decimals; null if it isn't money */
@@ -74,7 +79,10 @@ function itemCents(l: ItemLine): number | null {
 export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial }: { kind: PurchaseKind; data: PurchaseFormData; presetVendorId: string | null; savedNotice: string | null; initial?: PurchaseInitial }) {
   const ini = initial;
   const copy = COPY[kind];
-  const [vendors, setVendors] = React.useState(kind === "expense" ? data.payees : data.vendors);
+  const moneyIn = kind === "money_in";
+  // expenses and money in name anyone: a vendor, a customer; bills and credits need a vendor
+  const anyone = kind === "expense" || moneyIn;
+  const [vendors, setVendors] = React.useState(anyone ? data.payees : data.vendors);
   const [items, setItems] = React.useState(data.items);
   const [vendorId, setVendorId] = React.useState<string | null>(ini ? ini.vendorId : presetVendorId);
   const [termsId, setTermsId] = React.useState<string | null>(ini ? ini.termsId : (presetVendorId && data.vendorTerms[presetVendorId]) || data.defaultTermsId);
@@ -126,7 +134,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
 
   function submit(then: "view" | "new") {
     setError(null);
-    if (kind !== "expense" && !vendorId) return setError({ message: "Choose a vendor", field: "vendorId" });
+    if (!anyone && !vendorId) return setError({ message: "Choose a vendor", field: "vendorId" });
     if (kind === "expense" && !payFrom) return setError({ message: "Choose the account you paid from", field: "paymentAccountId" });
     if (!txnDate) return setError({ message: `Enter the ${copy.date.toLowerCase()}`, field: "txnDate" });
     if (kind === "bill" && !effectiveDue) return setError({ message: "Enter the due date", field: "dueDate" });
@@ -149,8 +157,10 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
     if (ini && ini.usedCents > 0 && total < ini.usedCents) return setError({ message: `${formatMoney(ini.usedCents)} has already been ${kind === "credit" ? "used against bills" : "paid"}, so the total can't go below that`, field: "lines" });
     start(async () => {
       let r: ActionResult | undefined;
-      if (ini) {
-        const k = kind === "credit" ? "vendor_credit" : kind;
+      if (ini && moneyIn) {
+        r = await saveMoneyInEdit(ini.id, { payeeId: vendorId, txnDate, refNo: docNumber.trim() || null, privateNote: note, lines: lines.map((l) => ({ kind: "category" as const, accountId: l.accountId!, description: l.description, amountCents: l.amountCents! })) }, pw);
+      } else if (ini) {
+        const k = kind === "credit" ? "vendor_credit" : kind as "bill" | "expense";
         const input = kind === "bill" ? { vendorId, txnDate, dueDate: effectiveDue, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : kind === "credit" ? { vendorId, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
@@ -170,7 +180,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
     startAddingVendor(async () => {
       const r = await addVendor(vendorDialog ?? "");
       if (!r.ok) return setVendorError(r.message);
-      setVendors((vs) => [...vs, { value: r.data!.id, label: r.data!.label, group: kind === "expense" ? "Vendors" : undefined }]);
+      setVendors((vs) => [...vs, { value: r.data!.id, label: r.data!.label, group: anyone ? "Vendors" : undefined }]);
       chooseVendor(r.data!.id);
       setVendorDialog(null);
     });
@@ -194,12 +204,13 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
 
   const fe = (f: string) => (error?.field === f ? error.message : undefined);
   const bannerError = error && (!error.field || ["lines", "closingPassword", "bills"].includes(error.field));
-  const vendorLabel = kind === "expense" ? "Payee" : "Vendor";
+  const vendorLabel = moneyIn ? "Received from" : kind === "expense" ? "Payee" : "Vendor";
+  const payAcctLabel = moneyIn ? (payAcct?.isCard ? "Credited to" : "Deposited to") : "Paid from";
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
-        title={copy.title}
+        title={ini?.title ?? copy.title}
         meta={docNumber ? `No. ${docNumber}` : ini ? "Editing" : "New"}
         balance={<><span className="text-xs text-muted">{copy.total}</span><div className="num text-xl font-bold" aria-live="polite">{formatMoney(Math.max(0, total))}</div></>}
         banner={
@@ -210,7 +221,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
           : ini && ini.usedCents > 0 ? <Banner tone="info" title={kind === "credit" ? "Part of this credit is used" : "This bill is partly paid"}>{formatMoney(ini.usedCents)} has already been {kind === "credit" ? "used against bills" : "paid"}, so the vendor stays and the total can’t go below that.</Banner>
           : undefined
         }
-        footerLeft={<Link href={ini ? `/expenses/${kind === "bill" ? "bills" : kind === "credit" ? "vendor-credits" : "expenses"}/${ini.id}` : "/expenses"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={ini ? ini.viewHref ?? `/expenses/${kind === "bill" ? "bills" : kind === "credit" ? "vendor-credits" : "expenses"}/${ini.id}` : "/expenses"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
             {kind !== "credit" && !ini && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
@@ -220,18 +231,25 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label={vendorLabel} required={kind !== "expense"} error={fe("vendorId") ?? fe("payeeId")} help={kind === "expense" ? "Optional. Who you paid." : undefined}>
+            <Field label={vendorLabel} required={!anyone} error={fe("vendorId") ?? fe("payeeId")} help={moneyIn ? "Optional. Who it came from." : kind === "expense" ? "Optional. Who you paid." : undefined}>
               <Combobox
                 label={vendorLabel}
                 options={vendors}
                 value={vendorId}
                 onChange={chooseVendor}
-                placeholder={kind === "expense" ? "Choose a payee" : "Choose a vendor"}
+                placeholder={anyone ? "Choose a name" : "Choose a vendor"}
                 addNewLabel="Add vendor"
                 onAddNew={(typed) => { setVendorError(null); setVendorDialog(typed); }}
-                disabled={kind !== "expense" && !!ini && ini.usedCents > 0}
+                disabled={!anyone && !!ini && ini.usedCents > 0}
               />
             </Field>
+            {moneyIn && (
+              <Field label={payAcctLabel} help="Set by the bank line">
+                <Select value={payFrom} disabled onChange={() => {}}>
+                  {data.payFrom.filter((a) => a.id === payFrom).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </Select>
+              </Field>
+            )}
             {kind === "expense" && (
               <>
                 <Field label="Paid from" required error={fe("paymentAccountId")} help={payAcct ? `Balance ${formatMoney(payAcct.balanceCents)}${payAcct.isCard ? " owed" : ""}` : undefined}>
@@ -296,7 +314,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
             </div>
           </section>
 
-          <section aria-labelledby="item-h" className="flex flex-col gap-2">
+          {!moneyIn && <section aria-labelledby="item-h" className="flex flex-col gap-2">
             <h2 id="item-h" className="text-base font-semibold">Product details</h2>
             {itemLines.length === 0 ? (
               <div><Button variant="secondary" size="sm" onClick={addItemLine}><Plus aria-hidden className="size-4" />Add a product you bought</Button></div>
@@ -325,7 +343,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
                 <div className="border-t border-border p-3"><Button variant="secondary" size="sm" onClick={addItemLine}><Plus aria-hidden className="size-4" />Add product line</Button></div>
               </div>
             )}
-          </section>
+          </section>}
 
           <div className="flex items-baseline justify-end gap-6" aria-live="polite">
             <span className="text-sm text-muted">Total</span>

@@ -7,7 +7,7 @@ import { getBaseDb } from "@/lib/db/client";
 import { UserError } from "@/lib/services/lists";
 import { PostingError } from "@/lib/ledger/post";
 import {
-  closingOverride, createAccount, createJournalEntry, createTransfer, deleteTransaction, setAccountActive, setClosing,
+  closingOverride, createAccount, createJournalEntry, createTransfer, deleteTransaction, updateJournalEntry, updateTransfer, setAccountActive, setClosing,
   updateAccount, updateAdvanced, updateCompanyInfo, voidTransaction,
   type AccountInput, type JournalInput, type TransferInput,
 } from "@/lib/services/accounting";
@@ -81,6 +81,28 @@ export async function saveTransfer(input: TransferInput, closingPassword?: strin
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createTransfer(db, companyId, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/accounting/transfers/${id}?saved=1`);
+}
+
+/** S35 edit: rewrite a saved entry, then back to its page */
+export async function saveJournalEdit(id: string, input: JournalInput, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateJournalEntry(db, companyId, id, input, override);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/accounting/journal-entries/${id}?saved=1`);
+}
+
+/** S36 edit */
+export async function saveTransferEdit(id: string, input: TransferInput, closingPassword?: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateTransfer(db, companyId, id, input, override);
   } catch (e) {
     return toResult(e);
   }

@@ -9,7 +9,7 @@ import { closingOverride } from "@/lib/services/accounting";
 import { createContact, UserError } from "@/lib/services/lists";
 import { saveItem } from "@/lib/services/sales";
 import {
-  updatePurchase, type EditablePurchase,
+  updatePurchase, updateMoneyIn, type EditablePurchase, type moneyInInput,
   applyVendorCredits, createBill, createExpense, createVendorCredit, payBills, saveVendor, setVendorActive,
   type billInput, type expenseInput, type payBillsInput, type vendorCreditInput, type VendorInput,
 } from "@/lib/services/purchases";
@@ -140,6 +140,20 @@ export async function updatePurchaseAction(id: string, kind: EditablePurchase, i
   }
   revalidatePath("/expenses");
   redirect(`/expenses/${VIEW[kind]}/${id}?saved=1`);
+}
+
+/** change money in from a bank line, split by category: a card credit, or a bank deposit filed from the statement */
+export async function saveMoneyInEdit(id: string, input: z.input<typeof moneyInInput>, closingPassword?: string | null): Promise<ActionResult> {
+  let type: string | undefined;
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    await updateMoneyIn(db, companyId, id, input, override);
+    type = (await db.query<{ txn_type: string }>(`select txn_type from transactions where id = $1 and company_id = $2`, [id, companyId])).rows[0]?.txn_type;
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/expenses");
+  redirect(type === "deposit" ? `/sales/deposits/${id}?saved=1` : `/expenses/expenses/${id}?saved=1`);
 }
 
 /** change a saved bill payment */

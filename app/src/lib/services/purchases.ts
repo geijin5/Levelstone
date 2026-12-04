@@ -688,6 +688,58 @@ export async function updatePurchase(db: DbWithTx, companyId: string, id: string
   });
 }
 
+export const moneyInInput = z.object({
+  /** who it came from; optional */
+  payeeId: uuid.nullable().optional().transform((v) => v ?? null),
+  txnDate: isoDate,
+  refNo: optText(40),
+  privateNote: optText(4000),
+  lines: z.array(purchaseLineInput).min(1, "Add at least one line").max(500, "That's too many lines"),
+});
+
+/**
+ * change money that came in from a bank line and was split across categories: a card credit (a
+ * refund on a card) or a bank deposit filed from the statement. The account is the statement's, so
+ * it stays; while the bank line still points at it the amount stays too. Categories, who it came
+ * from, the date (unless reconciled) and notes can change.
+ */
+export async function updateMoneyIn(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof moneyInInput>, override: Override = noOverride) {
+  const input = moneyInInput.parse(raw);
+  if (input.lines.some((l) => l.kind !== "category")) throw new UserError("Money in is split by category only", "lines");
+  await db.transaction(async (tx) => {
+    try {
+      await override(tx);
+      const cur = (await tx.query<{ txn_type: string; voided_at: string | null; account_id: string; total_cents: string; from_bank: boolean; categories: boolean }>(
+        `select txn_type, voided_at, account_id, total_cents,
+                exists (select 1 from bank_feed_txns f where f.company_id = t.company_id
+                         and (f.resolved_transaction_id = t.id or exists (select 1 from bank_feed_matches m where m.bank_feed_txn_id = f.id and m.transaction_id = t.id))) as from_bank,
+                exists (select 1 from transaction_lines l where l.transaction_id = t.id and l.line_kind = 'category') as categories
+           from transactions t where id = $1 and company_id = $2 for update`,
+        [id, companyId],
+      )).rows[0];
+      if (!cur || !(cur.txn_type === "cc_credit" || (cur.txn_type === "deposit" && cur.categories))) throw new UserError("That no longer exists");
+      if (cur.voided_at) throw new UserError("A void transaction can't be changed");
+      if (input.payeeId && !(await tx.query(`select 1 from contacts where id = $1 and company_id = $2`, [input.payeeId, companyId])).rows.length) throw new UserError("That name no longer exists", "payeeId");
+      const lines = await resolvePurchaseLines(tx, companyId, input.lines);
+      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      if (total <= 0) throw new UserError("The total must be above zero", "lines");
+      if (cur.from_bank && total !== Number(cur.total_cents)) {
+        throw new UserError(`The categories must add up to ${(Number(cur.total_cents) / 100).toFixed(2)}, the amount on the bank line. They come to ${(total / 100).toFixed(2)}.`, "lines");
+      }
+      const entries = postPurchase({ creditAccountId: cur.account_id, contactId: input.payeeId, lines, reverse: true });
+      await tx.query(
+        `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, subtotal_cents = $6, total_cents = $6, private_note = $7, version = version + 1, updated_by = app_auth.uid()
+          where id = $1 and company_id = $2`,
+        [id, companyId, input.refNo, input.txnDate, input.payeeId, total, input.privateNote],
+      );
+      await rewritePurchase(tx, companyId, id, input.txnDate, lines, entries);
+    } catch (e) {
+      if (!(e instanceof UserError) && String((e as Error)?.message).includes("is reconciled")) throw new UserError("This is reconciled, so its date and amount stay as they were. You can still change its categories and notes, or undo the reconciliation first.");
+      closedOr(e);
+    }
+  });
+}
+
 async function rewritePurchase(tx: Queryable, companyId: string, id: string, date: string, lines: PurchaseLine[], entries: Entry[]) {
   await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
   await tx.query(`delete from transaction_lines where transaction_id = $1`, [id]);

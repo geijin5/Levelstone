@@ -174,7 +174,10 @@ Must-haves: 37 of 46 done (was 31). Parity 63.8 (was 53.5).
 
 | S24 S31 S37 edit | 2026-12-03 | done | no deposit edit screenshot (the seed has no deposit) | payments are a re-application, not a re-post: the old applications come off, the invoices or bills are rebalanced, then the new ones go on, all in one transaction. The edit screens list balances as they'd be without this payment so its own invoices stay editable. A payment in a deposit, from a bank line or from card processing keeps its amount, account and customer; a deposit can swap its payments. Bill payments got their own edit screen, since Pay bills pays many vendors at once |
 
-Still void-and-redo: journal entries, transfers and card credits.
+| S35 S36 edit, money in | 2026-12-04 | done | none for this must-have | a journal entry has no account on its row, so the database's reconciled guard can't see its lines: the edit service checks that the lines on a reconciled account, or on a bank line's account, still add up to what they did. Card credits and deposits filed from a bank line are split by category, not made of payments; yesterday's deposit editor would have swapped categories for payments (BUG-026). They now open the purchase form in a money-in mode |
+| F10 reconciled notice | 2026-12-04 | done | | one server component on every transaction page; the edit forms already locked the fields |
+
+Nothing is void-and-redo any more.
 
 Tests: `test/purchase-edit.test.ts` (10), 3 in `test/sales.test.ts`, `test/payment-edit.test.ts` (8),
 `e2e/edit-purchases.spec.ts` (8), `e2e/edit-sales.spec.ts` (3), `e2e/edit-payments.spec.ts` (4).

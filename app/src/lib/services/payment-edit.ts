@@ -202,6 +202,10 @@ export async function updateDeposit(db: DbWithTx, companyId: string, id: string,
     try {
       await override(tx);
       const cur = await current(tx, companyId, id, "deposit", "deposit");
+      // a deposit filed from a bank line is split by category, not made of payments: it has its own editor
+      if ((await tx.query(`select 1 from transaction_lines where transaction_id = $1 and line_kind = 'category' limit 1`, [id])).rows.length) {
+        throw new UserError("This deposit came from a bank line and is split by category, not made of payments. Change its categories instead.");
+      }
       const bank = (await tx.query<{ account_type: string }>(`select account_type from accounts where id = $1 and company_id = $2 and is_active`, [input.accountId, companyId])).rows[0];
       if (bank?.account_type !== "bank") throw new UserError("Choose the bank account the money went into", "accountId");
       await release(tx, id, "deposit_item");

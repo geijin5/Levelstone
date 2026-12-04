@@ -9,9 +9,10 @@ import { TxnActions } from "./txn-actions";
 import { LinkList, TYPE_LABEL } from "./txn-view";
 import { ApplyVendorCredit } from "./apply-vendor-credit";
 import { Attachments } from "./attachments";
+import { ReconciledNotice } from "./reconciled-notice";
 
-/** documents that open in their form to be changed; card credits are voided and redone */
-const EDIT: Record<string, string> = { bill: "bills", expense: "expenses", check: "expenses", cc_charge: "expenses", vendor_credit: "vendor-credits", bill_payment: "bill-payments" };
+/** documents that open in their form to be changed (a card credit opens the expense route, which edits it as money in) */
+const EDIT: Record<string, string> = { bill: "bills", expense: "expenses", check: "expenses", cc_charge: "expenses", cc_credit: "expenses", vendor_credit: "vendor-credits", bill_payment: "bill-payments" };
 
 export type PurchaseViewKind = "bill" | "bill_payment" | "expense" | "vendor_credit";
 const ACCEPTS: Record<PurchaseViewKind, string[]> = {
@@ -84,6 +85,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
             <StatusPill status={st.status} label={st.label} detail={overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} />

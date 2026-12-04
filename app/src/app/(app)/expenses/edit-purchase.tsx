@@ -6,18 +6,23 @@ import { Missing, NoAccess } from "@/components/app/missing";
 import { purchaseFormData } from "./form-data";
 import { PurchaseForm, type PurchaseKind } from "./purchase-form";
 
-const TYPES: Record<PurchaseKind, string[]> = { bill: ["bill"], expense: ["expense", "check", "cc_charge"], credit: ["vendor_credit"] };
-const PATH: Record<PurchaseKind, string> = { bill: "bills", expense: "expenses", credit: "vendor-credits" };
-const NOUN: Record<PurchaseKind, string> = { bill: "bill", expense: "expense", credit: "vendor credit" };
+const TYPES: Record<PurchaseKind, string[]> = { bill: ["bill"], expense: ["expense", "check", "cc_charge"], credit: ["vendor_credit"], money_in: ["cc_credit", "deposit"] };
+const PATH: Record<PurchaseKind, string> = { bill: "bills", expense: "expenses", credit: "vendor-credits", money_in: "expenses" };
+const NOUN: Record<PurchaseKind, string> = { bill: "bill", expense: "expense", credit: "vendor credit", money_in: "transaction" };
+const INCOME_FIRST = ["Income", "Other income"];
 
 /** S30, S32, S33 in edit mode: the saved document in the same form it was entered in */
-export async function EditPurchase({ id, kind }: { id: string; kind: PurchaseKind }) {
+export async function EditPurchase({ id, kind: asked }: { id: string; kind: PurchaseKind }) {
   const { db, company, today } = await appContext();
-  const view = `/expenses/${PATH[kind]}/${id}`;
+  let kind = asked;
+  let view = `/expenses/${PATH[kind]}/${id}`;
   const back = { href: "/expenses", label: "Expenses" };
   if (!isUuid(id)) return <Missing what={NOUN[kind]} back={back} />;
   if (!can(company.role, "write")) return <NoAccess what={`change ${NOUN[kind]}s`} back={{ href: view, label: "Back" }} />;
   const t = await getTransaction(db, company.id, id, today);
+  // a card credit lives with expenses but is money in, split by category
+  if (t?.txn_type === "cc_credit" && kind === "expense") kind = "money_in";
+  if (t?.txn_type === "deposit") view = `/sales/deposits/${id}`;
   if (!t || !TYPES[kind].includes(t.txn_type)) return <Missing what={NOUN[kind]} back={back} />;
   if (t.status === "voided") return <Missing what={NOUN[kind]} title="This is void" back={{ href: view, label: "Back" }} body="A void transaction can't be changed. Enter a new one instead." />;
 
@@ -34,8 +39,10 @@ export async function EditPurchase({ id, kind }: { id: string; kind: PurchaseKin
   )).rows[0];
 
   const data = await purchaseFormData(db, company.id, today);
+  // money in is mostly income or a refund back to an expense: income first
+  if (kind === "money_in") data.categories = [...data.categories.filter((c) => INCOME_FIRST.includes(c.hint ?? "")), ...data.categories.filter((c) => !INCOME_FIRST.includes(c.hint ?? ""))];
   // a vendor or payee made inactive since stays choosable on their own document
-  const list = kind === "expense" ? data.payees : data.vendors;
+  const list = kind === "expense" || kind === "money_in" ? data.payees : data.vendors;
   if (t.contact.id && !list.some((v) => v.value === t.contact.id)) list.push({ value: t.contact.id, label: t.contact.display_name });
 
   return (
@@ -51,7 +58,7 @@ export async function EditPurchase({ id, kind }: { id: string; kind: PurchaseKin
         txnDate: t.txn_date,
         dueDate: t.due_date,
         docNumber: t.doc_number ?? "",
-        payFromId: kind === "expense" ? t.account_id : null,
+        payFromId: kind === "expense" || kind === "money_in" ? t.account_id : null,
         asCheck: t.txn_type === "check",
         methodId: flags.payment_method_id,
         note: t.private_note ?? "",
@@ -60,6 +67,7 @@ export async function EditPurchase({ id, kind }: { id: string; kind: PurchaseKin
         usedCents: Number(flags.used),
         fromBank: flags.from_bank,
         reconciled: flags.reconciled,
+        ...(kind === "money_in" ? { title: t.txn_type === "cc_credit" ? "Card credit" : "Bank deposit", viewHref: view } : {}),
       }}
     />
   );

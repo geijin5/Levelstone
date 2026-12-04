@@ -186,6 +186,38 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   await shoot(ctx, base, "S12", "/reconcile/history");
   await shoot(ctx, base, "S12-report", report);
 }
+// edit after saving, the last of it: a transfer and a journal entry made here, after every report
+// shot, so those stay as they were
+{
+  const p = await ctx.newPage();
+  await p.goto(base + "/accounting/transfers/new", { waitUntil: "networkidle" });
+  await p.getByLabel("From").selectOption({ label: "Checking" });
+  await p.getByLabel("To").selectOption({ label: "Savings" });
+  await p.getByLabel("Amount").fill("750.00");
+  await p.getByLabel("Memo").fill("Set aside for quarterly taxes");
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  await p.waitForURL(/transfers\/[0-9a-f-]{36}\?saved=1/);
+  const transferHref = new URL(p.url()).pathname;
+  await p.goto(base + "/accounting/journal-entries/new", { waitUntil: "networkidle" });
+  const account = async (n, name) => {
+    await p.getByRole("combobox", { name: `Line ${n} account` }).click();
+    await p.keyboard.type(name);
+    await p.getByRole("option", { name: new RegExp(`^([0-9]+ )?${name}`) }).first().click();
+  };
+  await account(1, "Prepaid expenses");
+  await p.getByLabel("Line 1 debit").fill("1200.00");
+  await p.getByLabel("Line 1 description").fill("Annual software plan, paid ahead");
+  await account(2, "Checking");
+  await p.getByLabel("Memo").fill("Twelve months of the design suite, to expense monthly");
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  await p.waitForURL(/journal-entries\/[0-9a-f-]{36}\?saved=1/);
+  const jeHref = new URL(p.url()).pathname;
+  await p.close();
+  await shoot(ctx, base, "S35-view", jeHref);
+  await shoot(ctx, base, "S35-edit", jeHref + "/edit");
+  await shoot(ctx, base, "S36-view", transferHref);
+  await shoot(ctx, base, "S36-edit", transferHref + "/edit");
+}
 await shoot(ctx, base, "stub", "/banking/connect");
 await shoot(ctx, base, "account", "/account");
 await browser.close();

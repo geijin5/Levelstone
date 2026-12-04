@@ -9,6 +9,7 @@ import { getTransaction } from "@/lib/services/transactions";
 import { Missing, NoAccess } from "@/components/app/missing";
 import { TYPE_LABEL } from "@/components/app/txn-view";
 import { DepositForm } from "../../new/deposit-form";
+import { EditPurchase } from "../../../../expenses/edit-purchase";
 
 export const metadata: Metadata = { title: "Edit deposit" };
 
@@ -22,6 +23,8 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
   const t = await getTransaction(db, company.id, id, today);
   if (!t || t.txn_type !== "deposit") return <Missing what="deposit" back={back} />;
   if (t.status === "voided") return <Missing what="deposit" title="This is void" back={{ href: view, label: "Back" }} body="A void deposit can't be changed. Record a new one instead." />;
+  // filed from a bank line and split by category (interest, a refund): edited by category, not by payments
+  if (t.lines.some((l) => l.line_kind === "category")) return <EditPurchase id={id} kind="money_in" />;
 
   const [pending, accounts, mine, flags] = await Promise.all([
     pendingDeposits(db, company.id, id),

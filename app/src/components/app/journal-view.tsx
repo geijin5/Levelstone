@@ -6,6 +6,8 @@ import { isUuid } from "@/lib/util/periods";
 import { Amount, Banner, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate } from "@/components/ui";
 import { PageBody, PageHeader } from "./page-header";
 import { TxnActions } from "./txn-actions";
+import { ReconciledNotice } from "./reconciled-notice";
+import { Pencil } from "lucide-react";
 
 /**
  * Read view for journal entries and transfers: the lines they posted. Voided ones keep their typed
@@ -46,6 +48,9 @@ export async function JournalView({ id, expect, saved }: { id: string; expect: "
         title={title}
         description={<>{formatDate(h.txn_date)}{h.is_adjusting && " · adjusting entry"}{expect === "transfer" && h.from_name && ` · ${h.from_name} to ${h.to_name}`}</>}
         actions={<>
+          {can(company.role, "write") && !h.voided && (
+            <Link href={`${expect === "journal_entry" ? "/accounting/journal-entries" : "/accounting/transfers"}/${id}/edit`} className={buttonStyles({ variant: "secondary" })}><Pencil aria-hidden className="size-4" />Edit</Link>
+          )}
           {can(company.role, "write") && <TxnActions id={id} label={title} voided={h.voided} afterDelete="/accounting/accounts" />}
           <Link href={newHref} className={buttonStyles({ variant: "secondary" })}>{expect === "journal_entry" ? "New journal entry" : "New transfer"}</Link>
         </>}
@@ -53,6 +58,7 @@ export async function JournalView({ id, expect, saved }: { id: string; expect: "
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {h.voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && !h.voided && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        <ReconciledNotice db={db} companyId={company.id} id={id} voided={h.voided} />
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
             <THead><tr><Th>Account</Th><Th numeric>Debit</Th><Th numeric>Credit</Th><Th>Description</Th><Th>Name</Th></tr></THead>

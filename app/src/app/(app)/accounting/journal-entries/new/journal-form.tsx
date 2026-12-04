@@ -6,19 +6,30 @@ import {
   Amount, Banner, Button, Checkbox, Combobox, DatePicker, Field, FormShell, IconButton, Input, MoneyInput,
   Table, TBody, Td, TFoot, Th, THead, Tr, Textarea, buttonStyles, formatMoney, type ComboOption,
 } from "@/components/ui";
-import { saveJournalEntry } from "../../actions";
+import { saveJournalEdit, saveJournalEntry } from "../../actions";
 
 type Line = { key: number; accountId: string | null; debit: number | null; credit: number | null; description: string; contactId: string | null };
 let k = 0;
 const blank = (): Line => ({ key: ++k, accountId: null, debit: null, credit: null, description: "", contactId: null });
 
+/** a saved entry being edited */
+export type JournalInitial = {
+  id: string; txnDate: string; docNumber: string; memo: string; isAdjusting: boolean;
+  lines: { accountId: string; debit: number | null; credit: number | null; description: string; contactId: string | null }[];
+  /** why some of it can't change (reconciled, or from a bank line), or null */
+  lockedReason: string | null;
+  /** reconciled: the date stays */
+  dateLocked: boolean;
+};
+
 /** S35: debits on the left, credits on the right; Save only when they match */
-export function JournalForm({ accounts, contacts, today, savedNumber }: { accounts: ComboOption[]; contacts: ComboOption[]; today: string; savedNumber: string | null }) {
-  const [txnDate, setTxnDate] = React.useState<string | null>(today);
-  const [docNumber, setDocNumber] = React.useState("");
-  const [lines, setLines] = React.useState<Line[]>(() => [blank(), blank(), blank(), blank()]);
-  const [memo, setMemo] = React.useState("");
-  const [adjusting, setAdjusting] = React.useState(false);
+export function JournalForm({ accounts, contacts, today, savedNumber, initial }: { accounts: ComboOption[]; contacts: ComboOption[]; today: string; savedNumber: string | null; initial?: JournalInitial }) {
+  const ini = initial;
+  const [txnDate, setTxnDate] = React.useState<string | null>(ini?.txnDate ?? today);
+  const [docNumber, setDocNumber] = React.useState(ini?.docNumber ?? "");
+  const [lines, setLines] = React.useState<Line[]>(() => (ini ? [...ini.lines.map((l) => ({ ...l, key: ++k })), blank()] : [blank(), blank(), blank(), blank()]));
+  const [memo, setMemo] = React.useState(ini?.memo ?? "");
+  const [adjusting, setAdjusting] = React.useState(ini?.isAdjusting ?? false);
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [closingPassword, setClosingPassword] = React.useState("");
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
@@ -42,15 +53,13 @@ export function JournalForm({ accounts, contacts, today, savedNumber }: { accoun
   function submit(then: "view" | "new") {
     setError(null);
     if (!txnDate) return setError({ message: "Enter the date", field: "txnDate" });
+    const input = {
+      txnDate, docNumber, memo, isAdjusting: adjusting,
+      lines: lines.map((l) => ({ accountId: l.accountId, debitCents: l.debit ?? 0, creditCents: l.credit ?? 0, description: l.description, contactId: l.contactId })),
+    };
+    const pw = needsPassword ? closingPassword : null;
     start(async () => {
-      const r = await saveJournalEntry(
-        {
-          txnDate, docNumber, memo, isAdjusting: adjusting,
-          lines: lines.map((l) => ({ accountId: l.accountId, debitCents: l.debit ?? 0, creditCents: l.credit ?? 0, description: l.description, contactId: l.contactId })),
-        },
-        then,
-        needsPassword ? closingPassword : null,
-      );
+      const r = ini ? await saveJournalEdit(ini.id, input, pw) : await saveJournalEntry(input, then, pw);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -65,23 +74,25 @@ export function JournalForm({ accounts, contacts, today, savedNumber }: { accoun
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
         title="Journal entry"
+        meta={ini ? (ini.docNumber ? `No. ${ini.docNumber}` : "Editing") : undefined}
         balance={<><span className="text-xs text-muted">Difference</span><div className="num text-xl font-bold" aria-live="polite">{diff === 0 ? "Balanced" : formatMoney(Math.abs(diff))}</div></>}
         banner={
           <>
             {savedNumber && <Banner tone="success" title={`Journal entry ${savedNumber} saved`}>Start the next one below.</Banner>}
             {error && (!error.field || error.field.startsWith("lines")) && <Banner tone="danger" title="This entry wasn't saved">{error.message}</Banner>}
+            {ini?.lockedReason && !error && <Banner tone="info" title="Part of this entry is fixed">{ini.lockedReason}</Banner>}
           </>
         }
-        footerLeft={<Link href="/accounting/accounts" className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={ini ? `/accounting/journal-entries/${ini.id}` : "/accounting/accounts"} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={<>
-          <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>
-          <Button onClick={() => submit("view")} loading={pending}>Save</Button>
+          {!ini && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
+          <Button onClick={() => submit("view")} loading={pending}>{ini ? "Save changes" : "Save"}</Button>
         </>}
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Date" required error={fieldError("txnDate")}><DatePicker value={txnDate} onChange={setTxnDate} /></Field>
-            <Field label="Entry number" help="Leave blank for the next number." error={fieldError("docNumber")}>
+            <Field label="Date" required error={fieldError("txnDate")}><DatePicker value={txnDate} onChange={setTxnDate} disabled={ini?.dateLocked} /></Field>
+            <Field label="Entry number" help={ini ? "Leave blank to keep its number." : "Leave blank for the next number."} error={fieldError("docNumber")}>
               <Input value={docNumber} onChange={(e) => setDocNumber(e.target.value)} maxLength={21} className="num" autoComplete="off" />
             </Field>
             {needsPassword && (
@@ -119,7 +130,7 @@ export function JournalForm({ accounts, contacts, today, savedNumber }: { accoun
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setLines((ls) => [...ls, blank(), blank()])}><Plus aria-hidden className="size-4" />Add lines</Button>
-            <Button variant="ghost" onClick={() => setLines([blank(), blank(), blank(), blank()])}>Clear all lines</Button>
+            {!ini && <Button variant="ghost" onClick={() => setLines([blank(), blank(), blank(), blank()])}>Clear all lines</Button>}
           </div>
 
           <label className="flex items-center gap-2 text-sm">

@@ -11,6 +11,7 @@ import { PageBody, PageHeader } from "./page-header";
 import { TxnActions } from "./txn-actions";
 import { SendInvoice } from "./send-invoice";
 import { ApplyCredits } from "./apply-credits";
+import { ReconciledNotice } from "./reconciled-notice";
 import { can } from "@/lib/auth/permissions";
 
 /** sales documents that reopen in their form to be changed */
@@ -94,6 +95,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
             <StatusPill status={st.status} label={st.label} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} />
