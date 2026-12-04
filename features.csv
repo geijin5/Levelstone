@@ -40,11 +40,11 @@ Dedupe re-imported bank lines,banking,must,yes,yes,"build: by date, amount and d
 Bank rules with conditions priority and auto-confirm,banking,must,yes,yes,"S08 F03; build: description and amount conditions (all or any), money in or out, chosen accounts, category with percent splits, payee, memo, or exclude; order up and down; auto-add (skipped, left as a suggestion, in a closed period); saving re-runs it on lines waiting"
 Reconcile account to statement with difference to zero,banking,must,yes,yes,"S10 S11 F10; ticks save as you go; lines matched in the bank feed come pre-ticked; bank and card"
 Reconciliation report and history,banking,must,yes,yes,"S12 history by account; report with reconciled and not-yet-cleared lines; print or save as PDF"
-Profit and loss report (cash and accrual),reports,must,yes,partial,S40 F11; build: accrual only; cash basis in M6
+Profit and loss report (cash and accrual),reports,must,yes,yes,"S40 F11; basis choice, defaulting to the company's method; cash re-times invoices and bills by payments in proportion; applied credits aren't re-timed"
 Balance sheet report,reports,must,yes,yes,S40; build: with an assets = liabilities + equity check
-General ledger and transaction detail by account,reports,must,yes,no,S40
-A/R and A/P aging reports,reports,must,yes,no,S40
-Report date ranges drill-down and PDF/CSV export,reports,must,yes,partial,S40 F11; build: date presets and custom range; no drill-down or export
+General ledger and transaction detail by account,reports,must,yes,yes,"S40; opening balance, running balance, every line links to its transaction; account filter = transaction detail; 5000-line cap with a notice"
+A/R and A/P aging reports,reports,must,yes,yes,"S40; summary and detail, as of any date (payments and credits by then), buckets from the due date; credits shown as negatives"
+Report date ranges drill-down and PDF/CSV export,reports,must,yes,yes,"S40 F11; presets and custom range in the URL; P&L, balance sheet and trial balance rows drill into the general ledger; CSV export (formula-safe, UTF-8 BOM); PDF through the browser's print dialog with the app chrome hidden"
 Home dashboard with bank balances P&L and invoice status,dashboard,should,yes,partial,"S02; build: money owed (open/overdue), book balances of bank accounts, this month's P&L, shortcuts; no live bank balances (no feed yet) or charts"
 Global + New menu,navigation,should,yes,partial,"S03; build: menu with every create action grouped by area; every sales and accounting form works (invoice, payment, sales receipt, credit memo, deposit, journal entry, transfer, customer, product, account); expense, bill, pay bills, vendor credit and vendor work too (M4); purchase order opens a stub until M8"
 Global search across transactions and contacts,navigation,should,yes,no,S04
@@ -104,3 +104,4 @@ Live Bookkeeping experts and Priority Circle support,services,skip,yes,skip,peop
 Insights benchmarked on 7M businesses,dashboard,skip,yes,skip,data Intuit owns
 App marketplace and third-party integrations,integrations,skip,yes,skip,partner network
 QuickBooks brand logos illustrations and template designs,brand,skip,yes,skip,owned by Intuit; rebrand with /replica-brand
+Trial balance report,reports,could,yes,yes,"S40; added in M6, small once the ledger existed"

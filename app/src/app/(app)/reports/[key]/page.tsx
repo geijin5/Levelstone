@@ -1,101 +1,108 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
+import { Download, Hammer } from "lucide-react";
 import { Missing } from "@/components/app/missing";
-import { Hammer } from "lucide-react";
 import { appContext } from "@/lib/context";
-import { balanceSheet, profitAndLoss, type Report } from "@/lib/services/reports";
-import { Amount, Banner, Button, EmptyState, Field, Input, Select, Table, TBody, Td, Tr, buttonStyles, cn, formatDate } from "@/components/ui";
+import { listAccounts } from "@/lib/services/lists";
+import { fiscalYearStart } from "@/lib/services/reports";
+import { Banner, Button, EmptyState, Field, Input, Select, buttonStyles, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
-import { PRESETS, isIsoDate, rangeFor, type Preset } from "@/lib/util/periods";
-import { REPORTS } from "@/lib/reports-catalog";
+import { PrintButton } from "@/components/app/print-button";
+import { PRESETS } from "@/lib/util/periods";
+import { queryOf, reportMeta, resolveOptions, runReport, type ReportQuery } from "@/lib/reports/run";
+import { AgingView, LedgerView, StatementView, TrialBalanceView } from "./views";
 
 export const metadata: Metadata = { title: "Report" };
 type Params = Promise<{ key: string }>;
-type SP = Promise<{ preset?: string; from?: string; to?: string }>;
+type SP = Promise<ReportQuery>;
 
-function ReportTable({ report, subtitle }: { report: Report; subtitle: string }) {
-  const empty = report.rows.every((r) => r.kind !== "account");
-  return (
-    <div className="rounded-lg border border-border bg-bg">
-      <div className="border-b border-border px-4 py-3 text-center">
-        <p className="text-base font-semibold">{report.title}</p>
-        <p className="text-xs text-muted">{subtitle}</p>
-      </div>
-      {empty && <p className="px-4 pt-4 text-sm text-muted">No activity in this period.</p>}
-      <Table density="compact">
-        <caption className="sr-only">{report.title}, {subtitle}</caption>
-        <TBody>
-          {report.rows.map((r, i) => (
-            <Tr key={i} className={cn(r.kind === "total" && "border-t border-border-strong", r.kind === "header" && "bg-surface")}>
-              <Td className={cn(r.kind !== "account" && "font-semibold", r.kind === "total" && r.strong && "text-base")} style={{ paddingLeft: `calc(${r.depth} * 1.25rem + 0.75rem)` }}>
-                {r.label}
-              </Td>
-              <Td numeric className={cn(r.kind === "total" && "font-semibold", r.kind === "total" && r.strong && "text-base")}>
-                {r.kind === "header" ? "" : <Amount cents={r.cents} />}
-              </Td>
-            </Tr>
-          ))}
-        </TBody>
-      </Table>
-    </div>
-  );
-}
+const NOTE: Record<string, string> = {
+  "profit-and-loss": "Accrual basis counts income when you invoice and expenses when you’re billed. Cash basis counts them when they’re paid, in proportion to what was paid; credits applied to an invoice or bill aren’t moved to cash timing. Account names open their lines in the general ledger (which lists entries as posted).",
+  "balance-sheet": "Accrual basis. Account names open this fiscal year’s lines, with the opening balance, in the general ledger.",
+  "general-ledger": "Every posted entry, with each account’s balance before the period. Income and expense accounts start again at zero each fiscal year.",
+  "trial-balance": "Balance sheet accounts carry their whole history; income and expenses are for this fiscal year, and earlier years show as retained earnings.",
+  "ar-aging": "What each customer owed on the date, less payments and credits by then. Age counts from the due date.",
+  "ap-aging": "What you owed each vendor on the date, less payments and credits by then. Age counts from the due date.",
+};
 
+/** S40: any built report, its period and options in the URL, with export and print */
 async function ReportBody({ params, searchParams }: { params: Params; searchParams: SP }) {
   const [{ key }, sp] = await Promise.all([params, searchParams]);
-  const meta = REPORTS.flatMap((g) => g.items).find((r) => r.key === key);
+  const meta = reportMeta(key);
   if (!meta) return <Missing what="report" back={{ href: "/reports", label: "All reports" }} body="There’s no report at this address. Pick one from the list." />;
   if (!meta.built) {
     return (
       <>
         <PageHeader title={meta.title} description={meta.about} />
-        <PageBody><EmptyState icon={<Hammer />} title="Not built yet" body="This report is planned for milestone M6." action={<Link href="/reports" className={buttonStyles({ variant: "secondary" })}>All reports</Link>} /></PageBody>
+        <PageBody><EmptyState icon={<Hammer />} title="Not built yet" body="This report isn’t ready yet. The others in the list are." action={<Link href="/reports" className={buttonStyles({ variant: "secondary" })}>All reports</Link>} /></PageBody>
       </>
     );
   }
   const { db, company, today } = await appContext();
-  const isBS = key === "balance-sheet";
-  const preset = (PRESETS.some((p) => p.key === sp.preset) ? sp.preset : isBS ? "this-month" : "this-fy") as Preset;
-  const def = rangeFor(preset, today, company.fiscal_year_start_month);
-  const from = preset === "custom" && isIsoDate(sp.from) ? sp.from : def.from;
-  let to = preset === "custom" && isIsoDate(sp.to) ? sp.to : def.to;
-  if (isBS && preset !== "custom" && to > today) to = today;
-  const badRange = !isBS && from > to;
-
-  const report = badRange ? null : isBS
-    ? await balanceSheet(db, company.id, to, company.fiscal_year_start_month)
-    : await profitAndLoss(db, company.id, from, to);
+  const opts = resolveOptions(key, sp, today, company.fiscal_year_start_month, company.accounting_method === "cash" ? "cash" : "accrual");
+  const [ran, accounts] = await Promise.all([
+    runReport(db, company, opts),
+    key === "general-ledger" ? listAccounts(db, company.id) : Promise.resolve([]),
+  ]);
+  const period = opts.asOf ? `As of ${formatDate(opts.to)}` : `${formatDate(opts.from)} to ${formatDate(opts.to)}`;
+  const account = accounts.find((a) => a.id === opts.accountId);
+  const title = account ? `Transaction detail: ${account.name}` : meta.title;
+  const subtitle = `${company.name} · ${period}${key === "profit-and-loss" ? ` · ${opts.basis === "cash" ? "Cash" : "Accrual"} basis` : ""}`;
+  const fyStart = fiscalYearStart(opts.to, company.fiscal_year_start_month);
 
   return (
     <>
-      <PageHeader title={meta.title} description={isBS ? `As of ${formatDate(to)}` : `${formatDate(from)} to ${formatDate(to)}`} actions={<Link href="/reports" className={buttonStyles({ variant: "secondary" })}>All reports</Link>} />
-      <PageBody className="flex max-w-4xl flex-col gap-5">
-        <form className="flex flex-col gap-2" aria-label="Report period">
+      <PageHeader title={title} description={period}
+        actions={
+          <>
+            {ran && <a href={`/reports/${key}/export?${queryOf(opts)}`} className={buttonStyles({ variant: "secondary", className: "print:hidden" })} download><Download aria-hidden className="size-4" />Export CSV</a>}
+            <PrintButton label="Print or PDF" />
+            <Link href="/reports" className={buttonStyles({ variant: "secondary", className: "print:hidden" })}>All reports</Link>
+          </>
+        } />
+      <PageBody className="flex max-w-5xl flex-col gap-5">
+        <form className="flex flex-col gap-2 print:hidden" aria-label="Report options">
           <div className="flex flex-wrap items-end gap-3">
-          <Field label="Period" className="w-48">
-            <Select name="preset" defaultValue={preset}>
-              {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </Select>
-          </Field>
-          {!isBS && (
-            <Field label="From">
-              <Input type="date" name="from" defaultValue={from} className="num" />
+            <Field label="Period" className="w-44">
+              <Select name="preset" defaultValue={opts.preset}>
+                {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              </Select>
             </Field>
-          )}
-          <Field label={isBS ? "As of" : "To"}>
-            <Input type="date" name="to" defaultValue={to} className="num" />
-          </Field>
-          <Button type="submit" variant="secondary">Run report</Button>
+            {!opts.asOf && <Field label="From"><Input type="date" name="from" defaultValue={opts.from} className="num" /></Field>}
+            <Field label={opts.asOf ? "As of" : "To"}><Input type="date" name="to" defaultValue={opts.to} className="num" /></Field>
+            {key === "profit-and-loss" && (
+              <Field label="Basis" className="w-32">
+                <Select name="basis" defaultValue={opts.basis}><option value="accrual">Accrual</option><option value="cash">Cash</option></Select>
+              </Field>
+            )}
+            {key === "general-ledger" && (
+              <Field label="Account" className="w-64">
+                <Select name="account" defaultValue={opts.accountId ?? ""}>
+                  <option value="">All accounts</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{" ".repeat(a.depth)}{a.number ? `${a.number} ` : ""}{a.name}</option>)}
+                </Select>
+              </Field>
+            )}
+            {(key === "ar-aging" || key === "ap-aging") && (
+              <Field label="View" className="w-36">
+                <Select name="view" defaultValue={opts.detail ? "detail" : "summary"}><option value="summary">Summary</option><option value="detail">Detail</option></Select>
+              </Field>
+            )}
+            <Button type="submit" variant="secondary">Run report</Button>
           </div>
-          <p className="text-xs text-muted">Choose Custom to use the {isBS ? "date" : "dates"} you type.</p>
+          <p className="text-xs text-muted">Choose Custom to use the {opts.asOf ? "date" : "dates"} you type.</p>
         </form>
-        {badRange && <Banner tone="warning" title="The start date is after the end date">Swap them and run the report again.</Banner>}
-        {report?.checks?.filter((c) => !c.ok).map((c) => (
+        {opts.badRange && <Banner tone="warning" title="The start date is after the end date">Swap them and run the report again.</Banner>}
+        {ran?.kind === "statement" && ran.report.checks?.filter((c) => !c.ok).map((c) => (
           <Banner key={c.label} tone="danger" title="These books don't balance">{c.label} failed. Nothing you entered should cause this; it’s a bug in the app. Please report it.</Banner>
         ))}
-        {report && <ReportTable report={report} subtitle={`${isBS ? `As of ${formatDate(to)}` : `${formatDate(from)} to ${formatDate(to)}`} · Accrual basis`} />}
-        <p className="text-xs text-muted">Accrual basis: income counts when you invoice, expenses when you’re billed. Cash basis and drill-down to transactions come in milestone M6.</p>
+        {ran?.kind === "tb" && ran.tb.debit_cents !== ran.tb.credit_cents && <Banner tone="danger" title="Debits and credits differ">That shouldn’t happen; it’s a bug in the app. Please report it.</Banner>}
+        {ran?.kind === "statement" && <StatementView report={ran.report} subtitle={subtitle} opts={opts} fyStart={fyStart} />}
+        {ran?.kind === "gl" && <LedgerView gl={ran.gl} title={title} subtitle={subtitle} />}
+        {ran?.kind === "tb" && <TrialBalanceView tb={ran.tb} subtitle={subtitle} opts={opts} fyStart={fyStart} />}
+        {ran?.kind === "aging" && <AgingView aging={ran.aging} title={meta.title} subtitle={subtitle} detail={opts.detail} />}
+        <p className="text-xs text-muted">{NOTE[key]}</p>
       </PageBody>
     </>
   );

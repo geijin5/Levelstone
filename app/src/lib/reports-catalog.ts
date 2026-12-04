@@ -6,11 +6,11 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
     { key: "cash-flow", title: "Cash flow", about: "Where cash came from and went" },
   ] },
   { group: "Who owes whom", items: [
-    { key: "ar-aging", title: "Money owed to you, by age", about: "Unpaid invoices grouped by how late they are" },
-    { key: "ap-aging", title: "Money you owe, by age", about: "Unpaid bills grouped by due date" },
+    { key: "ar-aging", title: "Money owed to you, by age", about: "Unpaid invoices grouped by how late they are", built: true },
+    { key: "ap-aging", title: "Money you owe, by age", about: "Unpaid bills grouped by due date", built: true },
   ] },
   { group: "Accountant", items: [
-    { key: "general-ledger", title: "General ledger", about: "Every entry in every account" },
-    { key: "trial-balance", title: "Trial balance", about: "Debit and credit balances for every account" },
+    { key: "general-ledger", title: "General ledger", about: "Every entry in every account, or one account’s transaction detail", built: true },
+    { key: "trial-balance", title: "Trial balance", about: "Debit and credit balances for every account", built: true },
   ] },
 ];

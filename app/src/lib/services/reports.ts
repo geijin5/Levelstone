@@ -3,8 +3,11 @@ import { ACCOUNT_TYPE_ORDER, DEBIT_NORMAL, sortAccountTree, type AccountType } f
 
 /**
  * Reports read ledger_entries only (architecture.md: "Reports read only ledger_entries").
- * Accrual basis. Cash basis comes in M6 (needs payment-proportional re-timing).
+ * Accrual or cash basis. Cash basis re-times invoices and bills: each counts when (and in proportion
+ * to how much) it's paid. Everything that doesn't touch A/R or A/P counts on its own date either way.
+ * Credit memos and vendor credits applied to a document aren't re-timed (they count as unpaid).
  */
+export type Basis = "accrual" | "cash";
 
 export type ReportRow =
   | { kind: "header"; label: string; depth: number }
@@ -20,6 +23,37 @@ async function balances(db: Queryable, companyId: string, from: string | null, t
        from accounts a
        left join ledger_entries l on l.account_id = a.id
             and l.txn_date <= $3::date and ($2::date is null or l.txn_date >= $2::date)
+      where a.company_id = $1 and a.account_type = any($4)
+      group by a.id`,
+    [companyId, from, to, types],
+  );
+  return r.rows.map((x) => ({ ...x, net_debit: Number(x.net_debit) }));
+}
+
+/** cash basis: entries of documents that touch neither A/R nor A/P as they are, plus each invoice's
+ *  and bill's own entries scaled by the share of it paid by payments dated in the range */
+async function cashBalances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[]): Promise<Bal[]> {
+  const r = await db.query<Bal>(
+    `with arap as (
+       select distinct l.transaction_id as id from ledger_entries l join accounts a on a.id = l.account_id
+        where l.company_id = $1 and a.account_type in ('accounts_receivable','accounts_payable')),
+     paid as (
+       select k.to_transaction_id as doc, sum(k.amount_cents) as amt
+         from transaction_links k join transactions p on p.id = k.from_transaction_id
+        where k.company_id = $1 and k.link_type = 'payment_application' and p.voided_at is null
+          and p.txn_date <= $3::date and ($2::date is null or p.txn_date >= $2::date)
+        group by k.to_transaction_id),
+     moves as (
+       select l.account_id, (l.debit_cents - l.credit_cents)::numeric as n
+         from ledger_entries l
+        where l.company_id = $1 and l.txn_date <= $3::date and ($2::date is null or l.txn_date >= $2::date)
+          and l.transaction_id not in (select id from arap)
+       union all
+       select l.account_id, (l.debit_cents - l.credit_cents)::numeric * paid.amt / nullif(t.total_cents, 0)
+         from paid join transactions t on t.id = paid.doc join ledger_entries l on l.transaction_id = t.id
+        where t.voided_at is null)
+     select a.id, a.name, a.number, a.account_type, a.parent_id, coalesce(round(sum(m.n)), 0)::bigint as net_debit
+       from accounts a left join moves m on m.account_id = a.id
       where a.company_id = $1 and a.account_type = any($4)
       group by a.id`,
     [companyId, from, to, types],
@@ -57,7 +91,7 @@ function sectionRows(bals: Bal[], depth: number): { rows: ReportRow[]; total: nu
 
 export type Report = { title: string; subtitle: string; rows: ReportRow[]; checks?: { label: string; ok: boolean }[] };
 
-export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string): Promise<Report & { netIncome: number }> {
+export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string, basis: Basis = "accrual"): Promise<Report & { netIncome: number }> {
   const groups: { label: string; types: AccountType[] }[] = [
     { label: "Income", types: ["income"] },
     { label: "Cost of goods sold", types: ["cost_of_goods_sold"] },
@@ -65,7 +99,7 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
     { label: "Other income", types: ["other_income"] },
     { label: "Other expenses", types: ["other_expense"] },
   ];
-  const all = await balances(db, companyId, from, to, groups.flatMap((g) => g.types));
+  const all = await (basis === "cash" ? cashBalances : balances)(db, companyId, from, to, groups.flatMap((g) => g.types));
   const sec = Object.fromEntries(groups.map((g) => [g.label, sectionRows(all.filter((b) => g.types.includes(b.account_type)), 1)]));
   const rows: ReportRow[] = [];
   const push = (label: string) => {
@@ -82,7 +116,7 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
   if (sec["Other expenses"].rows.length) push("Other expenses");
   const net = operating + sec["Other income"].total - sec["Other expenses"].total;
   rows.push({ kind: "total", label: "Net income", depth: 0, cents: net, strong: true });
-  return { title: "Profit and loss", subtitle: `${from} to ${to} · Accrual basis`, rows, netIncome: net };
+  return { title: "Profit and loss", subtitle: `${from} to ${to} · ${basis === "cash" ? "Cash" : "Accrual"} basis`, rows, netIncome: net };
 }
 
 /** first day of the fiscal year containing `date` */

@@ -139,3 +139,28 @@ Tests: 11 new browser tests (`e2e/m5-banking.spec.ts`), 28 new unit tests (`test
 `test/banking.test.ts`).
 
 Must-haves: 31 of 46 done (was 25). Parity 53.5 (was 45.1).
+
+## M6 reconcile and reports (/replica-build, 2026-12-03)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S10 reconcile start | 2026-12-03 | done | statement upload to pre-fill the ending balance | the beginning balance is never stored as the truth: it's worked out from the reconciled lines as they stand, so a reconciled line changed after an undo shows up as a changed beginning balance instead of a silent mismatch |
+| S11 reconcile workspace | 2026-12-03 | done | sort and filter by amount or date range in the list, a warning on the form when a reconciled transaction opens | ticks are saved one by one as you go (and put back if the save fails), so Save for later is just leaving; lines already matched in the bank feed come ticked; finishing with a difference posts an adjusting journal entry against Reconciliation differences, which needs the closing password in a closed period; card accounts are reconciled to what's owed, with charges as money out |
+| S12 history and report | 2026-12-03 | done | a PDF file of the report (the browser's print-to-PDF is used) | undo is for the latest one only, admins and accountants only; its lines stay ticked and the adjustment stays in the books. Finished dates are shown in the company's time zone, not UTC |
+| S40 report (M6 part) | 2026-12-03 | done | cash-basis balance sheet, cash flow, saved and scheduled reports | cash basis moves each invoice and bill to when it was paid, in proportion to what was paid; credits applied to a document aren't re-timed (written in the footnote). Aging is as of any date, so it works out what was open then from payments and credits dated by then, not from today's balance |
+
+Reports added: general ledger (with an account picked, it's transaction detail by account), trial
+balance, A/R and A/P aging (summary and detail), cash basis on the P&L (defaults to the company's
+method). Account rows on the P&L, balance sheet and trial balance open their lines in the general
+ledger. Every report exports to CSV (UTF-8 with BOM for Excel; cells that start with = + - @ are
+defused so a spreadsheet won't run them) and prints or saves as PDF without the app's header and
+sidebar. Cash flow stays unbuilt.
+
+Seed: last month's card statement reconciled; checking started, with the statement matching all
+but the last two lines and about half of them ticked.
+
+Tests: 6 new browser tests (`e2e/m6-reconcile.spec.ts`), 5 more in `e2e/f11-reports.spec.ts` (drill-down,
+cash basis and export, which were blocked before); 16 new unit tests (`test/reconcile.test.ts`,
+`test/report-detail.test.ts`). 143 unit tests pass.
+
+Must-haves: 37 of 46 done (was 31). Parity 63.8 (was 53.5).
