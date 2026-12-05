@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { PDFDocument, PDFName, PDFDict, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFDocument, PDFName, PDFDict, PDFPage, PDFRawStream, decodePDFRawStream, type PDFFont } from "pdf-lib";
+import { vi } from "vitest";
 import fontkit from "@pdf-lib/fontkit";
 import type { BaseDb, Db } from "@/lib/db/core";
 import { asUser, captureTransport, freshDb, makeUser } from "./helpers";
@@ -166,5 +167,33 @@ describe("sales finishing edges", () => {
     await renderDocPdf({ ...base, lines: Array.from({ length: 500 }, (_, i) => ({ ...line1, description: i % 2 ? `${"word ".repeat(49)}🍰 `.repeat(16) : "Ø".repeat(4000) })) });
     expect(Date.now() - t).toBeLessThan(20000);
   }, 120000);
+
+  it("BUG-032: long names and addresses in the header wrap inside their blocks, never over the title, the facts or off the page", async () => {
+    const drawn: { text: string; x: number; right: number }[] = [];
+    const real = PDFPage.prototype.drawText;
+    const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, text, o) {
+      const font = o!.font as PDFFont;
+      drawn.push({ text, x: o!.x!, right: o!.x! + font.widthOfTextAtSize(text, o!.size!) });
+      return real.call(this, text, o);
+    });
+    try {
+      await renderDocPdf({
+        kind: "Invoice", number: "1009", date: "12/04/2026", dueDate: "01/03/2027", terms: "Net 30", total: "$1.00",
+        company: { name: "W".repeat(60), address: ["X".repeat(100)], email: "a".repeat(60) + "@example.test" },
+        customer: { name: `Ünïcode${"Ø".repeat(44)}🙂ABCDEFGH`, address: ["Y".repeat(100), "Short street"] },
+        lines: [{ description: "Design", qty: "1", rate: "$1.00", amount: "$1.00" }],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    const W = 612, M = 48;
+    // nothing past the right margin
+    for (const d of drawn) expect(d.right, d.text).toBeLessThanOrEqual(W - M + 0.5);
+    // the left-hand blocks (company, Bill to) stop short of the right-hand column (title, Number/Date/Terms)
+    const factsLeft = W - M - 150;
+    for (const d of drawn.filter((d) => d.x < factsLeft - 50)) expect(d.right, d.text).toBeLessThanOrEqual(factsLeft - 8);
+    // and nothing was dropped: every character of the long name is drawn somewhere
+    expect(drawn.map((d) => d.text).join("")).toContain("ABCDEFGH");
+  });
 });
 

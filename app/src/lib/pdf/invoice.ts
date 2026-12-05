@@ -67,11 +67,15 @@ export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
   };
   const newPage = () => { page = pdf.addPage([W, H]); y = H - M; };
 
-  // header: company left, document title right
-  text(d.company.name, M, y, { size: 14, font: bold });
+  // header: company left, document title right. The left-hand blocks wrap short of the right-hand
+  // column, so a long name or address never runs over the title or the facts (BUG-032).
+  const LEFT = W - M - 150 - 8 - M;
   text(d.kind.toUpperCase(), W - M, y, { size: 18, font: bold, right: true });
-  y -= 16;
-  for (const l of [...d.company.address, d.company.email ?? "", d.company.phone ?? ""].filter(Boolean)) { text(l, M, y, { color: MUTED }); y -= 12; }
+  const nameRows = wrap(d.company.name, bold, fonts, 14, LEFT);
+  nameRows.forEach((r, i) => { text(r, M, y, { size: 14, font: bold }); y -= i === nameRows.length - 1 ? 16 : 17; });
+  for (const l of [...d.company.address, d.company.email ?? "", d.company.phone ?? ""].filter(Boolean)) {
+    for (const r of wrap(l, regular, fonts, 10, LEFT)) { text(r, M, y, { color: MUTED }); y -= 12; }
+  }
   if (d.status) text(d.status, W - M, H - M - 24, { size: 12, font: bold, color: MUTED, right: true });
 
   // bill to + facts
@@ -79,7 +83,7 @@ export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
   const top = y;
   text(d.kind === "Credit memo" ? "Credit to" : "Bill to", M, y, { size: 8, font: bold, color: MUTED });
   y -= 13;
-  for (const l of [d.customer.name, ...d.customer.address]) { text(l, M, y); y -= 12; }
+  for (const l of [d.customer.name, ...d.customer.address]) for (const r of wrap(l, regular, fonts, 10, LEFT)) { text(r, M, y); y -= 12; }
   const facts: [string, string][] = [
     ["Number", d.number ?? ""], ["Date", d.date],
     ...(d.terms ? [["Terms", d.terms] as [string, string]] : []),
