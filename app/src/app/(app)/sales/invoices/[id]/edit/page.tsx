@@ -35,7 +35,9 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
         memo: t.customer_memo ?? "",
         note: t.private_note ?? "",
         lines: t.lines.map((l) => ({ itemId: l.item_id, description: l.description ?? "", qty: l.qty ? String(Number(l.qty)) : "1", rateCents: l.rate_cents })),
-        appliedCents: t.total_cents - t.balance_cents,
+        // a draft has no balance yet, and nothing paid
+        appliedCents: t.status === "draft" ? 0 : t.total_cents - t.balance_cents,
+        draft: t.status === "draft",
       }}
       presetCustomerId={null}
       savedNotice={null}

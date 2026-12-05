@@ -12,7 +12,8 @@ import { deleteTxn, voidTxn } from "@/app/(app)/accounting/actions";
  * it. Inside a closed period the server asks for the closing password, and the dialog shows a field
  * for it instead of failing.
  */
-export function TxnActions({ id, label, voided, afterDelete }: { id: string; label: string; voided: boolean; afterDelete: string }) {
+/** `draft`: a draft invoice isn't in the books, so it can only be deleted, not voided */
+export function TxnActions({ id, label, voided, afterDelete, draft = false }: { id: string; label: string; voided: boolean; afterDelete: string; draft?: boolean }) {
   const router = useRouter();
   const [mode, setMode] = React.useState<"void" | "delete" | null>(null);
   const [needsPassword, setNeedsPassword] = React.useState(false);
@@ -50,7 +51,7 @@ export function TxnActions({ id, label, voided, afterDelete }: { id: string; lab
           <Button variant="secondary" aria-label={`More actions for ${label}`}><MoreHorizontal aria-hidden className="size-4" />More</Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {!voided && <DropdownMenuItem onSelect={() => setMode("void")}>Void</DropdownMenuItem>}
+          {!voided && !draft && <DropdownMenuItem onSelect={() => setMode("void")}>Void</DropdownMenuItem>}
           <DropdownMenuItem destructive onSelect={() => setMode("delete")}>Delete</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -639,9 +639,10 @@ export async function voidTransaction(db: DbWithTx, companyId: string, id: strin
   await db.transaction(async (tx) => {
     try {
       await override(tx);
-      const t = (await tx.query<{ txn_type: string; voided_at: string | null }>(`select txn_type, voided_at from transactions where id = $1 and company_id = $2 for update`, [id, companyId])).rows[0];
+      const t = (await tx.query<{ txn_type: string; voided_at: string | null; status: string }>(`select txn_type, voided_at, status from transactions where id = $1 and company_id = $2 for update`, [id, companyId])).rows[0];
       if (!t) throw new UserError("That transaction no longer exists");
       if (t.voided_at) throw new UserError("This transaction is already void");
+      if (t.status === "draft") throw new UserError("A draft isn't in your books, so there's nothing to void. Delete it instead.");
       if (!VOIDABLE.has(t.txn_type)) throw new UserError("This kind of transaction can't be voided here yet");
       const block = await blockers(tx, id, t.txn_type);
       if (block) throw new UserError(block);

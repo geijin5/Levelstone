@@ -15,11 +15,11 @@ Close the books with closing date and password,accounting,must,yes,yes,"S43 F13;
 Audit log of every change,accounting,must,yes,yes,"S46; build: database trigger records every change; screen lists who, when, what changed, overrides; admins and accountants only"
 Customers list with money bar,sales,must,yes,yes,"S16; build: list with open and overdue balances per customer, overdue and open totals above the list, search, show inactive, links to S17"
 Customer detail with transaction history,sales,must,yes,yes,"S17; build: open, overdue and unused-credit totals; apply credit; every transaction with status; details tab; new transaction menu; make inactive (refused while they owe)"
-Customer form with terms and tax status,sales,must,yes,partial,"S18; build: names, display name (unique, follows the name until typed), several emails, phone, billing and shipping address, terms (used on new invoices), payment method, notes; no tax exemption yet (sales tax is M6)"
+Customer form with terms and tax status,sales,must,yes,yes,"S18; build: names, display name (unique, follows the name until typed), several emails, phone, billing and shipping address, terms (used on new invoices), payment method, notes, and sales tax status: taxable, or exempt with a reason from a list and a certificate number (shown on the customer and on the invoice form; applied once sales tax lines exist)"
 Products and services (service and non-inventory),sales,must,yes,yes,"S19 S20; build: list with search and show inactive, create and edit, selling and buying sides with accounts, price fills invoice lines, unique name and SKU"
 Invoice create edit send by email,sales,must,yes,yes,"S21 F04; build: create, edit (lines and postings rewritten; can't go below what's paid; customer locked once paid), send by email with a fresh link and the PDF, one copy per recipient, send history, retries and a failure log"
-Invoice PDF,sales,must,yes,partial,"own layout with pdf-lib; invoices, sales receipts and credit memos; multi-page; download from the view page and the customer link; standard PDF fonts only, so emoji and non-Latin text print as ?; no logo or form styles yet"
-Invoice statuses (draft sent viewed partial paid overdue voided),sales,must,yes,partial,"S27; build: open, sent, viewed (first open of the link by someone outside the books), partial, paid, overdue, void; no drafts (an invoice is saved straight into the books)"
+Invoice PDF,sales,must,yes,yes,"own layout with pdf-lib; invoices, sales receipts and credit memos; multi-page; download from the view page and the customer link; embedded open fonts (Noto Sans, Noto Emoji, OFL) cut down per document with HarfBuzz, so Latin, Greek, Cyrillic, Vietnamese and emoji print; Chinese, Japanese, Korean and right-to-left scripts still print as ?; logo and form styles are the separate form-styles row"
+Invoice statuses (draft sent viewed partial paid overdue voided),sales,must,yes,yes,"S27; build: draft (kept, not in the books, not sendable; finished from its page), open, sent, viewed (first open of the link by someone outside the books), partial, paid, overdue, void; a Drafts filter on the sales list"
 Payment terms and due date calculation,sales,must,yes,yes,Term entity; build: 4 starter terms; due date follows the terms
 Receive payment applied to one or more invoices,sales,must,yes,yes,"S24 F06; build: auto-apply oldest first, manual amounts, credit left over"
 Undeposited funds and bank deposit,sales,must,yes,yes,S37 F06; build: payments and sales receipts wait in Payments to deposit; deposit picks any of them into a bank account as one deposit; voiding or deleting the deposit puts them back
@@ -64,7 +64,7 @@ Discounts and shipping on invoices,sales,should,yes,no,S21
 Custom form styles (logo colours fields),sales,should,yes,no,S44; original designs only
 Refund receipt,sales,should,yes,no,S26
 Sales tax setup with agencies and combined rates,taxes,should,yes,no,S42 F14
-Sales tax on invoice lines and customer exemptions,taxes,should,yes,no,S21
+Sales tax on invoice lines and customer exemptions,taxes,should,yes,no,S21; customer exemptions are stored and shown (S18); no tax on invoice lines yet
 Sales tax returns and record tax payment,taxes,should,yes,no,S41 F14
 Vendor 1099 tracking and 1099 summary report,taxes,should,yes,partial,"build: track-1099 flag and a tax ID stored encrypted (AES-256-GCM, your DATA_ENCRYPTION_KEY) and only ever shown as the last 4; the 1099 summary report is not built yet"
 Company settings (address EIN logo fiscal year accounting method),settings,should,yes,partial,"S43; build: name, legal name, EIN, business type, industry, email, phone, address, fiscal year, report basis, time zone; no logo upload yet (M4 uploads); cash basis reports M6"

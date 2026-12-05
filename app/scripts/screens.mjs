@@ -217,6 +217,30 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   await shoot(ctx, base, "S35-edit", jeHref + "/edit");
   await shoot(ctx, base, "S36-view", transferHref);
   await shoot(ctx, base, "S36-edit", transferHref + "/edit");
+
+  // sales finishing: a draft invoice, and the customer form with the exemption open
+  const q = await ctx.newPage();
+  await q.goto(base + "/sales/invoices/new", { waitUntil: "networkidle" });
+  const choose = async (combo, text) => {
+    await q.getByRole("combobox", { name: combo }).click();
+    await q.keyboard.type(text);
+    await q.getByRole("option", { name: new RegExp(`^${text}`) }).first().click();
+  };
+  await choose("Customer", "Oak Street Bakery");
+  await choose("Line 1 product or service", "Design hours");
+  await q.getByLabel("Line 1 quantity").fill("6");
+  await q.getByRole("button", { name: "Save draft" }).click();
+  await q.waitForURL(/invoices\/[0-9a-f-]{36}\?saved=1/);
+  const draftHref = new URL(q.url()).pathname;
+  await q.close();
+  await shoot(ctx, base, "S21-draft", draftHref);
+  await shoot(ctx, base, "S21-draft-edit", draftHref + "/edit");
+  await shoot(ctx, base, "S18-exempt", "/sales/customers/new", async (page) => {
+    await page.getByLabel("Display name").fill("Riverside Community Arts");
+    await page.getByRole("checkbox", { name: /doesn’t pay sales tax/ }).check();
+    await page.getByLabel(/Why they’re exempt/).selectOption({ label: "Nonprofit organization" });
+    await page.getByLabel("Certificate or permit number").fill("NP-40417");
+  });
 }
 await shoot(ctx, base, "stub", "/banking/connect");
 await shoot(ctx, base, "account", "/account");

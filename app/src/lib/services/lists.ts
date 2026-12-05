@@ -89,6 +89,9 @@ export type ContactRow = {
   phone: string | null;
   terms_id: string | null;
   is_active: boolean;
+  taxable: boolean;
+  tax_exemption_reason: string | null;
+  tax_exemption_details: string | null;
   open_cents: number;
   overdue_cents: number;
 };
@@ -96,7 +99,7 @@ export type ContactRow = {
 export async function listContacts(db: Queryable, companyId: string, opts: { kind: "customer" | "vendor"; q?: string; today: string; includeInactive?: boolean }): Promise<ContactRow[]> {
   const docTypes = opts.kind === "customer" ? ["invoice"] : ["bill"];
   const r = await db.query<ContactRow>(
-    `select c.id, c.kind, c.display_name, c.company_name, c.emails, c.phone, c.terms_id, c.is_active,
+    `select c.id, c.kind, c.display_name, c.company_name, c.emails, c.phone, c.terms_id, c.is_active, c.taxable, c.tax_exemption_reason, c.tax_exemption_details,
             coalesce(sum(t.balance_cents) filter (where t.id is not null), 0)::bigint as open_cents,
             coalesce(sum(t.balance_cents) filter (where t.due_date < $4::date), 0)::bigint as overdue_cents
        from contacts c

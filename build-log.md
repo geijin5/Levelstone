@@ -181,3 +181,13 @@ Nothing is void-and-redo any more.
 
 Tests: `test/purchase-edit.test.ts` (10), 3 in `test/sales.test.ts`, `test/payment-edit.test.ts` (8),
 `e2e/edit-purchases.spec.ts` (8), `e2e/edit-sales.spec.ts` (3), `e2e/edit-payments.spec.ts` (4).
+
+## Finishing must-haves: sales (/replica-build, 2026-12-04)
+
+| ID | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S21 S27 invoice drafts | 2026-12-04 | done | drafts take the next invoice number when saved (deleting one leaves a gap) | a draft is an invoice with its lines and no ledger lines and a zero balance, so every money query (balances, aging, open invoices, payments, the bank feed) already leaves it out. Finishing one posts it through the same edit service, so a closed period still asks for the password. A draft can't be sent, voided or opened by link, and a finished invoice can't go back. At 390px the new invoice footer has room for three buttons, so Save and new gives way to Save draft on phones |
+| S18 tax-exempt customers | 2026-12-04 | done | it changes no amounts yet: sales tax on invoice lines is its own should-have | the reason list is our own wording; the database refuses an exempt customer with no reason, and a taxable one with a stale reason |
+| Invoice PDF fonts | 2026-12-04 | done | Chinese, Japanese and Korean (the fonts are several megabytes each) and right-to-left scripts (pdf-lib has no bidirectional layout) still print as ? | bigger than it looked. pdf-lib's own font subsetting dropped most letters from Noto Sans (the PDF kept the text, but the page printed gaps). The fix cuts each font down with HarfBuzz (subset-font) to the characters the document uses and embeds that as it is: a typical invoice is about 40 KB. Text is split into runs, Noto Sans first and Noto Emoji next, with ? only when neither has the character. A test opens the fonts inside the PDF and checks the letters have outlines |
+
+Tests: `test/sales-finish.test.ts` (8), `e2e/sales-finish.spec.ts` (6).

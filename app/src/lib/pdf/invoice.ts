@@ -1,4 +1,5 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { embedFonts, measure, textRuns, type Fonts } from "./fonts";
 
 /** what a sales document PDF shows; built by the caller from the transaction (and the company) */
 export type DocPdf = {
@@ -14,7 +15,7 @@ export type DocPdf = {
   paid?: string | null;  // payments and credits applied
   balance?: string | null;
   message?: string | null;
-  status?: string | null; // "Paid", "Void"
+  status?: string | null; // "PAID", "VOID", "DRAFT"
 };
 
 // Ink and rules in greys only: the PDF carries no brand colour until /replica-brand picks one.
@@ -22,49 +23,51 @@ const INK = rgb(0.1, 0.11, 0.13);
 const MUTED = rgb(0.4, 0.42, 0.46);
 const RULE = rgb(0.85, 0.86, 0.88);
 
-/**
- * The standard PDF fonts only cover Western European characters (WinAnsi). Anything else (emoji,
- * most non-Latin scripts) becomes "?" rather than failing the whole document. Embedding a full
- * Unicode font is the fix when it matters; noted in the build log.
- */
-export const pdfSafe = (s: string) => s.normalize("NFC").replace(/[^\x20-\x7E\xA0-\xFF€–—‘’“”•…]/gu, "?");
-
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+/** splits text into lines that fit `width`; a word longer than the column is cut, never run off the page */
+function wrap(text: string, font: PDFFont, fonts: Fonts, size: number, width: number): string[] {
+  const fits = (t: string) => measure(t, font, fonts, size) <= width;
   const out: string[] = [];
-  for (const para of pdfSafe(text).split(/\r?\n/)) {
+  for (const para of text.normalize("NFC").split(/\r?\n/)) {
     let line = "";
     for (const word of para.split(/\s+/)) {
       const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) <= width) { line = next; continue; }
+      if (fits(next)) { line = next; continue; }
       if (line) out.push(line);
-      // a single word longer than the column is cut, not allowed to run off the page
-      let w = word;
-      while (font.widthOfTextAtSize(w, size) > width && w.length > 1) {
+      let w = Array.from(word); // by code point, so an emoji is never split in half
+      while (w.length > 1 && !fits(w.join(""))) {
         let cut = w.length - 1;
-        while (cut > 1 && font.widthOfTextAtSize(w.slice(0, cut), size) > width) cut--;
-        out.push(w.slice(0, cut));
+        while (cut > 1 && !fits(w.slice(0, cut).join(""))) cut--;
+        out.push(w.slice(0, cut).join(""));
         w = w.slice(cut);
       }
-      line = w;
+      line = w.join("");
     }
     out.push(line);
   }
   return out;
 }
 
+/** every string in the document's data, so the fonts can be cut down to what's drawn */
+const allText = (v: unknown): string =>
+  typeof v === "string" ? v : Array.isArray(v) ? v.map(allText).join("") : v && typeof v === "object" ? Object.values(v).map(allText).join("") : "";
+
 export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(pdfSafe(`${d.kind}${d.number ? ` ${d.number}` : ""} from ${d.company.name}`));
+  pdf.setTitle(`${d.kind}${d.number ? ` ${d.number}` : ""} from ${d.company.name}`);
   pdf.setProducer("Ledger");
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const fonts = await embedFonts(pdf, allText(d));
+  const { regular, bold } = fonts;
   const W = 612, H = 792, M = 48; // US Letter, 2/3 inch margins
   let page: PDFPage = pdf.addPage([W, H]);
   let y = H - M;
 
   const text = (s: string, x: number, yy: number, o: { size?: number; font?: PDFFont; color?: typeof INK; right?: boolean } = {}) => {
-    const size = o.size ?? 10, font = o.font ?? regular, t = pdfSafe(s);
-    page.drawText(t, { x: o.right ? x - font.widthOfTextAtSize(t, size) : x, y: yy, size, font, color: o.color ?? INK });
+    const size = o.size ?? 10, font = o.font ?? regular;
+    let at = o.right ? x - measure(s, font, fonts, size) : x;
+    for (const r of textRuns(s, font, fonts)) {
+      page.drawText(r.text, { x: at, y: yy, size, font: r.font, color: o.color ?? INK });
+      at += r.font.widthOfTextAtSize(r.text, size);
+    }
   };
   const newPage = () => { page = pdf.addPage([W, H]); y = H - M; };
 
@@ -104,7 +107,7 @@ export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
   };
   header();
   for (const l of d.lines) {
-    const rows = wrap(l.description || "", regular, 10, cols.qty - 60 - M);
+    const rows = wrap(l.description || "", regular, fonts, 10, cols.qty - 60 - M);
     if (y - rows.length * 12 < M + 90) { newPage(); header(); }
     text(l.qty, cols.qty, y, { right: true });
     text(l.rate, cols.rate, y, { right: true });
@@ -128,7 +131,7 @@ export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
 
   if (d.message) {
     y -= 10;
-    for (const r of wrap(d.message, regular, 10, W - 2 * M)) {
+    for (const r of wrap(d.message, regular, fonts, 10, W - 2 * M)) {
       if (y < M) newPage();
       text(r, M, y, { color: MUTED });
       y -= 12;

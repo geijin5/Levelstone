@@ -16,7 +16,7 @@ type SP = Promise<{ status?: string; type?: string; from?: string; to?: string; 
 
 const FILTERS = [
   { key: "", label: "All" }, { key: "overdue", label: "Overdue" }, { key: "open", label: "Unpaid" }, { key: "paid", label: "Paid" },
-  { key: "undeposited", label: "Not deposited" }, { key: "voided", label: "Void" },
+  { key: "undeposited", label: "Not deposited" }, { key: "draft", label: "Drafts" }, { key: "voided", label: "Void" },
 ];
 const TYPES = [
   { key: "", label: "All types" }, { key: "invoice", label: "Invoices" }, { key: "payment", label: "Payments" },

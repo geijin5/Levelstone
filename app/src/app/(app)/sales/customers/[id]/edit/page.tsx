@@ -30,6 +30,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
             displayName: c.display_name, companyName: c.company_name ?? "", givenName: c.given_name ?? "", familyName: c.family_name ?? "",
             emails: c.emails.join(", "), phone: c.phone ?? "", billing: addr(c.billing_address), shipping: addr(c.shipping_address), sameAsBilling: same,
             termsId: c.terms_id ?? "", paymentMethodId: c.payment_method_id ?? "", notes: c.notes ?? "",
+            exempt: !c.taxable, exemptionReason: c.tax_exemption_reason ?? "", exemptionDetails: c.tax_exemption_details ?? "",
           }}
           terms={terms}
           methods={methods}

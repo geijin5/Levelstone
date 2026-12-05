@@ -26,15 +26,15 @@ async function insertEntries(tx: Tx, companyId: string, txnId: string, txnDate: 
 
 /** recompute an invoice's open balance and status from its links (payments + credits applied) */
 async function refreshInvoiceBalance(tx: Tx, invoiceId: string) {
-  const r = await tx.query<{ total_cents: number; applied: number; sent_at: string | null; voided_at: string | null }>(
-    `select t.total_cents, t.sent_at, t.voided_at,
+  const r = await tx.query<{ total_cents: number; applied: number; sent_at: string | null; voided_at: string | null; status: string }>(
+    `select t.total_cents, t.sent_at, t.voided_at, t.status,
             coalesce((select sum(amount_cents) from transaction_links l
                        where l.to_transaction_id = t.id and l.link_type in ('payment_application','credit_application')), 0)::bigint as applied
        from transactions t where t.id = $1`,
     [invoiceId],
   );
   const t = r.rows[0];
-  if (!t || t.voided_at) return;
+  if (!t || t.voided_at || t.status === "draft") return;
   const balance = t.total_cents - Number(t.applied);
   if (balance < 0) throw new UserError("More has been applied to this invoice than it is for");
   await tx.query(`update transactions set balance_cents = $2, status = $3 where id = $1`, [invoiceId, balance, invoiceStatus(t.total_cents, balance, !!t.sent_at)]);
@@ -94,7 +94,12 @@ export const invoiceInput = z.object({
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
 
-export async function createInvoice(db: DbWithTx, companyId: string, raw: InvoiceInput): Promise<string> {
+/**
+ * Saves an invoice. A draft (opts.draft) keeps its number, customer and lines but posts nothing:
+ * no ledger lines and a zero balance, so it's in no report, balance or open-invoice list until
+ * it's finished (updateInvoice without "draft").
+ */
+export async function createInvoice(db: DbWithTx, companyId: string, raw: InvoiceInput, opts: { draft?: boolean } = {}): Promise<string> {
   const input = invoiceInput.parse(raw);
   if (input.dueDate < input.txnDate) throw new UserError("The due date can't be before the invoice date", "dueDate");
   return db.transaction(async (tx) => {
@@ -108,8 +113,9 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
       const { rows } = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, due_date, contact_id, account_id, terms_id,
                                    subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, created_by, updated_by)
-         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$8,$8,$8,'open',$9,$10,app_auth.uid(),app_auth.uid()) returning id`,
-        [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null],
+         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$8,$8,$11,$12,$9,$10,app_auth.uid(),app_auth.uid()) returning id`,
+        [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null,
+         opts.draft ? 0 : total, opts.draft ? "draft" : "open"],
       );
       const id = rows[0].id;
       const lineIds = new Map<number, string>();
@@ -121,7 +127,7 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
         );
         lineIds.set(l.lineNo, r.rows[0].id);
       }
-      await insertEntries(tx, companyId, id, input.txnDate, entries, lineIds);
+      if (!opts.draft) await insertEntries(tx, companyId, id, input.txnDate, entries, lineIds);
       return id;
     } catch (e) {
       friendlyDbError(e);
@@ -235,7 +241,8 @@ export async function listSales(
              or ($4 = 'open' and t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null)
              or ($4 = 'paid' and t.txn_type = 'invoice' and t.status = 'paid' and t.voided_at is null)
              or ($4 = 'undeposited' and t.txn_type in ('payment','sales_receipt') and t.status = 'open' and t.voided_at is null)
-             or ($4 = 'voided' and t.voided_at is not null))
+             or ($4 = 'voided' and t.voided_at is not null)
+             or ($4 = 'draft' and t.status = 'draft' and t.voided_at is null))
         and ($7::date is null or t.txn_date >= $7::date)
         and ($8::date is null or t.txn_date <= $8::date)
         and ($9::text is null or c.display_name ilike '%' || $9 || '%' or t.doc_number ilike $9 || '%')

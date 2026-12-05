@@ -10,7 +10,7 @@ import {
   markViewed, pendingDeposits, saveCustomer, saveItem, setCustomerActive, updateCreditMemo, updateInvoice, updateSalesReceipt,
 } from "@/lib/services/sales";
 import { docPdfData, sendInvoice } from "@/lib/services/documents";
-import { renderDocPdf, pdfSafe } from "@/lib/pdf/invoice";
+import { renderDocPdf } from "@/lib/pdf/invoice";
 
 let base: BaseDb;
 let db: Db;
@@ -183,7 +183,6 @@ describe("send and the customer view (S22)", () => {
     const data = (await docPdfData(db, co, inv, today))!;
     const pdf = await renderDocPdf(data);
     expect(pdf.length).toBeGreaterThan(2000);
-    expect(pdfSafe("Zoë 🍰 – “ok”")).toBe("Zoë ? – “ok”");
   });
 });
 

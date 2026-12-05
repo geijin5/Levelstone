@@ -53,6 +53,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
   const isInvoice = t.txn_type === "invoice";
   const isDeposit = t.txn_type === "deposit";
   const owed = isInvoice && t.balance_cents > 0 && !voided;
+  // a draft invoice: saved, but not in the books, not owed and not sendable until it's finished
+  const draft = isInvoice && t.status === "draft";
   const history = isInvoice ? await sendHistory(db, company.id, t.id) : [];
   const ins = t.links.filter((l) => l.direction === "in");
   const outs = t.links.filter((l) => l.direction === "out");
@@ -64,16 +66,16 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
         description={<>{isDeposit ? t.account : t.contact.display_name} · {formatDate(t.txn_date)}</>}
         actions={
           <>
-            {canWrite && <TxnActions id={t.id} label={title} voided={voided} afterDelete="/sales" />}
+            {canWrite && <TxnActions id={t.id} label={title} voided={voided} draft={draft} afterDelete="/sales" />}
             {HAS_PDF.has(t.txn_type) && (
               <a href={`/sales/pdf/${t.id}`} className={buttonStyles({ variant: "secondary" })} download>
                 <Download aria-hidden className="size-4" />PDF
               </a>
             )}
             {canWrite && !voided && SALE_EDIT[t.txn_type] && (
-              <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}><Pencil aria-hidden className="size-4" />Edit</Link>
+              <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: draft ? "primary" : "secondary" })}><Pencil aria-hidden className="size-4" />{draft ? "Finish draft" : "Edit"}</Link>
             )}
-            {isInvoice && canWrite && !voided && (
+            {isInvoice && canWrite && !voided && !draft && (
               <SendInvoice
                 id={t.id}
                 defaultTo={(t.bill_email?.length ? t.bill_email : t.contact.emails).join(", ")}
@@ -94,7 +96,12 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
-        {saved && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        {saved && !draft && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        {draft && (
+          <Banner tone={saved ? "success" : "info"} title={saved ? `Draft ${title.toLowerCase()} saved` : "This invoice is a draft"}>
+            It isn’t in your books yet: no report or balance counts it, and it can’t be sent. Choose Finish draft when it’s ready.
+          </Banner>
+        )}
         <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
@@ -107,7 +114,9 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             )}
           </Card>
           <Card title={isInvoice ? "Balance due" : t.txn_type === "credit_memo" ? "Credit left" : isDeposit || t.txn_type === "sales_receipt" ? "Amount" : "Unapplied"}>
-            <Amount cents={isDeposit || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />
+            {draft
+              ? <p className="text-sm text-muted">Nothing until it’s finished</p>
+              : <Amount cents={isDeposit || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />}
           </Card>
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>

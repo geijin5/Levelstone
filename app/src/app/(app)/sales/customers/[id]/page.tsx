@@ -7,6 +7,7 @@ import { isUuid } from "@/lib/util/periods";
 import { customerTransactions, fmtAddress, getCustomer } from "@/lib/services/sales";
 import { Amount, Banner, Card, EmptyState, StatusPill, Table, TBody, Td, Th, THead, Tr, Tabs, TabsContent, TabsList, TabsTrigger, buttonStyles, formatDate } from "@/components/ui";
 import { Missing } from "@/components/app/missing";
+import { exemptionText } from "@/lib/tax-exemption";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { TYPE_LABEL, docStatus, txnHref } from "@/components/app/txn-view";
 import { ApplyCredits } from "@/components/app/apply-credits";
@@ -101,6 +102,7 @@ async function Detail({ params, searchParams }: Props) {
               <dt className="text-muted">Billing address</dt><dd>{billing.length ? billing.map((l) => <span key={l} className="block">{l}</span>) : "—"}</dd>
               <dt className="text-muted">Shipping address</dt><dd>{shipping.length ? shipping.map((l) => <span key={l} className="block">{l}</span>) : billing.length ? "Same as billing" : "—"}</dd>
               <dt className="text-muted">Terms</dt><dd>{c.terms ?? "Your default"}</dd>
+              <dt className="text-muted">Sales tax</dt><dd className="wrap-anywhere">{c.taxable ? "Taxable" : exemptionText(c.tax_exemption_reason, c.tax_exemption_details)}</dd>
               <dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap wrap-anywhere">{c.notes || "—"}</dd>
             </dl>
             {canWrite && <Link href={`/sales/customers/${c.id}/edit`} className={`${buttonStyles({ variant: "secondary" })} mt-4`}>Edit details</Link>}

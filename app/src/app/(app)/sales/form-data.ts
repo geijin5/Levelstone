@@ -2,6 +2,7 @@ import "server-only";
 import type { Queryable } from "@/lib/db/core";
 import { listAccounts, listContacts, listItems, listPaymentMethods, listTerms } from "@/lib/services/lists";
 import { formatMoney } from "@/components/ui";
+import { exemptionText, type ExemptionReason } from "@/lib/tax-exemption";
 import type { SalesFormData } from "./invoices/new/invoice-form";
 
 /** everything the invoice, sales receipt and credit memo forms need to choose from */
@@ -23,6 +24,7 @@ export async function salesFormData(db: Queryable, companyId: string, today: str
   return {
     customers: customers.map((c) => ({ value: c.id, label: c.display_name, hint: c.open_cents ? `owes ${formatMoney(Number(c.open_cents))}` : undefined })),
     customerTerms: Object.fromEntries(customers.filter((c) => c.terms_id).map((c) => [c.id, c.terms_id!])),
+    customerExempt: Object.fromEntries(customers.filter((c) => !c.taxable).map((c) => [c.id, exemptionText(c.tax_exemption_reason as ExemptionReason | null, c.tax_exemption_details)])),
     incomeAccounts: incomeAccounts.map((a) => ({ id: a.id, name: a.name })),
     depositAccounts: depositAccounts.map((a) => ({ id: a.id, name: a.system_role === "undeposited_funds" ? `${a.name} (deposit later)` : a.name })),
     paymentMethods: methods.map((m) => ({ id: m.id, name: m.name })),

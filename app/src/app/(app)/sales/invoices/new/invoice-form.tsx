@@ -19,6 +19,8 @@ export type SalesKind = "invoice" | "receipt" | "credit";
 export type SalesFormData = {
   customers: ComboOption[];
   customerTerms: Record<string, string>;
+  /** tax-exempt customers, with the reason to show on the form */
+  customerExempt: Record<string, string>;
   items: ItemOption[];
   incomeAccounts: { id: string; name: string }[];
   depositAccounts: { id: string; name: string }[];
@@ -49,6 +51,8 @@ export type SalesInitial = {
   refNo?: string;
   /** a receipt in a bank deposit, or tied to a bank line: amount and account stay */
   lockedReason?: string | null;
+  /** an invoice saved as a draft: not in the books until it's finished */
+  draft?: boolean;
 };
 
 const COPY: Record<SalesKind, { title: string; dateLabel: string; numberLabel: string; memoLabel: string; noun: string; cancel: string }> = {
@@ -157,7 +161,8 @@ export function InvoiceForm({
     if (!editing && id && data.customerTerms[id]) { setTermsId(data.customerTerms[id]); setDueTouched(false); }
   }
 
-  function submit(then: "view" | "new") {
+  const editingDraft = !!initial?.draft;
+  function submit(then: "view" | "new" | "draft") {
     setError(null);
     if (!customerId) return setError({ message: "Choose a customer", field: "customerId" });
     if (!txnDate) return setError({ message: `Enter the ${copy.dateLabel.toLowerCase()}`, field: "txnDate" });
@@ -175,9 +180,9 @@ export function InvoiceForm({
       let r: ActionResult | undefined;
       if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw, initial.version);
       else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw, initial.version);
-      else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then, pw);
+      else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then === "new" ? "new" : "view", pw);
       else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw);
-      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw, initial.version);
+      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw, initial.version, then === "draft" ? "draft" : null);
       else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
@@ -220,7 +225,7 @@ export function InvoiceForm({
   return (
     <div className="flex min-h-[calc(100dvh-var(--ds-size-topbar))] flex-col">
       <FormShell
-        title={editing ? `Edit ${copy.noun}` : copy.title}
+        title={editingDraft ? "Draft invoice" : editing ? `Edit ${copy.noun}` : copy.title}
         meta={docNumber ? `No. ${docNumber}` : "New"}
         balance={
           <>
@@ -231,6 +236,7 @@ export function InvoiceForm({
         banner={
           error && (!error.field || error.field === "closingPassword" || error.field === "lines") ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
+          : editingDraft ? <Banner tone="info" title="Not in your books yet">Save draft keeps it as it is. Finish invoice puts it in your books, so the customer owes it and you can send it.</Banner>
           : initial?.lockedReason ? <Banner tone="info" title="Amount and account are fixed">{initial.lockedReason}</Banner>
           : initial && initial.appliedCents > 0 ? <Banner tone="info" title={`${formatMoney(initial.appliedCents)} is already ${kind === "credit" ? "used on invoices" : "paid or credited"}`}>The customer can’t change, and the total can’t go below that amount.</Banner>
           : undefined
@@ -238,14 +244,21 @@ export function InvoiceForm({
         footerLeft={<Link href={initial ? `/sales/${kind === "receipt" ? "receipts" : kind === "credit" ? "credit-memos" : "invoices"}/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
-            {!editing && kind !== "credit" && <Button variant="secondary" onClick={() => submit("new")} disabled={pending}>Save and new</Button>}
-            <Button onClick={() => submit("view")} loading={pending}>{editing ? "Save changes" : "Save"}</Button>
+            {kind === "invoice" && (!editing || editingDraft) && <Button variant="ghost" onClick={() => submit("draft")} disabled={pending}>Save draft</Button>}
+            {/* on a phone a new invoice has room for three buttons: Save and new gives way to Save draft */}
+            {!editing && kind !== "credit" && <Button variant="secondary" onClick={() => submit("new")} disabled={pending} className={kind === "invoice" ? "hidden sm:inline-flex" : undefined}>Save and new</Button>}
+            <Button onClick={() => submit("view")} loading={pending}>{editingDraft ? "Finish invoice" : editing ? "Save changes" : "Save"}</Button>
           </>
         }
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Customer" required error={fieldError("customerId")} help={initial && initial.appliedCents > 0 ? "Fixed: payments are applied" : undefined}>
+            <Field
+              label="Customer"
+              required
+              error={fieldError("customerId")}
+              help={initial && initial.appliedCents > 0 ? "Fixed: payments are applied" : customerId && data.customerExempt[customerId] ? `No sales tax. ${data.customerExempt[customerId]}` : undefined}
+            >
               <Combobox
                 label="Customer"
                 options={customers}

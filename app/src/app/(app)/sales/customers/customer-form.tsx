@@ -3,11 +3,14 @@ import * as React from "react";
 import Link from "next/link";
 import { Banner, Button, Checkbox, Field, Input, Select, Textarea, buttonStyles } from "@/components/ui";
 import { saveCustomerForm } from "../actions";
+import { EXEMPTION_REASONS, type ExemptionReason } from "@/lib/tax-exemption";
 
 export type Address = { line1: string; line2: string; city: string; region: string; postal: string; country: string };
 export type CustomerFormValue = {
   displayName: string; companyName: string; givenName: string; familyName: string; emails: string; phone: string;
   billing: Address; shipping: Address; sameAsBilling: boolean; termsId: string; paymentMethodId: string; notes: string;
+  /** sales tax: exempt customers carry a reason and, usually, a certificate number */
+  exempt: boolean; exemptionReason: ExemptionReason | ""; exemptionDetails: string;
 };
 export const emptyAddress: Address = { line1: "", line2: "", city: "", region: "", postal: "", country: "" };
 
@@ -50,17 +53,19 @@ export function CustomerForm({
     e.preventDefault();
     setError(null);
     if (!v.displayName.trim()) return setError({ message: "Enter a display name", field: "displayName" });
+    if (v.exempt && !v.exemptionReason) return setError({ message: "Choose why this customer is exempt", field: "taxExemptionReason" });
     start(async () => {
       const r = await saveCustomerForm(id, {
         displayName: v.displayName, companyName: v.companyName, givenName: v.givenName, familyName: v.familyName,
         emails: v.emails, phone: v.phone, billingAddress: v.billing, shippingAddress: v.sameAsBilling ? v.billing : v.shipping,
         termsId: v.termsId || null, paymentMethodId: v.paymentMethodId || null, notes: v.notes,
+        taxable: !v.exempt, taxExemptionReason: v.exempt ? v.exemptionReason || null : null, taxExemptionDetails: v.exempt ? v.exemptionDetails : null,
       });
       if (r && !r.ok) setError({ message: r.message, field: r.field });
     });
   }
 
-  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes"];
+  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes", "taxExemptionReason", "taxExemptionDetails"];
   return (
     <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-8">
       {error && !known.some((k) => err(k)) && <Banner tone="danger" title="This customer wasn't saved">{error.message}</Banner>}
@@ -105,6 +110,27 @@ export function CustomerForm({
         <Field label="Notes" help="Only people in your books see these" error={err("notes")} className="sm:col-span-2">
           <Textarea value={v.notes} onChange={(e) => set("notes", e.target.value)} maxLength={4000} rows={3} />
         </Field>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2" aria-labelledby="tax">
+        <h2 id="tax" className="text-base font-semibold sm:col-span-2">Sales tax</h2>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <Checkbox checked={v.exempt} onCheckedChange={(c) => set("exempt", c === true)} className="mt-0.5" />
+          <span>This customer doesn’t pay sales tax<span className="block text-xs text-muted">Keep their exemption certificate on file. Sales tax will leave their invoices out.</span></span>
+        </label>
+        {v.exempt && (
+          <>
+            <Field label="Why they’re exempt" required error={err("taxExemptionReason")}>
+              <Select value={v.exemptionReason} onChange={(e) => set("exemptionReason", e.target.value as ExemptionReason | "")}>
+                <option value="">Choose a reason</option>
+                {(Object.keys(EXEMPTION_REASONS) as ExemptionReason[]).map((k) => <option key={k} value={k}>{EXEMPTION_REASONS[k]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Certificate or permit number" help="Optional" error={err("taxExemptionDetails")}>
+              <Input value={v.exemptionDetails} onChange={(e) => set("exemptionDetails", e.target.value)} maxLength={100} autoComplete="off" />
+            </Field>
+          </>
+        )}
       </section>
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-bg px-4 py-3 lg:-mx-8 lg:px-8">

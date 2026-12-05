@@ -17,7 +17,7 @@ async function Form() {
     <PageBody>
       <CustomerForm
         id={null}
-        initial={{ displayName: "", companyName: "", givenName: "", familyName: "", emails: "", phone: "", billing: emptyAddress, shipping: emptyAddress, sameAsBilling: true, termsId: "", paymentMethodId: "", notes: "" }}
+        initial={{ displayName: "", companyName: "", givenName: "", familyName: "", emails: "", phone: "", billing: emptyAddress, shipping: emptyAddress, sameAsBilling: true, termsId: "", paymentMethodId: "", notes: "", exempt: false, exemptionReason: "", exemptionDetails: "" }}
         terms={terms}
         methods={methods}
       />

@@ -34,11 +34,12 @@ function toResult(e: unknown): ActionResult<never> {
   return { ok: false, message: "Something went wrong saving this. Nothing was recorded. Try again." };
 }
 
-export async function saveInvoice(input: InvoiceInput, then: "view" | "new" | "payment"): Promise<ActionResult> {
+/** `then: "draft"` saves a draft: kept, not posted, and shown on its page to finish later */
+export async function saveInvoice(input: InvoiceInput, then: "view" | "new" | "payment" | "draft"): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId } = await ctx();
-    id = await createInvoice(db, companyId, input);
+    id = await createInvoice(db, companyId, input, { draft: then === "draft" });
   } catch (e) {
     return toResult(e);
   }
@@ -162,10 +163,11 @@ export async function changeItemActive(id: string, active: boolean): Promise<Act
 
 // invoice edit and send (S21) -------------------------------------------------
 
-export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceUpdate>, closingPassword?: string | null, version?: number | null): Promise<ActionResult> {
+/** on a draft, `mode: "draft"` keeps it a draft; without it the draft is finished and posted */
+export async function saveInvoiceEdit(id: string, input: z.input<typeof invoiceUpdate>, closingPassword?: string | null, version?: number | null, mode?: "draft" | null): Promise<ActionResult> {
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
-    await updateInvoice(db, companyId, id, input, override, version);
+    await updateInvoice(db, companyId, id, input, override, version, mode ?? undefined);
   } catch (e) {
     return toResult(e);
   }

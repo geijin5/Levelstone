@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { assertVersion } from "./stale";
 import { z } from "zod";
 import { byName } from "@/lib/util/sort";
+import { EXEMPTION_REASONS, type ExemptionReason } from "@/lib/tax-exemption";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, autoApply, postInvoice, type Entry } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
@@ -30,6 +31,8 @@ const emailList = z.string().max(1000).optional().transform((v, ctx) => {
 // customers (S16 S17 S18)
 // ---------------------------------------------------------------------------
 
+export { EXEMPTION_REASONS, type ExemptionReason };
+
 export const customerInput = z.object({
   displayName: z.string().trim().min(1, "Enter a display name").max(200, "Keep it under 200 characters"),
   companyName: optText(200),
@@ -42,6 +45,13 @@ export const customerInput = z.object({
   termsId: uuid.nullable().optional().transform((v) => v ?? null),
   paymentMethodId: uuid.nullable().optional().transform((v) => v ?? null),
   notes: optText(4000),
+  taxable: z.boolean().optional().default(true),
+  taxExemptionReason: z.enum(Object.keys(EXEMPTION_REASONS) as [ExemptionReason]).nullable().optional(),
+  taxExemptionDetails: optText(100),
+}).transform((c, ctx) => {
+  if (c.taxable) return { ...c, taxExemptionReason: null, taxExemptionDetails: null };
+  if (!c.taxExemptionReason) { ctx.addIssue({ code: "custom", path: ["taxExemptionReason"], message: "Choose why this customer is exempt" }); return z.NEVER; }
+  return c;
 });
 export type CustomerInput = z.input<typeof customerInput>;
 
@@ -52,20 +62,23 @@ function dupName(e: unknown): never {
 
 export async function saveCustomer(db: Queryable, companyId: string, id: string | null, raw: CustomerInput): Promise<string> {
   const i = customerInput.parse(raw);
-  const params = [companyId, i.displayName, i.companyName, i.givenName, i.familyName, i.emails, i.phone, JSON.stringify(i.billingAddress), JSON.stringify(i.shippingAddress), i.termsId, i.paymentMethodId, i.notes];
+  const params = [companyId, i.displayName, i.companyName, i.givenName, i.familyName, i.emails, i.phone, JSON.stringify(i.billingAddress), JSON.stringify(i.shippingAddress), i.termsId, i.paymentMethodId, i.notes,
+    i.taxable, i.taxExemptionReason ?? null, i.taxExemptionDetails ?? null];
   try {
     if (!id) {
       const r = await db.query<{ id: string }>(
-        `insert into contacts (company_id, kind, display_name, company_name, given_name, family_name, emails, phone, billing_address, shipping_address, terms_id, payment_method_id, notes)
-         values ($1,'customer',$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12) returning id`,
+        `insert into contacts (company_id, kind, display_name, company_name, given_name, family_name, emails, phone, billing_address, shipping_address, terms_id, payment_method_id, notes,
+                               taxable, tax_exemption_reason, tax_exemption_details)
+         values ($1,'customer',$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$15) returning id`,
         params,
       );
       return r.rows[0].id;
     }
     const r = await db.query<{ id: string }>(
       `update contacts set display_name = $2, company_name = $3, given_name = $4, family_name = $5, emails = $6, phone = $7,
-              billing_address = $8::jsonb, shipping_address = $9::jsonb, terms_id = $10, payment_method_id = $11, notes = $12
-        where id = $13 and company_id = $1 and kind = 'customer' returning id`,
+              billing_address = $8::jsonb, shipping_address = $9::jsonb, terms_id = $10, payment_method_id = $11, notes = $12,
+              taxable = $13, tax_exemption_reason = $14, tax_exemption_details = $15
+        where id = $16 and company_id = $1 and kind = 'customer' returning id`,
       [...params, id],
     );
     if (r.rows.length === 0) throw new UserError("That customer no longer exists");
@@ -91,13 +104,14 @@ export type CustomerDetail = {
   id: string; display_name: string; company_name: string | null; given_name: string | null; family_name: string | null; emails: string[]; phone: string | null;
   billing_address: Record<string, string>; shipping_address: Record<string, string>; terms_id: string | null; terms: string | null;
   payment_method_id: string | null; notes: string | null; is_active: boolean;
+  taxable: boolean; tax_exemption_reason: ExemptionReason | null; tax_exemption_details: string | null;
   open_cents: number; overdue_cents: number; credit_cents: number;
 };
 
 export async function getCustomer(db: Queryable, companyId: string, id: string, today: string): Promise<CustomerDetail | null> {
   const r = await db.query<CustomerDetail>(
     `select c.id, c.display_name, c.company_name, c.given_name, c.family_name, c.emails, c.phone, c.billing_address, c.shipping_address,
-            c.terms_id, te.name as terms, c.payment_method_id, c.notes, c.is_active,
+            c.terms_id, te.name as terms, c.payment_method_id, c.notes, c.is_active, c.taxable, c.tax_exemption_reason, c.tax_exemption_details,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null), 0)::bigint as open_cents,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null and t.due_date < $3::date), 0)::bigint as overdue_cents,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type in ('payment','credit_memo') and t.voided_at is null), 0)::bigint as credit_cents
@@ -230,22 +244,30 @@ async function rewriteLines(tx: Queryable, companyId: string, txnId: string, dat
   await insertEntries(tx, companyId, txnId, date, entries, lineIds);
 }
 
-/** change a saved invoice: its lines and postings are rewritten in one transaction */
-export async function updateInvoice(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof invoiceUpdate>, override: Override = noOverride, version?: number | null) {
+/**
+ * change a saved invoice: its lines and postings are rewritten in one transaction.
+ * A draft saved with mode "draft" stays a draft (nothing posted); saved without it, the draft is
+ * finished: posted, given its balance, and from then on an ordinary invoice. A finished invoice
+ * can't become a draft again.
+ */
+export async function updateInvoice(db: DbWithTx, companyId: string, id: string, raw: z.input<typeof invoiceUpdate>, override: Override = noOverride, version?: number | null, mode?: "draft") {
   const input = invoiceUpdate.parse(raw);
   if (input.dueDate < input.txnDate) throw new UserError("The due date can't be before the invoice date", "dueDate");
   await db.transaction(async (tx) => {
     try {
       await override(tx);
       await assertVersion(tx, companyId, id, version);
-      const cur = (await tx.query<{ contact_id: string; voided_at: string | null; doc_number: string | null; applied: number }>(
-        `select contact_id, voided_at, doc_number,
+      const cur = (await tx.query<{ contact_id: string; voided_at: string | null; doc_number: string | null; status: string; applied: number }>(
+        `select contact_id, voided_at, doc_number, status,
                 coalesce((select sum(amount_cents) from transaction_links l where l.to_transaction_id = t.id and l.link_type in ('payment_application','credit_application')), 0)::bigint as applied
            from transactions t where id = $1 and company_id = $2 and txn_type = 'invoice' for update`,
         [id, companyId],
       )).rows[0];
       if (!cur) throw new UserError("That invoice no longer exists");
       if (cur.voided_at) throw new UserError("A void invoice can't be changed");
+      const wasDraft = cur.status === "draft";
+      const stayDraft = mode === "draft";
+      if (stayDraft && !wasDraft) throw new UserError("This invoice is already in your books, so it can't go back to being a draft. Void it if it shouldn't be there.");
       const applied = Number(cur.applied);
       if (applied > 0 && cur.contact_id !== input.customerId) throw new UserError("Payments are applied to this invoice, so its customer can't change", "customerId");
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
@@ -254,12 +276,13 @@ export async function updateInvoice(db: DbWithTx, companyId: string, id: string,
       if (total < applied) throw new UserError(`${(applied / 100).toFixed(2)} has already been paid or credited on this invoice, so the total can't go below that`);
       const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines });
       await tx.query(
-        `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $8, total_cents = $8, balance_cents = $8::bigint - $11::bigint,
+        `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $8, total_cents = $8,
+                balance_cents = case when $12 then 0 else $8::bigint - $11::bigint end, status = case when $12 then 'draft' when status = 'draft' then 'open' else status end,
                 customer_memo = $9, private_note = $10, version = version + 1, updated_by = app_auth.uid()
           where id = $1 and company_id = $2`,
-        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.dueDate, input.customerId, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null, applied],
+        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.dueDate, input.customerId, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null, applied, stayDraft],
       );
-      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, stayDraft ? [] : entries);
       await refreshInvoiceBalance(tx, id);
     } catch (e) {
       if (e instanceof UserError) throw e;
@@ -530,7 +553,7 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
             co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.timezone,
             (now() at time zone co.timezone)::date::text as today
        from transactions t join contacts c on c.id = t.contact_id join companies co on co.id = t.company_id left join terms te on te.id = t.terms_id
-      where t.public_token_hash = $1 and t.txn_type = 'invoice'`,
+      where t.public_token_hash = $1 and t.txn_type = 'invoice' and t.status <> 'draft'`,
     [hashToken(token)],
   );
   const d = r.rows[0];

@@ -34,9 +34,9 @@ export async function docPdfData(db: Queryable, companyId: string, id: string, t
     lines: t.lines.map((l) => ({ description: [l.item, l.description].filter(Boolean).join(": "), qty: qtyText(l.qty), rate: money(l.rate_cents), amount: money(l.amount_cents) })),
     total: money(t.total_cents),
     paid: isInvoice && t.total_cents !== t.balance_cents ? money(t.total_cents - t.balance_cents) : null,
-    balance: isInvoice || t.txn_type === "credit_memo" ? money(t.balance_cents) : null,
+    balance: t.status === "draft" ? money(t.total_cents) : isInvoice || t.txn_type === "credit_memo" ? money(t.balance_cents) : null,
     message: t.customer_memo,
-    status: t.status === "voided" ? "VOID" : isInvoice && t.balance_cents === 0 ? "PAID" : null,
+    status: t.status === "voided" ? "VOID" : t.status === "draft" ? "DRAFT" : isInvoice && t.balance_cents === 0 ? "PAID" : null,
   };
 }
 
@@ -81,6 +81,7 @@ export async function sendInvoice(
   const t = await getTransaction(db, companyId, id, opts.today);
   if (!t || t.txn_type !== "invoice") throw new UserError("That invoice no longer exists");
   if (t.status === "voided") throw new UserError("A void invoice can't be sent");
+  if (t.status === "draft") throw new UserError("Finish this draft before you send it. A draft isn't in your books yet, so there's nothing for the customer to pay.");
   const token = newViewToken();
   const data = (await docPdfData(db, companyId, id, opts.today))!;
   const pdf = await renderDocPdf(data);
