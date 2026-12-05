@@ -9,6 +9,9 @@ import { requireUser } from "@/lib/auth/session";
 import { signOutAction } from "@/app/(auth)/actions";
 import { getCompany } from "@/lib/services/company";
 import { SetupForm } from "./setup-form";
+import { betaPlaces } from "@/lib/beta";
+import { BetaFullNotice } from "@/components/app/beta-full";
+import { Banner } from "@/components/ui/feedback";
 
 import { ZONES } from "@/lib/util/calendar";
 
@@ -18,10 +21,18 @@ export const metadata: Metadata = { title: "Set up your company" };
 async function Gate() {
   await connection();
   const user = await requireUser();
-  if (await getCompany(userDb(await getBaseDb(), user.id))) redirect("/");
+  const base = await getBaseDb();
+  if (await getCompany(userDb(base, user.id))) redirect("/");
+  const { full } = await betaPlaces(base);
   return (
     <>
-      <SetupForm zones={ZONES} defaultZone="America/New_York" />
+      {full ? (
+        <Banner tone="info" title="The beta is full">
+          <BetaFullNotice signedUp />
+        </Banner>
+      ) : (
+        <SetupForm zones={ZONES} defaultZone="America/New_York" />
+      )}
       <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-4 text-xs text-muted">
         <span>Signed in as {user.email}</span>
         <form action={signOutAction}><button type="submit" className="text-accent hover:underline">Sign out</button></form>

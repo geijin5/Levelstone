@@ -12,10 +12,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "levelstone-shots-"));
 const problems = [];
 
 const PASSWORD = "screenshot-password-1";
-const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "--conditions=react-server", "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, FILES_DIR: path.join(dbDir, "..", "files"), SEED_PASSWORD: PASSWORD, DATABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", ...extra }, stdio: "inherit" });
+const seed = (dbDir, extra = {}) => execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "--conditions=react-server", "scripts/seed.ts"], { env: { ...process.env, PGLITE_DIR: dbDir, FILES_DIR: path.join(dbDir, "..", "files"), SEED_PASSWORD: PASSWORD, DATABASE_URL: "", DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", BETA_MAX_COMPANIES: "none", ...extra }, stdio: "inherit" });
 
 async function server(dbDir, port) {
-  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", SUPABASE_URL: "", FILES_DIR: path.join(dbDir, "..", "files"), DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
+  const p = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { env: { ...process.env, PGLITE_DIR: dbDir, DATABASE_URL: "", SUPABASE_URL: "", FILES_DIR: path.join(dbDir, "..", "files"), DATA_ENCRYPTION_KEY: "ZTJlLW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=", BETA_MAX_COMPANIES: "none", EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dbDir, "..", "outbox"), APP_URL: `http://localhost:${port}` }, stdio: "ignore" });
   for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${port}/setup`); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   return p;
 }

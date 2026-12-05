@@ -1,4 +1,6 @@
 import type { Db, Queryable } from "@/lib/db/core";
+import { UserError } from "./lists";
+import { betaCap, BETA_FULL_MESSAGE } from "@/lib/beta";
 
 export type Company = {
   id: string;
@@ -81,7 +83,12 @@ export type CreateCompanyInput = {
 /** F01: company + admin membership (create_company), then the starter lists. One DB transaction. */
 export async function createCompany(db: Pick<Db, "transaction">, input: CreateCompanyInput) {
   return db.transaction(async (tx) => {
-    const { rows } = await tx.query<{ id: string }>(`select create_company($1, $2) as id`, [input.name.trim(), input.timezone]);
+    const { rows } = await tx
+      .query<{ id: string }>(`select create_company($1, $2, $3) as id`, [input.name.trim(), input.timezone, betaCap()])
+      .catch((e: Error) => {
+        if (/beta_full/.test(e.message)) throw new UserError(BETA_FULL_MESSAGE);
+        throw e;
+      });
     const id = rows[0].id;
     const kind = CHART_KINDS[input.chart ?? "general"] ?? CHART_KINDS.general;
     await tx.query(

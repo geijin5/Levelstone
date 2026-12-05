@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { Button, Field, Input, Select, Stepper } from "@/components/ui";
+import { Banner, Button, Field, Input, Select, Stepper } from "@/components/ui";
 import { setupCompany, type SetupState } from "./actions";
 
 import { MONTHS } from "@/lib/util/calendar";
@@ -14,6 +14,7 @@ export function SetupForm({ zones, defaultZone }: { zones: string[]; defaultZone
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <Stepper steps={["Your business", "Your books", "Done"]} current={0} />
+      {state.message && <Banner tone="danger" title="Not set up">{state.message}</Banner>}
       <Field label="Business name" required error={state.errors?.name}>
         <Input name="name" autoComplete="organization" autoFocus maxLength={120} />
       </Field>

@@ -25,7 +25,7 @@ Levelstone isn't ready to charge money yet. `parity.md` says "not shippable": th
 The sign-up page already works. Use it as the beta and keep it small. Don't build a separate waitlist:
 
 - Add a "beta" label in the app header and a short note on the landing page ("In beta: free until billing is switched on. We'll email you before you're charged anything, and you choose then"). This is honest and matches the voice.
-- Cap it at about 30 businesses until blockers 1 to 3 are done.
+- Cap it at about 30 businesses until blockers 1 to 3 are done. Built: `BETA_MAX_COMPANIES` (default 30) is enforced by the database. While the beta is full, sign-up and setup say so, and the support address lets people ask to be told when there's room.
 - Each beta user gets a personal email from you, not an automated sequence. Nothing is sent that they didn't ask for, including from you.
 
 ## Analytics and error tracking, live before the first user

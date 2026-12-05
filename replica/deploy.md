@@ -6,7 +6,7 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
 ## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: **316 passed of 316** (Playwright on Edge against the production build), plus 227 of 227 unit tests
+- [x] e2e suite green: **319 passed of 319** (Playwright on Edge against the production build, including the beta-cap spec on its own server), plus 233 of 233 unit tests
 - [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
 - [x] parity: all must-haves done (46 of 46), feature score 70.5. That's why this launches as a beta
 - [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds
@@ -37,7 +37,11 @@ Also checked:
 - **Nothing is charged.** The landing page, sign-up, FAQ and terms all say so. Before the beta ends, every user gets at least 30 days' email notice and chooses then.
 - **Subscription billing** (`launch-plan.md` blocker 1) only has to be built before the beta ends.
 - **The app header shows a "Beta" label.** Turn it off with `IN_BETA` in `lib/brand.ts`.
-- **Not enforced:** the suggested cap of about 30 beta businesses. Watch sign-ups by hand, or ask for a cap to be built.
+- **The beta takes at most 30 businesses** (built 2026-12-05). Set `BETA_MAX_COMPANIES` in the host to change it: a number, `0` to close it to new books, or `none` for no cap.
+  - The database enforces it, inside `create_company`. Two people setting up at once can't both take the last place.
+  - While it's full, sign-up says "The beta is full" instead of taking an account. Someone who signed up earlier keeps their account and sees the same note on setup.
+  - Deleting a business frees its place.
+  - The landing page's button still leads to sign-up, which explains.
 
 ## Production (you do the account steps)
 
@@ -53,6 +57,7 @@ Also checked:
   - `CRON_SECRET`, `DATA_ENCRYPTION_KEY` (a new one, never the dev one);
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` (a private bucket with its file size limit set to 25 MB);
   - `LEGAL_ENTITY`, `SUPPORT_EMAIL`, `LEGAL_JURISDICTION` (shown on `/privacy` and `/terms`).
+  - `BETA_MAX_COMPANIES` (leave unset for 30).
   - Live keys go only here, typed by you.
 - [ ] **Stripe live:**
   - recreate the products and prices from `pricing.md` in live mode;

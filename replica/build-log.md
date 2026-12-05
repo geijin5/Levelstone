@@ -230,3 +230,9 @@ Tests: `e2e/welcome.spec.ts` (5): the page, the button to sign-up, prices and no
 | free beta | 2026-12-05 | done | a cap on beta sign-ups (launch-plan.md suggests about 30; not enforced in code) | the landing page, sign-up intro and FAQ now describe the beta, not a trial; a "Beta" label sits in the app header (`IN_BETA` in `lib/brand.ts`) |
 
 Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`, `e2e/legal.spec.ts` (5); `e2e/welcome.spec.ts` updated for the beta.
+
+## Beta cap (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| beta cap (sign-up, setup) | 2026-12-05 | done | a waitlist that collects emails (today the full notice points to the support address) | the count can't happen in the app: setup runs as the signed-in user, whose row-level security hides every other company, so `create_company` (security definer) now takes the cap, takes an advisory lock and counts. The setup form never showed its general error message, so a refusal would have been invisible; it does now. The full states need a server with a cap, so `e2e/beta-full.spec.ts` starts its own on port 3520 with a fresh database; the main suite runs with `BETA_MAX_COMPANIES=none` |

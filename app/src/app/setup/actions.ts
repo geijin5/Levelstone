@@ -5,6 +5,7 @@ import { getBaseDb } from "@/lib/db/client";
 import { userDb } from "@/lib/db/core";
 import { requireUser } from "@/lib/auth/session";
 import { createCompany, getCompany } from "@/lib/services/company";
+import { UserError } from "@/lib/services/lists";
 import { CHART_KIND_KEYS, type ChartKind } from "@/lib/starter-charts";
 
 const schema = z.object({
@@ -28,6 +29,11 @@ export async function setupCompany(_prev: SetupState, form: FormData): Promise<S
   const user = await requireUser();
   const db = userDb(await getBaseDb(), user.id);
   if (await getCompany(db)) redirect("/");
-  await createCompany(db, parsed.data);
+  try {
+    await createCompany(db, parsed.data);
+  } catch (e) {
+    if (e instanceof UserError) return { message: e.message }; // the beta filled while the form was open
+    throw e;
+  }
   redirect("/");
 }
