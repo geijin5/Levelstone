@@ -2,12 +2,16 @@
  * For e2e/online-money.spec.ts: before its own server starts, give the seeded books (at PGLITE_DIR)
  *  - a Stripe account that can take payments, so invoices get a Pay button;
  *  - a known link token on one open invoice (OM_TOKEN);
- *  - a Plaid connection that needs signing in again, feeding Checking.
+ *  - a Plaid connection that needs signing in again, feeding Checking;
+ *  - a card payment on another invoice with part of it refunded, and one Stripe payout.
  * No call goes to Stripe or Plaid. Run with tsx.
  */
 import { createHash } from "node:crypto";
 import { openDb } from "../../src/lib/db/core";
 import { encryptField } from "../../src/lib/crypto/secrets";
+import { createPayment } from "../../src/lib/services/transactions";
+import { systemAccountId } from "../../src/lib/services/company";
+import { recordRefund } from "../../src/lib/payments/money-flow";
 
 async function main() {
   const db = await openDb(process.env.PGLITE_DIR);
@@ -26,6 +30,26 @@ async function main() {
     `insert into bank_accounts (company_id, account_id, name, connection_id, external_account_id, mask) values ($1,$2,'Checking',$3,'pa-e2e','0001')
      on conflict (account_id) do update set connection_id = excluded.connection_id, external_account_id = excluded.external_account_id, mask = excluded.mask`,
     [co, checking, conn],
+  );
+  // a card payment on another open invoice, then a partial refund of it, booked the way the webhook does
+  const other = (await db.query<{ id: string; contact_id: string; balance_cents: string }>(
+    `select id, contact_id, balance_cents::text from transactions where company_id = $1 and txn_type = 'invoice' and voided_at is null and balance_cents > 3000 and status <> 'draft' and id <> $2 order by txn_date desc limit 1`, [co, inv],
+  )).rows[0];
+  const clearing = await systemAccountId(db, co, "stripe_clearing");
+  const pay = await createPayment(db, co, {
+    customerId: other.contact_id, txnDate: "2026-12-01", depositToAccountId: clearing, amountCents: Number(other.balance_cents),
+    refNo: "pi_e2e_paid", memo: "Paid online by card or bank transfer", applications: [{ invoiceId: other.id, amountCents: Number(other.balance_cents) }],
+  });
+  await db.query(
+    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, amount_cents, status, payment_transaction_id, stripe_account_id) values ($1,$2,'pi_e2e_paid',$3,'succeeded',$4,'acct_e2e_only')`,
+    [co, other.id, Number(other.balance_cents), pay],
+  );
+  await db.transaction((tx) => recordRefund(tx, { companyId: co, account: "acct_e2e_only", paymentIntentId: "pi_e2e_paid", refundedTotal: 2500, when: new Date("2026-12-03T15:00:00Z") }));
+  const refund = (await db.query<{ id: string }>(`select id from transactions where company_id = $1 and txn_type = 'refund_receipt'`, [co])).rows[0].id;
+  // the spec opens these directly
+  (await import("node:fs")).writeFileSync(process.env.OM_OUT!, JSON.stringify({ payment: pay, refund, invoice: other.id }));
+  await db.query(
+    `insert into stripe_payouts (company_id, stripe_payout_id, amount_cents, ours_cents, other_count, arrival_date) values ($1, 'po_e2e_1', 51234, 50234, 1, '2026-12-04')`, [co],
   );
   await (db as unknown as { close?: () => Promise<void> }).close?.();
 }

@@ -258,3 +258,31 @@ describe("deleting an account", () => {
   });
   void otherCo;
 });
+
+describe("banks that sign in on their own site (phone browsers)", () => {
+  it("asks Plaid to send people back to PLAID_REDIRECT_URI, only when it's set", async () => {
+    const { plaid } = await import("@/lib/banking/plaid");
+    const saved = { ...process.env };
+    const bodies: Record<string, unknown>[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ link_token: "link-sandbox-x" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      Object.assign(process.env, { PLAID_CLIENT_ID: "id", PLAID_SECRET: "secret", PLAID_ENV: "sandbox" });
+      delete process.env.PLAID_REDIRECT_URI;
+      await plaid.linkToken({ userId: "u1" });
+      process.env.PLAID_REDIRECT_URI = "https://books.example.test/banking/connections/oauth";
+      await plaid.linkToken({ userId: "u1" });
+      await plaid.linkToken({ userId: "u1", accessToken: "access-x" }); // reconnecting too
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env = saved;
+    }
+    expect(bodies[0]).not.toHaveProperty("redirect_uri");
+    expect(bodies[1]).toMatchObject({ redirect_uri: "https://books.example.test/banking/connections/oauth", products: ["transactions"] });
+    expect(bodies[2]).toMatchObject({ redirect_uri: "https://books.example.test/banking/connections/oauth", access_token: "access-x" });
+    expect(bodies[2]).not.toHaveProperty("products");
+  });
+});

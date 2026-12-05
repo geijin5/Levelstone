@@ -41,6 +41,9 @@ export type PlaidApi = {
 
 export const plaidConfigured = () => !!(process.env.PLAID_CLIENT_ID && process.env.PLAID_SECRET);
 
+/** PLAID_REDIRECT_URI: where a bank sends someone back after signing in on its own site (<APP_URL>/banking/connections/oauth) */
+export const plaidRedirectUri = () => process.env.PLAID_REDIRECT_URI?.trim() || null;
+
 const HOSTS: Record<string, string> = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
@@ -71,6 +74,9 @@ export const plaid: PlaidApi = {
       country_codes: ["US"],
       user: { client_user_id: userId },
       webhook: `${appUrl()}/api/webhooks/plaid`,
+      // banks that sign people in on their own site or app (OAuth) send them back here; on a phone's
+      // browser that's a full-page redirect. The address has to be registered in Plaid's dashboard.
+      ...(plaidRedirectUri() ? { redirect_uri: plaidRedirectUri() } : {}),
       // update mode (reconnecting) passes the item's token and no products
       ...(accessToken
         ? { access_token: accessToken }

@@ -18,9 +18,9 @@ import { can } from "@/lib/auth/permissions";
 /** sales documents that reopen in their form to be changed */
 const SALE_EDIT: Record<string, string> = { invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos", payment: "payments", deposit: "deposits" };
 
-export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit";
+export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit" | "refund_receipt";
 export { TYPE_LABEL, txnHref };
-const NEW: Record<ViewKind, { href: string; label: string }> = {
+const NEW: Partial<Record<ViewKind, { href: string; label: string }>> = {
   invoice: { href: "/sales/invoices/new", label: "New invoice" },
   payment: { href: "/sales/payments/new", label: "Receive payment" },
   sales_receipt: { href: "/sales/receipts/new", label: "New sales receipt" },
@@ -38,6 +38,7 @@ export function docStatus(t: { txn_type: string; status: string; is_overdue: boo
     return { status: t.status as Status };
   }
   if (t.txn_type === "payment" || t.txn_type === "sales_receipt") return t.status === "deposited" ? { status: "deposited" } : { status: "open", label: "Not deposited" };
+  if (t.txn_type === "refund_receipt") return { status: "closed", label: "Refunded" };
   if (t.txn_type === "credit_memo") return t.status === "closed" ? { status: "closed", label: "Fully applied" } : { status: "open", label: "Credit available" };
   return { status: t.status as Status };
 }
@@ -53,11 +54,14 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
   const canWrite = can(company.role, "write");
   const isInvoice = t.txn_type === "invoice";
   const isDeposit = t.txn_type === "deposit";
+  // refunds come from Stripe: they mirror money that has already gone back, so they aren't changed here
+  const isRefund = t.txn_type === "refund_receipt";
   const owed = isInvoice && t.balance_cents > 0 && !voided;
   // a draft invoice: saved, but not in the books, not owed and not sendable until it's finished
   const draft = isInvoice && t.status === "draft";
   const history = isInvoice ? await sendHistory(db, company.id, t.id) : [];
-  const ins = t.links.filter((l) => l.direction === "in");
+  const refunds = t.links.filter((l) => l.direction === "in" && l.link_type === "refund_of");
+  const ins = t.links.filter((l) => l.direction === "in" && l.link_type !== "refund_of");
   const outs = t.links.filter((l) => l.direction === "out");
 
   return (
@@ -67,7 +71,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
         description={<>{isDeposit ? t.account : t.contact.display_name} · {formatDate(t.txn_date)}</>}
         actions={
           <>
-            {canWrite && <TxnActions id={t.id} label={title} voided={voided} draft={draft} afterDelete="/sales" />}
+            {canWrite && !isRefund && <TxnActions id={t.id} label={title} voided={voided} draft={draft} afterDelete="/sales" />}
             {HAS_PDF.has(t.txn_type) && (
               <a href={`/sales/pdf/${t.id}`} className={buttonStyles({ variant: "secondary" })} download>
                 <Download aria-hidden className="size-4" />PDF
@@ -89,8 +93,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
               <Link href={`/sales/payments/new?customer=${t.contact.id}&invoice=${t.id}`} className={buttonStyles({ variant: t.sent_at ? "primary" : "secondary" })}>Receive payment</Link>
             ) : t.txn_type === "credit_memo" && t.balance_cents > 0 && !voided && canWrite ? (
               <ApplyCredits customerId={t.contact.id} />
-            ) : canWrite ? (
-              <Link href={NEW[expect].href} className={buttonStyles({ variant: "secondary" })}>{NEW[expect].label}</Link>
+            ) : canWrite && NEW[expect] ? (
+              <Link href={NEW[expect]!.href} className={buttonStyles({ variant: "secondary" })}>{NEW[expect]!.label}</Link>
             ) : null}
           </>
         }
@@ -103,6 +107,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             It isn’t in your books yet: no report or balance counts it, and it can’t be sent. Choose Finish draft when it’s ready.
           </Banner>
         )}
+        {isRefund && <Banner tone="info" title="Refunded through Stripe">This records money that went back to the customer from your Stripe account, so it can’t be changed or voided here. Refunds are made in your Stripe dashboard.</Banner>}
+        {refunds.length > 0 && <Banner tone="info" title="Part of this payment was refunded">The refund is recorded against it below, so this payment can’t be changed or voided.</Banner>}
         <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
@@ -114,10 +120,10 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
               </p>
             )}
           </Card>
-          <Card title={isInvoice ? "Balance due" : t.txn_type === "credit_memo" ? "Credit left" : isDeposit || t.txn_type === "sales_receipt" ? "Amount" : "Unapplied"}>
+          <Card title={isInvoice ? "Balance due" : t.txn_type === "credit_memo" ? "Credit left" : isDeposit || isRefund || t.txn_type === "sales_receipt" ? "Amount" : "Unapplied"}>
             {draft
               ? <p className="text-sm text-muted">Nothing until it’s finished</p>
-              : <Amount cents={isDeposit || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />}
+              : <Amount cents={isDeposit || isRefund || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />}
           </Card>
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>
@@ -127,6 +133,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
           <dt className="text-muted">Date</dt><dd className="num">{formatDate(t.txn_date)}</dd>
           {t.due_date && <><dt className="text-muted">Due</dt><dd className="num">{formatDate(t.due_date)}{t.terms ? ` (${t.terms})` : ""}</dd></>}
           {(t.txn_type === "payment" || t.txn_type === "sales_receipt" || isDeposit) && t.account && <><dt className="text-muted">Deposited to</dt><dd>{t.account}</dd></>}
+          {isRefund && t.account && <><dt className="text-muted">Refunded from</dt><dd>{t.account}</dd></>}
           {t.payment_method && <><dt className="text-muted">Payment method</dt><dd>{t.payment_method}</dd></>}
           {t.ref_no && <><dt className="text-muted">Reference no.</dt><dd>{t.ref_no}</dd></>}
         </dl>
@@ -156,6 +163,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
           <LinkList title="Applied to" empty="Not applied to any invoice yet. It stays as a credit for this customer." links={outs} />
         )}
         {(t.txn_type === "payment" || t.txn_type === "sales_receipt") && ins.length > 0 && <LinkList title="Deposited in" empty="" links={ins} />}
+        {refunds.length > 0 && <LinkList title="Refunds" empty="" links={refunds} />}
+        {isRefund && <LinkList title="Refund of" empty="" links={outs} />}
 
         {isInvoice && history.length > 0 && (
           <section aria-labelledby="sent">

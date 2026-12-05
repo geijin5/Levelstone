@@ -23,6 +23,15 @@ export type StripeApi = {
   };
   accountLinks: { create(params: Stripe.AccountLinkCreateParams): Promise<{ url: string }> };
   checkout: { sessions: { create(params: Stripe.Checkout.SessionCreateParams, opts?: Stripe.RequestOptions): Promise<{ id: string; url: string | null }> } };
+  /** the fee on a payment: the charge with its balance transaction */
+  charges: { retrieve(id: string, params: Stripe.ChargeRetrieveParams, opts: Stripe.RequestOptions): Promise<{ id: string; balance_transaction: string | { fee: number; net: number } | null }> };
+  /** what a payout was made of */
+  balanceTransactions: {
+    list(params: Stripe.BalanceTransactionListParams, opts: Stripe.RequestOptions): Promise<{
+      data: { id: string; type: string; net: number; source: string | { id: string; object: string; payment_intent?: string | { id: string } | null } | null }[];
+      has_more: boolean;
+    }>;
+  };
 };
 
 export const stripeConfigured = () => !!process.env.STRIPE_SECRET_KEY;
@@ -42,11 +51,12 @@ export const MIN_CHARGE_CENTS = 50;
 
 export type PaymentAccount = {
   stripe_account_id: string; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean; accept_online: boolean;
+  payout_account_id: string | null; fee_account_id: string | null;
 };
 
 export async function getPaymentAccount(db: Queryable, companyId: string): Promise<PaymentAccount | null> {
   const r = await db.query<PaymentAccount>(
-    `select stripe_account_id, charges_enabled, payouts_enabled, details_submitted, accept_online from payment_accounts where company_id = $1`,
+    `select stripe_account_id, charges_enabled, payouts_enabled, details_submitted, accept_online, payout_account_id, fee_account_id from payment_accounts where company_id = $1`,
     [companyId],
   );
   return r.rows[0] ?? null;

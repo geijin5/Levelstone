@@ -80,6 +80,10 @@ export async function updatePayment(db: DbWithTx, companyId: string, id: string,
       await override(tx);
       await assertVersion(tx, companyId, id, version);
       const cur = await current(tx, companyId, id, "payment", "payment");
+      // a refund booked against it (from Stripe) depends on its amounts staying as they are
+      if ((await tx.query(`select 1 from transaction_links where to_transaction_id = $1 and link_type = 'refund_of'`, [id])).rows.length) {
+        throw new UserError("Part of this payment was refunded through Stripe, and the refund is recorded against it, so it can’t be changed.");
+      }
       guardMoved(cur, input.amountCents, input.depositToAccountId, "invoices it pays");
       if ((cur.deposit_date || cur.from_bank || cur.clearing) && cur.contact_id !== input.customerId) throw new UserError("This payment is tied to a deposit, bank line or card payment, so its customer can't change", "customerId");
       if (cur.deposit_date && input.txnDate > cur.deposit_date) throw new UserError("The payment date can't be after the deposit it's in", "txnDate");

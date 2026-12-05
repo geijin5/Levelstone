@@ -16,6 +16,7 @@ const OWNER = { email: "owner@example.test", password: "e2e-owner-password" };
 const TOKEN = "OmE2eOnlyInvoiceLinkToken_0123456789abcdefghij";
 
 let dir = "";
+const ids = (): { payment: string; refund: string; invoice: string } => JSON.parse(fs.readFileSync(path.join(dir, "ids.json"), "utf8"));
 let server: ChildProcess | undefined;
 
 test.describe.configure({ mode: "serial" });
@@ -27,7 +28,7 @@ test.beforeAll(async () => {
   const tsx = (script: string, extra: Record<string, string>) =>
     execFileSync(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "--conditions=react-server", script], { env: { ...env, ...extra }, stdio: "ignore" });
   tsx("scripts/seed.ts", { SEED_EMAIL: OWNER.email, SEED_PASSWORD: OWNER.password });
-  tsx("e2e/support/online-money-db.ts", { OM_TOKEN: TOKEN });
+  tsx("e2e/support/online-money-db.ts", { OM_TOKEN: TOKEN, OM_OUT: path.join(dir, "ids.json") });
   server = spawn(process.execPath, [path.join("node_modules", "next", "dist", "bin", "next"), "start", "-p", String(PORT)], {
     env: {
       ...env, APP_URL: BASE, EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dir, "outbox"),
@@ -128,4 +129,52 @@ test("OM-5 disconnecting asks first, and Cancel leaves the connection alone", as
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Riverside Test Bank" })).toBeVisible();
   // disconnecting for real removes the item at Plaid: covered by unit tests with a fake Plaid
+});
+
+test("OM-6 a refund from Stripe shows on its payment and on its own page, and can't be changed here", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/sales/payments/${ids().payment}`);
+  const main = page.getByRole("main");
+  await expect(main.getByText("Part of this payment was refunded")).toBeVisible();
+  await main.getByRole("region", { name: "Refunds" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/sales/refunds/${ids().refund}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Refund" })).toBeVisible();
+  await expect(main.getByText("Refunded through Stripe")).toBeVisible();
+  await expect(main.getByText("$25.00").first()).toBeVisible();
+  await expect(main.getByText(/open again for \$25\.00/)).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /Void|Delete|More actions/ })).toHaveCount(0);
+  await expectAccessible(page);
+  // the invoice owes the refunded part again
+  await page.goto(`${BASE}/sales/invoices/${ids().invoice}`);
+  await expect(main.locator("section", { has: page.getByRole("heading", { name: "Balance due" }) })).toContainText("$25.00");
+});
+
+test("OM-7 Settings shows where fees and payouts go, lets the admin change it, and lists payouts", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/settings/payments`);
+  const main = page.getByRole("main");
+  const payout = main.getByLabel("Stripe pays out to");
+  const fees = main.getByLabel("Stripe’s fees go to");
+  await expect(payout).toHaveValue(/.+/);
+  await expect(fees.locator("option:checked")).toHaveText("Bank and card fees");
+  await payout.selectOption({ label: "Savings" });
+  await main.getByRole("button", { name: "Save accounts" }).click();
+  await expect(page.getByText("Saved").first()).toBeVisible();
+  await page.reload();
+  await expect(main.getByLabel("Stripe pays out to").locator("option:checked")).toHaveText("Savings");
+  const payouts = main.getByRole("table");
+  await expect(payouts).toContainText("$512.34");
+  await expect(payouts).toContainText("$502.34");
+  await expect(payouts).toContainText("plus 1 other Stripe item to file yourself");
+  await expectAccessible(page);
+});
+
+test("OM-8 back from a bank's own sign-in with nothing to pick up, the page says so and offers a way back", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/banking/connections/oauth?oauth_state_id=e2e-not-started-here`);
+  const main = page.getByRole("main");
+  await expect(main.getByText("This bank sign-in can’t be picked up here")).toBeVisible();
+  await main.getByRole("link", { name: "Start again" }).click();
+  await expect(page).toHaveURL(/\/banking\/connections$/);
 });

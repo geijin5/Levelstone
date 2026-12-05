@@ -19,6 +19,8 @@ function fakeStripe() {
     },
     accountLinks: { async create(p) { calls.links.push(p); return { url: "https://connect.stripe.test/setup/abc" }; } },
     checkout: { sessions: { async create(params, opts) { calls.sessions.push({ params: params as Record<string, unknown>, opts }); return { id: "cs_1", url: "https://checkout.stripe.test/c/pay/cs_1" }; } } },
+    charges: { async retrieve() { throw new Error("not used"); } },
+    balanceTransactions: { async list() { throw new Error("not used"); } },
   };
   return api;
 }

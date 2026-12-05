@@ -287,7 +287,7 @@ export type TxnDetail = {
   account_id: string | null;
   ref_no: string | null;
   bill_email: string[] | null;
-  links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number; direction: "in" | "out" }[];
+  links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number; direction: "in" | "out"; link_type: string }[];
   is_overdue: boolean;
   /** bumped by every edit; an edit form sends it back so a save over someone else's change is refused */
   version: number;
@@ -318,10 +318,10 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     [id],
   );
   const links = await db.query<TxnDetail["links"][number]>(
-    `select o.id, o.txn_type, o.doc_number, o.txn_date, l.amount_cents, 'in' as direction
+    `select o.id, o.txn_type, o.doc_number, o.txn_date, l.amount_cents, 'in' as direction, l.link_type
        from transaction_links l join transactions o on o.id = l.from_transaction_id where l.to_transaction_id = $1
      union all
-     select o.id, o.txn_type, o.doc_number, o.txn_date, l.amount_cents, 'out' as direction
+     select o.id, o.txn_type, o.doc_number, o.txn_date, l.amount_cents, 'out' as direction, l.link_type
        from transaction_links l join transactions o on o.id = l.to_transaction_id where l.from_transaction_id = $1
      order by txn_date`,
     [id],

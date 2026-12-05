@@ -6,7 +6,7 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
 ## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: **327 passed of 327** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 251 of 251 unit tests. Rerun 2026-12-05 after Stripe Connect and Plaid
+- [x] e2e suite green: **330 passed of 330** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 258 of 258 unit tests. Rerun 2026-12-05 after Stripe fees, refunds and payouts and the Plaid OAuth return page
 - [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
 - [x] parity: all must-haves done (46 of 46), feature score 71.9 (bank connections and online invoice payment now done). That's why this launches as a beta
 - [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds
@@ -54,6 +54,7 @@ Also checked:
   - `DATABASE_URL`, `DATABASE_POOL_MAX`;
   - `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` ("Levelstone <books@your-domain>");
   - `STRIPE_SECRET_KEY` (the Connect platform key), `STRIPE_WEBHOOK_SECRET` (the Connect endpoint's secret);
+  - `PLAID_REDIRECT_URI` = `https://<domain>/banking/connections/oauth`, also added in Plaid's dashboard under Allowed redirect URIs;
   - `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=production` (only once Plaid has approved production access; until then leave them empty and the beta uses statement upload);
   - `CRON_SECRET`, `DATA_ENCRYPTION_KEY` (a new one, never the dev one; it now also encrypts bank access tokens, so losing it means every business reconnects its bank);
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` (a private bucket with its file size limit set to 25 MB);
@@ -63,8 +64,8 @@ Also checked:
 - [ ] **Stripe live (Connect):**
   - no products or prices: Levelstone is free;
   - activate your platform account and complete the Connect platform profile in live mode;
-  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` listening to **events on connected accounts** (`payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `account.updated`) and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
-  - set up card payments for a test business of your own, pay one of its invoices with a real card, check it lands in the books, then refund it in that business's Stripe dashboard.
+  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` listening to **events on connected accounts** (`payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `charge.refunded`, `payout.paid`, `account.updated`) and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
+  - set up card payments for a test business of your own, pay one of its invoices with a real card, check it lands in the books with its fee, refund it in that business's Stripe dashboard and check the Refund appears, then check the next payout arrives as a transfer that matches the bank feed line.
 - [ ] **Plaid production:**
   - apply for production access (company profile, security questionnaire) and register for the banks that need OAuth; this can take weeks;
   - connect one real account of your own, check the lines arrive and the webhook reaches `https://<domain>/api/webhooks/plaid`;

@@ -596,6 +596,10 @@ async function blockers(tx: Queryable, id: string, txnType: string): Promise<str
     const d = await tx.query(`select 1 from transaction_links where to_transaction_id = $1 and link_type = 'deposit_item'`, [id]);
     if (d.rows.length) return "This is part of a bank deposit. Void or delete the deposit first.";
   }
+  if (txnType === "payment") {
+    const r = await tx.query(`select 1 from transaction_links where to_transaction_id = $1 and link_type = 'refund_of'`, [id]);
+    if (r.rows.length) return "Part of this payment was refunded through Stripe, and the refund is recorded against it, so it stays as it is.";
+  }
   return null;
 }
 

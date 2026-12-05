@@ -10,10 +10,10 @@ import { connectBankAction, disconnectBankAction, linkTokenAction, reconnectedAc
  * in there, so their bank password never reaches us. Its script comes from Plaid's CDN, as Plaid
  * requires; it's loaded only when someone presses Connect.
  */
-type LinkAccount = { id: string; name: string; mask: string | null; type: string; subtype: string | null };
-type LinkMeta = { institution: { name: string } | null; accounts: LinkAccount[] };
+export type LinkAccount = { id: string; name: string; mask: string | null; type: string; subtype: string | null };
+export type LinkMeta = { institution: { name: string } | null; accounts: LinkAccount[] };
 type PlaidHandler = { open: () => void; destroy: () => void };
-type PlaidFactory = { create: (o: { token: string; onSuccess: (publicToken: string, meta: LinkMeta) => void; onExit: (err: { display_message?: string | null; error_message?: string } | null) => void }) => PlaidHandler };
+type PlaidFactory = { create: (o: { token: string; receivedRedirectUri?: string; onSuccess: (publicToken: string, meta: LinkMeta) => void; onExit: (err: { display_message?: string | null; error_message?: string } | null) => void }) => PlaidHandler };
 
 const SCRIPT = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
 let loading: Promise<PlaidFactory> | null = null;
@@ -31,13 +31,33 @@ function loadPlaid(): Promise<PlaidFactory> {
   return loading;
 }
 
-async function openLink(token: string): Promise<{ publicToken: string; meta: LinkMeta } | { exit: string | null }> {
+/**
+ * Some banks sign people in on their own site or app. On a phone's browser that leaves this page
+ * altogether and comes back to /banking/connections/oauth, so what we were doing is kept in this
+ * tab's session storage (the Link token, never the bank login) for that page to pick up.
+ */
+const RESUME = "levelstone.plaid-link";
+export type Resume = { token: string; mode: "new" | "reauth"; connectionId: string | null; at: number };
+const remember = (r: Omit<Resume, "at">) => { try { sessionStorage.setItem(RESUME, JSON.stringify({ ...r, at: Date.now() })); } catch {} };
+export const forget = () => { try { sessionStorage.removeItem(RESUME); } catch {} };
+/** what to resume, if it was started in this tab within the last 30 minutes (a Link token lasts 4 hours) */
+export function resumable(): Resume | null {
+  try {
+    const r = JSON.parse(sessionStorage.getItem(RESUME) ?? "null") as Resume | null;
+    return r && Date.now() - r.at < 30 * 60_000 ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function openLink(token: string, receivedRedirectUri?: string): Promise<{ publicToken: string; meta: LinkMeta } | { exit: string | null }> {
   const Plaid = await loadPlaid();
   return new Promise((resolve) => {
     const h = Plaid.create({
       token,
-      onSuccess: (publicToken, meta) => { resolve({ publicToken, meta }); h.destroy(); },
-      onExit: (err) => { resolve({ exit: err ? err.display_message || "The bank didn’t connect." : null }); h.destroy(); },
+      ...(receivedRedirectUri ? { receivedRedirectUri } : {}),
+      onSuccess: (publicToken, meta) => { forget(); resolve({ publicToken, meta }); h.destroy(); },
+      onExit: (err) => { forget(); resolve({ exit: err ? err.display_message || "The bank didn’t connect." : null }); h.destroy(); },
     });
     h.open();
   });
@@ -57,6 +77,7 @@ export function ConnectBank({ accounts, today, label = "Connect a bank", variant
     setError(null);
     const t = await linkTokenAction(null);
     if (!t.ok) { setError(t.message); setBusy(false); return; }
+    remember({ token: t.data!.token, mode: "new", connectionId: null });
     try {
       const r = await openLink(t.data!.token);
       if ("publicToken" in r) setLinked(r);
@@ -87,7 +108,7 @@ export function ConnectBank({ accounts, today, label = "Connect a bank", variant
 const minus = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 const kind = (a: LinkAccount) => (a.type === "credit" ? "credit_card" : a.type === "depository" ? "bank" : null);
 
-function MapAccounts({ linked, accounts, today, onClose, onDone }: { linked: { publicToken: string; meta: LinkMeta }; accounts: BookAccount[]; today: string; onClose: () => void; onDone: () => void }) {
+export function MapAccounts({ linked, accounts, today, onClose, onDone }: { linked: { publicToken: string; meta: LinkMeta }; accounts: BookAccount[]; today: string; onClose: () => void; onDone: () => void }) {
   const bank = linked.meta.institution?.name || "Your bank";
   const [targets, setTargets] = React.useState<Record<string, string>>(() => Object.fromEntries(linked.meta.accounts.map((a) => [a.id, kind(a) ? "new" : "skip"])));
   const [start, setStart] = React.useState<string | null>(minus(today, 90));
@@ -163,6 +184,7 @@ export function ConnectionActions({ id, name, status, canWrite, canDisconnect }:
     setBusy("reauth");
     const t = await linkTokenAction(id);
     if (!t.ok) { setBusy(null); return toast({ tone: "danger", title: "Couldn’t start", description: t.message }); }
+    remember({ token: t.data!.token, mode: "reauth", connectionId: id });
     try {
       const r = await openLink(t.data!.token);
       if ("publicToken" in r) {

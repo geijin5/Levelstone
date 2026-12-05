@@ -55,6 +55,7 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | F01-E6 | Plaid webhook: signature, body hash, age, `alg` checked; codes set the status | unit |
 | F01-E7 | Keys not set: Bank connections points to statement upload | e2e OO-2 |
 | F01-N2 | Reports-only role can't connect; second company sees no connections | unit |
+| F01-E8 | Bank signs in on its own site (phone browser): link token carries PLAID_REDIRECT_URI (new and reconnect); the return page resumes Link from this tab, or says it can't and offers Start again | unit + e2e OM-8; manual in sandbox with "Platypus OAuth Bank" on a phone |
 | F01-E1 | Empty name refused; 66-char name with emoji and accents kept exactly, fits 390px | auto |
 | F01-E2 | Double click Create my books: one company | auto |
 | F01-E3 | Refresh mid-setup: still on setup, still signed in | auto |
@@ -157,6 +158,11 @@ Specs: `e2e/m5-banking.spec.ts` (M5-*), `e2e/m5-edges.spec.ts` (F02-*, F03-*, S0
 | F05-E2 | Back from Checkout: thanks, no second Pay button; a bank payment on its way blocks another | e2e OM-2 + unit |
 | F05-N4 | A payment naming our invoice from another Stripe account, or from the platform: ignored | unit |
 | F05-N5 | Keys not set, or a reports-only role: no setup button | e2e OO-1, OO-3 |
+| F05-H3 | Fee from the charge's balance transaction booked against clearing, on the business's account | unit |
+| F05-H4 | Refund: books only what's new, uses overpaid credit first, reopens the invoice, A/R follows; payment and Refund can't be voided | unit + e2e OM-6 |
+| F05-H5 | Payout: only the part from invoices paid here moves to the bank (pages followed), the rest is counted; booked once | unit + e2e OM-7 (list) |
+| F05-E3 | Admin picks the payout bank account and the fee expense; wrong types refused | unit + e2e OM-7 |
+| F05-N6 | Refunds and payouts from accounts that aren't ours: ignored | unit |
 | F05-N1 | Unsigned or badly signed webhook: 400 | auto |
 | F05-E1 | Signed event for an unknown invoice is ignored; replay answers "duplicate" | auto |
 | F05-N2 | Card declined `4000 0000 0000 0002`: invoice stays open, customer sees why | manual: Stripe Checkout shows the decline on its own page; nothing is recorded |

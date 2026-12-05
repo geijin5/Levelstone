@@ -2,7 +2,8 @@ import Stripe from "stripe";
 import type { BaseDb, Db, Queryable } from "@/lib/db/core";
 import { companyToday, systemAccountId } from "@/lib/services/company";
 import { createPayment } from "@/lib/services/transactions";
-import { recordAccount } from "./connect";
+import { recordAccount, stripeApi, type StripeApi } from "./connect";
+import { recordFee, recordPayout, recordRefund } from "./money-flow";
 
 /**
  * Stripe → books (F05). The route hands us the raw body; we:
@@ -19,7 +20,7 @@ export type WebhookResult = { status: number; body: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function processStripeWebhook(db: BaseDb, rawBody: string, signature: string | null, secret: string, toleranceSec = 300): Promise<WebhookResult> {
+export async function processStripeWebhook(db: BaseDb, rawBody: string, signature: string | null, secret: string, toleranceSec = 300, stripe: () => StripeApi = stripeApi): Promise<WebhookResult> {
   let event: Stripe.Event;
   try {
     event = Stripe.webhooks.constructEvent(rawBody, signature ?? "", secret, toleranceSec);
@@ -37,7 +38,7 @@ export async function processStripeWebhook(db: BaseDb, rawBody: string, signatur
         [event.id],
       )).rows[0];
       if (row.processed_at) return "duplicate";
-      const note = await handle(tx, event);
+      const note = await handle(tx, event, stripe);
       await tx.query(`update webhook_events set processed_at = now(), error = null where id = $1`, [row.id]);
       return note;
     });
@@ -57,10 +58,23 @@ export async function processStripeWebhook(db: BaseDb, rawBody: string, signatur
 /** run a service that wants its own transaction inside the one we already hold */
 const inTx = (tx: Queryable): Db => ({ query: (s, p) => tx.query(s, p), transaction: (fn) => fn(tx) });
 
-async function handle(tx: Queryable, event: Stripe.Event): Promise<string> {
+async function handle(tx: Queryable, event: Stripe.Event, stripe: () => StripeApi): Promise<string> {
   switch (event.type) {
     case "payment_intent.succeeded":
-      return paymentSucceeded(tx, event.data.object, event.account);
+      return paymentSucceeded(tx, event.data.object, event.account, stripe);
+    case "charge.refunded": {
+      const ch = event.data.object;
+      const pi = typeof ch.payment_intent === "string" ? ch.payment_intent : ch.payment_intent?.id;
+      const company = await companyFor(tx, event.account);
+      if (!company || !pi) return "ignored: not one of our accounts";
+      return recordRefund(tx, { companyId: company, account: event.account!, paymentIntentId: pi, refundedTotal: ch.amount_refunded, when: new Date(event.created * 1000) });
+    }
+    case "payout.paid": {
+      const company = await companyFor(tx, event.account);
+      if (!company) return "ignored: not one of our accounts";
+      const po = event.data.object;
+      return recordPayout(tx, stripe(), { companyId: company, account: event.account!, payout: { id: po.id, amount: po.amount, currency: po.currency, arrival_date: po.arrival_date } });
+    }
     case "payment_intent.processing":
       return setStatus(tx, event.data.object, event.account, "processing");
     case "payment_intent.payment_failed":
@@ -68,10 +82,15 @@ async function handle(tx: Queryable, event: Stripe.Event): Promise<string> {
     case "account.updated":
       return (await recordAccount(tx, event.data.object)) ? "account updated" : "ignored: not one of our accounts";
     default:
-      // refunds and payouts: the business sees them in its own Stripe dashboard; payouts arrive in
-      // the bank feed, where they're filed as a transfer from Card processor clearing
+      // disputes are handled in the business's Stripe dashboard and recorded by hand
       return `ignored ${event.type}`;
   }
+}
+
+/** the company whose Stripe account sent this event */
+async function companyFor(tx: Queryable, account: string | undefined): Promise<string | null> {
+  if (!account) return null;
+  return (await tx.query<{ company_id: string }>(`select company_id from payment_accounts where stripe_account_id = $1`, [account])).rows[0]?.company_id ?? null;
 }
 
 /**
@@ -99,11 +118,11 @@ async function setStatus(tx: Queryable, pi: Stripe.PaymentIntent, account: strin
   return `payment ${status}`;
 }
 
-async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined): Promise<string> {
+async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined, stripe: () => StripeApi): Promise<string> {
   const ref = await ours(tx, pi, account);
   if (!ref) return "ignored: not one of our invoices";
-  const inv = (await tx.query<{ contact_id: string; balance_cents: number; home_currency: string; timezone: string }>(
-    `select t.contact_id, t.balance_cents, c.home_currency, c.timezone
+  const inv = (await tx.query<{ contact_id: string; balance_cents: number; home_currency: string; timezone: string; doc_number: string | null }>(
+    `select t.contact_id, t.balance_cents, c.home_currency, c.timezone, t.doc_number
        from transactions t join companies c on c.id = t.company_id
       where t.id = $1 and t.company_id = $2 and t.txn_type = 'invoice' and t.voided_at is null for update of t`,
     [ref.invoiceId, ref.companyId],
@@ -135,5 +154,8 @@ async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account
      on conflict (stripe_payment_intent_id) do update set status = 'succeeded', amount_cents = excluded.amount_cents, payment_transaction_id = excluded.payment_transaction_id`,
     [ref.companyId, ref.invoiceId, pi.id, amount, paymentId, account],
   );
-  return "payment recorded";
+  // Stripe's fee, booked against clearing so it empties to exactly what Stripe pays out
+  const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id ?? null;
+  const fee = !chargeId ? 0 : await recordFee(tx, stripe(), { companyId: ref.companyId, account: account!, paymentIntentId: pi.id, chargeId, paidOn, label: `Invoice ${inv.doc_number ?? ""}`.trim() });
+  return fee ? "payment and fee recorded" : "payment recorded";
 }
