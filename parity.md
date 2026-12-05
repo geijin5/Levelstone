@@ -1,19 +1,20 @@
 # Parity
 
-Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit dd73924, after accounting finishing (register rows edited in place, customer and vendor opening balances, starter charts by kind of business) and the /replica-test pass that followed.
+Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit 9ec4735, after attachments finishing (files on every transaction and on forms not yet saved, direct uploads to storage) and the /replica-test pass that followed.
 
-Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6, 64.5 and 65.7 after edit after saving, 67.7 after sales finishing.
+Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6, 64.5 and 65.7 after edit after saving, 67.7 after sales finishing, 69.8 after accounting finishing.
 
-## Verdict: not shippable
+## Verdict: not shippable, but every must-have is done
 
-**Overall 69.8 / 100** (+2.1). That's the feature score alone. There's still no layout score (see below).
+**Overall 70.5 / 100** (+0.7). That's the feature score alone. There's still no layout score (see below).
 
-- **Must-haves:** 45 of 46 are done. The last one, attaching files, is partly done.
-- **Bugs:** two open, both S4. `bugs.md` lists 33 found and 31 fixed: 6 S2, 17 S3 and 10 S4.
-  - /replica-test found one in this work and fixed it: the "Opening balance" product couldn't be edited at all (BUG-033, S3).
+- **Must-haves:** 46 of 46 are done. This is the first run with none missing.
+- **Why still not shippable:** the bar is a feature score of 80 or more with no open S1 or S2. There are no open S1s or S2s, but the score is 9.5 points short. The gap is all should-haves: each is worth about 0.9 points, and finishing a partly done one about 0.46.
+- **Bugs:** two open, both S4. `bugs.md` lists 35 found and 33 fixed: 6 S2, 18 S3 and 11 S4.
+  - /replica-test found and fixed two in this work: a file name over 200 characters lost its extension (BUG-034, S3), and junk sent straight to the upload addresses got a server error (BUG-035, S4).
   - Open: BUG-028 (the journal table cuts an amount on a phone) and BUG-031 (a gap after joined emoji in the PDF).
-- **Tests:** 213 unit tests pass. The browser suite passed 293 of 293 in Edge at 1440px and 390px.
-- **In plain terms:** a bank or card register now works like a checkbook. You add a row or fix one right in the list, and anything bigger opens its own form. A new customer or vendor can start with what they already owed. Setup offers starter accounts for seven kinds of business.
+- **Tests:** 224 unit tests pass. The browser suite passed 306 of 306 in Edge at 1440px and 390px.
+- **In plain terms:** any transaction can carry its receipts, contracts and scans. Files dropped on a new form upload at once and are attached when you save. Big scans go straight to your storage bucket, so Vercel's 4.5 MB request limit doesn't stop them.
 
 ## Feature score
 
@@ -21,12 +22,12 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 - Weights are must 3, should 2, could 1. A partly done feature counts half.
 - The 12 `skip` rows (payroll, banking licence, Intuit's own data and partners) are left out.
 
-| area | score | features | since 67.7 |
+| area | score | features | since 69.8 |
 | --- | ---: | ---: | --- |
 | onboarding | 100.0 | 2 | — |
-| accounting | 97.3 | 13 | +12.2 (the register, opening balances and starter charts are done) |
+| accounting | 97.3 | 13 | — |
 | banking | 88.9 | 14 | — |
-| expenses | 82.5 | 8 | — |
+| expenses | 90.0 | 8 | +7.5 (attaching files is done) |
 | reports | 69.6 | 10 | — |
 | sales | 69.0 | 23 | — |
 | dashboard | 33.3 | 2 | — |
@@ -36,39 +37,35 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 | mobile | 0.0 | 5 | — |
 | inventory, time, projects | 0.0 | 5 | (could-haves) |
 
-### Must-haves not done (1), partly done
+### Must-haves not done: none
 
-- **Expenses: attach files to transactions.**
-  - Files can't be attached on sales forms, or while a form is still being filled in.
-  - Files over 4.5 MB need direct uploads on Vercel.
-
-27 should-haves and could-haves are still missing. They're listed in `features.csv` and in the output of `python parity.py features.csv`.
+27 should-haves and could-haves are still missing, and six should-haves are partly done. They're listed in `features.csv` and in the output of `python parity.py features.csv`.
 
 ## Layout score: not measured
 
 `replica/screens/` still holds only its README, so there's nothing of the original to compare against. To get a layout score, capture by hand the original's public pages or your own account. Don't script or scrape them. Use 1440×900 and 390×844, named by screen ID (`S11.png`, `S11-390.png`), then run /replica-diff again.
 
-**Clone regression.** `clone-screens/` holds 148 shots across 36 screen IDs (of 54), plus sign-in and stub pages. The build added 4:
-- S15-add (the register with its Add a row panel open), at both widths
-- S29-opening (a new vendor with an opening balance), at both widths
+**Clone regression.** `clone-screens/` holds 152 shots across 36 screen IDs (of 54), plus sign-in and stub pages. The build added 4:
+- S21-attachments (an invoice with a file attached), at both widths
+- S32-files (a new expense with a file waiting to be saved), at both widths
 
-I compared every older shot with the set from the last run (d153cfa), pixel by pixel. Diffs are in `diffs/regress-AF-*.png`.
+I compared every older shot with the set from the last run (c90906c), pixel by pixel. Diffs are in `diffs/regress-AT-*.png`.
 
 **Changed on purpose:**
-- **S01 setup (94.7, and 79.9 at 390px):** the new "Starter accounts for" choice moves everything below it down.
-- **S15 register (95.0 and 92.1):** the Add a row button and the Edit or Open button on each row.
-- **S18 customer form (99.3 to 99.6, exempt 97.4):** the new Opening balance section.
+- **New forms: S21 invoice (98.8), S25 sales receipt (95.4), S26 credit memo (99.1), S30 bill (99.4 to 99.7), S32 expense (99.5), S33 vendor credit (96.1, 7% taller).** Each has the new Attachments drop zone under the notes. The purchase forms lose the line that said files could only be added after saving.
+- **Edit forms: S21-edit and S21-draft-edit (99.0 to 99.5).** A line says attached files are changed on the document's page.
+- **Views: S21-view and S21-draft (95.9 to 99.6), S35 and S36 journal entry and transfer views (98.7 to 99.6).** The Attachments panel at the bottom.
 
 **Not on purpose:**
-- **S46 audit log (98.8 and 93.4):** new rows from the screenshot run, as before. The layout is the same.
+- **S46 audit log (96.8, and 88.8 at 390px):** new rows from the screenshot run, as on every run. The layout is the same.
 
 **Everything else** matched to 100.
 
-**The new shots, by eye:** fine at both widths. The first S29-opening shot drew the top bar and sidebar halfway down the page. That came from the screenshot script, not the app: filling a field near the bottom scrolled the window first. The script now scrolls back up before that shot. On a 1440px register with long memos, the table is wider than its frame and scrolls sideways inside it, not the page.
+**The new shots, by eye:** fine at both widths. The long file name wraps inside its row on a phone. In the full-page S32-files shot, the sticky Save bar is drawn over the waiting file's row. That's how full-page captures draw fixed bars; on screen the bar stays at the bottom of the window.
 
 ## Behaviour differences, by built flow
 
-Click counts for the original are approximate, from the recon map's walkthroughs. The register, opening balance and starter chart rows are new; the rest carry over.
+Click counts for the original are approximate, from the recon map's walkthroughs. The attachment rows are new or updated; the rest carry over.
 
 | flow | original does | clone does | fix or keep |
 | --- | --- | --- | --- |
@@ -90,7 +87,9 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | F01 bank connection | connect through Intuit's feeds or an aggregator | file upload only | build later with your own aggregator contract (M7) |
 | F08 bill and pay | ~10 clicks | ~8 to enter a bill, then 2 to pay it from the bill | keep |
 | F08 pay bills | one payment per vendor; print checks | one per vendor, credits first, check numbers in sequence; no printing | build check printing later |
-| F09 receipt | phone photo, read and matched to a bank line | desktop attach to a saved expense; no reading or matching | build (M7) |
+| F09 receipt | phone photo, read and matched to a bank line | drop the receipt on the expense form as you fill it in (or on the saved expense); no reading or matching | build reading and matching (M7) |
+| S52 attachments | attach on any transaction form; files kept in a list for later | the same, on every transaction and every new form. Files upload as they're dropped, so Save doesn't wait for a big scan; Save and new starts the next form empty; a refused save keeps the files. Up to 25 MB each, checked by their contents, not their names | keep |
+| S52 big files | large scans upload | straight from the browser to your storage bucket with a one-time signed address, then checked by the app; on Vercel nothing passes through its 4.5 MB request limit. Untested against a live bucket until you add your keys | keep; run manual check M-11 |
 | S32 expense | separate Expense, Check and Card charge forms | one form; the account decides, "Paid by check" adds a number. Card refunds now exist as card credits (from banking) | keep |
 | F04 invoice | ~8 clicks to create and send | ~8; one copy per recipient | keep |
 | S21 invoice drafts | an invoice can be kept as a draft and sent later | Save draft keeps it out of the books, every balance and A/R aging, and it can't be sent or voided; Finish draft posts it (asking for the closing password in a closed period). On a phone, Save and new gives way to Save draft | keep |
@@ -116,20 +115,24 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 
 ## Top five to build next
 
-1. **Attachments everywhere:**
-   - Attach files on sales forms, and while a form is still being filled in.
-   - Signed direct uploads to your storage bucket, so files over 4.5 MB work on Vercel.
-   This finishes the last must-have; the score goes to about 71.
-2. **Sales tax:** setup with agencies and rates, tax on invoice lines that leaves exempt customers out, and the tax liability report. That's three should-haves, and the exemptions already built are waiting on it.
-3. **Estimates and recurring invoices:** an estimate that's accepted and becomes an invoice, plus a schedule that makes invoices on its own. These are the two biggest sales should-haves, and both reuse the invoice form.
-4. **Accept a bank suggestion in one click** from the row, with an undo toast. This is the only place banking still takes more clicks than the original.
-5. **The two S4s and the to-check choices:**
-   - Stack journal lines on a phone (BUG-028).
-   - Advance by the drawn width after joined emoji in the PDF (BUG-031).
-   - Decide whether the "Opening balance" product should be offered on new invoices.
+1. **Sales tax:** setup with agencies and combined rates, tax on invoice lines that leaves exempt customers out, and the return with a recorded payment. That's three should-haves (about 2.8 points), and the exemptions already built are waiting on it.
+2. **Estimates and recurring transactions:** an estimate that's accepted and becomes an invoice, and a schedule that makes invoices on its own. These are the two biggest sales should-haves, worth about 1.8 points, and both reuse the invoice form.
+3. **Finish the six partly done should-haves:**
+   - the Home charts;
+   - the purchase order behind + New;
+   - the company logo, which can now use the upload path;
+   - the members and invites screen;
+   - the 1099 summary;
+   - the Pay button on the customer's invoice page, with Stripe in test mode.
+   These are about 2.8 points, mostly small.
+4. **Customer statements, refund receipts, the cash flow statement and global search:** four self-contained should-haves, about 3.7 points. With items 1 to 3 that's about 11 points, which crosses 80.
+5. **Accept a bank suggestion in one click** from the row, with an undo toast, plus the two S4s:
+   - stack journal lines on a phone (BUG-028);
+   - advance by the drawn width after joined emoji in the PDF (BUG-031).
+   This is the only place banking still takes more clicks than the original.
 
-After item 1, all 46 must-haves are done. The shippable bar is then a feature score of 80 or more with no open S1 or S2, about 10 points away. Items 2 and 3 are worth about 6 of those points. The live bank connection, which needs your own Plaid account, and receipt capture add the rest.
+Items 1 to 4 reach the shippable bar of 80 or more with no open S1 or S2. Item 5 is quality, not points.
 
 ## Next
 
-Run `/replica-build` for attachments, the last must-have. Then run `/replica-entrepreneur`, so the should-haves are chosen by what users of the original complain about, rather than only by the feature list.
+Every must-have is done, so now is the time for `/replica-entrepreneur`. It reads what users of the original complain about, so the next should-haves are picked by the pain they fix rather than only by the feature list, and it finds the fixes that make the clone better than the original. Then run `/replica-build` on that list.
