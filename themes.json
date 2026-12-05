@@ -1,0 +1,439 @@
+{
+ "_about": "Themes reviews.py sorts feedback into. Patterns are Python regular expressions, matched case-insensitively against the review text. kind is complaint (something users hate) or request (something users want that is missing). Edit freely: add the app category's own words (for a booking app: double booking, time zone, no-show). Ledger copy: accounting themes added (bank feeds, receipts, invoices and payments, reconciliation, mobile parity, mileage, payroll, upsell).",
+ "request_patterns": [
+  "\\bi wish\\b",
+  "\\bplease add\\b",
+  "\\bwould be (nice|great|good|helpful)\\b",
+  "\\bwould love\\b",
+  "\\bneeds? (a|an|the|to|more)\\b",
+  "\\bno way to\\b",
+  "\\bthere'?s no (way|option)\\b",
+  "\\b(can'?t|cannot|unable to) (even )?(add|change|edit|set|choose|export|import|customi[sz]e|connect|undo|delete|turn off)\\b",
+  "\\b(missing|lacks|lacking)\\b",
+  "\\bdoesn'?t (have|support|let|allow)\\b",
+  "\\bif only\\b",
+  "\\bfeature request\\b",
+  "\\bwhy (can'?t|isn'?t|doesn'?t)\\b"
+ ],
+ "themes": [
+  {
+   "id": "pricing",
+   "label": "Price and paywalls",
+   "kind": "complaint",
+   "patterns": [
+    "\\bexpensive\\b",
+    "\\boverpriced\\b",
+    "\\bpric(e|es|ey|ing)\\b",
+    "\\bpaywall",
+    "\\bsubscription\\b",
+    "\\bper (month|seat|user)\\b",
+    "\\bfree (plan|tier|version)\\b",
+    "\\bupgrade to\\b",
+    "\\bpremium\\b",
+    "\\bnot worth\\b",
+    "\\bcost(s|ly)?\\b"
+   ]
+  },
+  {
+   "id": "billing",
+   "label": "Billing, cancelling and refunds",
+   "kind": "complaint",
+   "patterns": [
+    "\\bcharged\\b",
+    "\\brefund",
+    "\\bcancel(l?ing|l?ed|lation)?\\b",
+    "\\bauto.?renew",
+    "\\bhidden (fee|charge)",
+    "\\bbilling\\b",
+    "\\bscam\\b",
+    "\\bcredit card\\b"
+   ]
+  },
+  {
+   "id": "bugs",
+   "label": "Bugs and crashes",
+   "kind": "complaint",
+   "patterns": [
+    "\\bcrash(es|ed|ing)?\\b",
+    "\\bbugs?\\b",
+    "\\bbuggy\\b",
+    "\\bglitch",
+    "\\bfreez(e|es|ing)\\b",
+    "\\bbroken\\b",
+    "\\b(doesn'?t|does not|stopped) work",
+    "\\bnot working\\b",
+    "\\berror\\b"
+   ]
+  },
+  {
+   "id": "performance",
+   "label": "Slow, laggy, heavy",
+   "kind": "complaint",
+   "patterns": [
+    "\\bslow\\b",
+    "\\blag(gy|s)?\\b",
+    "\\bloading\\b",
+    "\\btakes forever\\b",
+    "\\bbattery\\b",
+    "\\bsluggish\\b",
+    "\\bheavy\\b"
+   ]
+  },
+  {
+   "id": "data",
+   "label": "Sync and lost data",
+   "kind": "complaint",
+   "patterns": [
+    "\\bsync(ing|s|ed)?\\b",
+    "\\blost (my|all)\\b",
+    "\\bdisappear",
+    "\\bdata loss\\b",
+    "\\bwiped\\b",
+    "\\bbackup\\b",
+    "\\bduplicat"
+   ]
+  },
+  {
+   "id": "ux",
+   "label": "Confusing or clunky to use",
+   "kind": "complaint",
+   "patterns": [
+    "\\bconfus",
+    "\\bhard to (use|find|navigate|understand)\\b",
+    "\\bcomplicated\\b",
+    "\\bcluttered\\b",
+    "\\bunintuitive\\b",
+    "\\bnot intuitive\\b",
+    "\\bclunky\\b",
+    "\\btoo many (steps|clicks|taps)\\b",
+    "\\blearning curve\\b",
+    "\\bcan'?t find\\b"
+   ]
+  },
+  {
+   "id": "support",
+   "label": "Support that does not answer",
+   "kind": "complaint",
+   "patterns": [
+    "\\bcustomer (service|support)\\b",
+    "\\bsupport (team|is|was)\\b",
+    "\\bno (response|reply)\\b",
+    "\\bnever (replied|responded|heard back)\\b",
+    "\\bticket\\b",
+    "\\bchat ?bot\\b"
+   ]
+  },
+  {
+   "id": "account",
+   "label": "Login and account problems",
+   "kind": "complaint",
+   "patterns": [
+    "\\blog ?in\\b",
+    "\\bsign ?in\\b",
+    "\\bpassword\\b",
+    "\\blocked out\\b",
+    "\\bverification\\b",
+    "\\b2fa\\b",
+    "\\bdelete (my )?account\\b"
+   ]
+  },
+  {
+   "id": "notifications",
+   "label": "Notifications and spam",
+   "kind": "complaint",
+   "patterns": [
+    "\\bnotification",
+    "\\bspam",
+    "\\btoo many emails\\b",
+    "\\bpush\\b",
+    "\\breminders?\\b"
+   ]
+  },
+  {
+   "id": "ads",
+   "label": "Ads",
+   "kind": "complaint",
+   "patterns": [
+    "\\bads\\b",
+    "\\badvert",
+    "\\bad.?supported\\b",
+    "\\bpop.?ups?\\b"
+   ]
+  },
+  {
+   "id": "updates",
+   "label": "A redesign or update made it worse",
+   "kind": "complaint",
+   "patterns": [
+    "\\b(new|latest|recent) (update|version|design)\\b",
+    "\\bredesign",
+    "\\bused to be\\b",
+    "\\bbring back\\b",
+    "\\bsince the update\\b"
+   ]
+  },
+  {
+   "id": "privacy",
+   "label": "Privacy and permissions",
+   "kind": "complaint",
+   "patterns": [
+    "\\bprivacy\\b",
+    "\\bsell(s|ing)? (my )?data\\b",
+    "\\bpermissions?\\b",
+    "\\bcreepy\\b",
+    "\\blocation (on|services|always)\\b|always have my location"
+   ]
+  },
+  {
+   "id": "integrations",
+   "label": "Integrations, import and export",
+   "kind": "request",
+   "patterns": [
+    "\\bintegrat",
+    "\\bzapier\\b",
+    "\\bgoogle (calendar|sheets|drive)\\b",
+    "\\boutlook\\b",
+    "\\bslack\\b",
+    "\\bapi\\b",
+    "\\bexport\\b",
+    "\\bimport\\b",
+    "\\bcsv\\b",
+    "\\bwebhook"
+   ]
+  },
+  {
+   "id": "platforms",
+   "label": "Platforms, offline and mobile",
+   "kind": "request",
+   "patterns": [
+    "\\boffline\\b",
+    "\\bandroid\\b",
+    "\\bipad\\b",
+    "\\btablet\\b",
+    "\\bdesktop app\\b",
+    "\\bmac app\\b",
+    "\\bwindows\\b",
+    "\\bmobile (app|version)\\b",
+    "\\bweb version\\b"
+   ]
+  },
+  {
+   "id": "customisation",
+   "label": "Customisation and control",
+   "kind": "request",
+   "patterns": [
+    "\\bcustomi[sz]",
+    "\\bdark mode\\b",
+    "\\btheme\\b",
+    "\\bbranding\\b",
+    "\\bwhite.?label\\b",
+    "\\btemplates?\\b",
+    "\\bsettings?\\b",
+    "\\boption to\\b"
+   ]
+  },
+  {
+   "id": "collaboration",
+   "label": "Teams and sharing",
+   "kind": "request",
+   "patterns": [
+    "\\bteam(s|mates?)?\\b",
+    "\\bshar(e|ing)\\b",
+    "\\bcollaborat",
+    "\\bmultiple (users|accounts|people)\\b",
+    "\\broles?\\b",
+    "\\bpermissions for\\b"
+   ]
+  },
+  {
+   "id": "bankfeeds",
+   "label": "Bank connections and transactions that don't come in",
+   "kind": "complaint",
+   "patterns": [
+    "\\bbank feeds?\\b",
+    "\\b(bank|account)s? (won'?t|doesn'?t|don'?t|wont|dont|stopped|stop) (connect|sync|update|download|link)",
+    "\\bdisconnect",
+    "\\breconnect",
+    "\\btransactions? (are |aren'?t |not )?(downloading|showing|coming|pulling|importing|syncing)",
+    "\\bduplicate transactions?\\b",
+    "\\bconnect(ing)? (my |to )?(bank|account)",
+    "\\bplaid\\b"
+   ]
+  },
+  {
+   "id": "receipts",
+   "label": "Receipts: snapping, reading and matching",
+   "kind": "complaint",
+   "patterns": [
+    "\\breceipts?\\b",
+    "\\bsnap\\b",
+    "\\bscan(ning)?\\b",
+    "\\battach(ment)?s?\\b"
+   ]
+  },
+  {
+   "id": "invoicing",
+   "label": "Invoices, estimates and getting paid",
+   "kind": "complaint",
+   "patterns": [
+    "\\binvoic\\w*",
+    "\\bestimates?\\b",
+    "\\bget(ting)? paid\\b",
+    "\\bpayments? (link|processing|fees?)\\b",
+    "\\bdeposit(s|ed)?\\b",
+    "\\bpayouts?\\b"
+   ]
+  },
+  {
+   "id": "categorize",
+   "label": "Categorizing and reviewing transactions",
+   "kind": "complaint",
+   "patterns": [
+    "\\bcategori[sz]\\w*",
+    "\\bswipe\\b",
+    "\\bbusiness (or|vs\\.?) personal\\b",
+    "\\bfor review\\b",
+    "\\brules?\\b",
+    "\\bsplit\\b"
+   ]
+  },
+  {
+   "id": "reconcile",
+   "label": "Reconciling and balances that don't match",
+   "kind": "complaint",
+   "patterns": [
+    "\\breconcil\\w*",
+    "\\bbalances? (are |is )?(wrong|off|incorrect|don'?t match)",
+    "\\bwrong (balance|amount|numbers?)\\b",
+    "\\bdoesn'?t (match|add up)\\b"
+   ]
+  },
+  {
+   "id": "mobileparity",
+   "label": "The app can't do what the website can",
+   "kind": "request",
+   "patterns": [
+    "\\b(on|from|in) (the )?(desktop|website|web version|browser|computer)\\b",
+    "\\bweb version\\b",
+    "\\bdesktop version\\b",
+    "\\bfull (site|version)\\b",
+    "\\bonly (on|in) (the )?(web|desktop|browser)"
+   ]
+  },
+  {
+   "id": "mileage",
+   "label": "Mileage tracking",
+   "kind": "complaint",
+   "patterns": [
+    "\\bmileage\\b",
+    "\\bmiles\\b",
+    "\\btrips?\\b",
+    "\\bgps\\b"
+   ]
+  },
+  {
+   "id": "payroll",
+   "label": "Payroll and employees",
+   "kind": "complaint",
+   "patterns": [
+    "\\bpayroll\\b",
+    "\\bpaychecks?\\b",
+    "\\bemployees?\\b",
+    "\\bw-?2\\b"
+   ]
+  },
+  {
+   "id": "upsell",
+   "label": "Upsells, forced upgrades and price rises",
+   "kind": "complaint",
+   "patterns": [
+    "\\bprice (increase|hike)s?\\b",
+    "\\braised? (the |their )?price",
+    "\\bforc(e|ed|ing) (me |us )?(to )?(upgrade|switch|move|use)",
+    "\\bupsell",
+    "\\bupgrade\\b",
+    "\\bdowngrade\\b"
+   ]
+  },
+  {
+   "id": "lockin",
+   "label": "Can't leave: export, migration and lock-in",
+   "kind": "complaint",
+   "patterns": [
+    "\\bexport\\w*",
+    "\\bmigrat\\w*",
+    "\\block(ed)?[- ]in\\b",
+    "\\bmy (own )?data\\b",
+    "\\bswitch(ed|ing)? (to|from)\\b"
+   ]
+  },
+  {
+   "id": "unasked",
+   "label": "Changes nobody asked for: AI, automation, popups and redesigns",
+   "kind": "complaint",
+   "patterns": [
+    "stop adding",
+    "\\bAI\\b.{0,80}(override|slop|garbage|useless|incompetent|worse|slow|glitchy|turn off|don.?t (like|want))",
+    "(don.?t|do not) want (the )?AI",
+    "turn off (the )?AI",
+    "without (asking|my (consent|permission))|against our will",
+    "automatically mark",
+    "pre ?selects?",
+    "promotional|promotions|pop ?ups?|popups|junk popups|\\badds\\b than",
+    "same place",
+    "go back to the old",
+    "keeps? changing|changes constantly|change after change|stop changing"
+   ]
+  },
+  {
+   "id": "heldfunds",
+   "label": "Payouts held or accounts closed by the original's card processing",
+   "kind": "complaint",
+   "patterns": [
+    "hold(s|ing)? (my |your |up your )?(funds|payments|money)",
+    "holding over",
+    "money stays on hold",
+    "close your merchant",
+    "not eligible for instant deposit",
+    "account was closed"
+   ]
+  },
+  {
+   "id": "selfemployed",
+   "label": "Sole proprietors moved off Self-Employed",
+   "kind": "complaint",
+   "patterns": [
+    "self.?employed",
+    "solo?preneur",
+    "sole proprietor",
+    "1099\\b",
+    "\\$15/mo"
+   ]
+  },
+  {
+   "id": "bookkeepers",
+   "label": "Bookkeepers and accountants with many clients",
+   "kind": "complaint",
+   "patterns": [
+    "\\bI am a bookkeeper\\b|\\bI.?m a bookkeeper\\b",
+    "accountant user",
+    "bookkeepers? (I have spoken|got upset|hate)",
+    "accountants and bookkeepers",
+    "multiple clients",
+    "clients.? bank transactions"
+   ]
+  },
+  {
+   "id": "findit",
+   "label": "Can't find things: search, lists and sort order",
+   "kind": "request",
+   "patterns": [
+    "search (feature|for a customer)",
+    "\\bA[- ]?(through|thru|-) ?[C-G]\\b|\\bD-Z\\b|H-Z",
+    "can.?t (even )?find",
+    "haphazard order|not .{0,20}chronological",
+    "please add a search"
+   ]
+  }
+ ]
+}

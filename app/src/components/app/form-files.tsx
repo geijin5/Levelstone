@@ -13,7 +13,7 @@ export type FormFile = { id: string; name: string; size: number; image: boolean 
  * Attachments on a form that isn't saved yet. Each file uploads as soon as it's dropped (so a big
  * one is done by the time you save) and waits, unattached; saving the form attaches them all.
  * Taking one off before saving deletes it. One left behind by a form that's never saved stays
- * under Attachments, where it can be attached later or deleted.
+ * under Attachments, where it can be deleted (attaching it later is fixes.md #4, not built).
  */
 export function FormFiles({ files, onChange, onBusyChange, hint }: {
   files: FormFile[];

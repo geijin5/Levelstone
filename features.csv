@@ -105,3 +105,11 @@ Insights benchmarked on 7M businesses,dashboard,skip,yes,skip,data Intuit owns
 App marketplace and third-party integrations,integrations,skip,yes,skip,partner network
 QuickBooks brand logos illustrations and template designs,brand,skip,yes,skip,owned by Intuit; rebrand with /replica-brand
 Trial balance report,reports,could,yes,yes,"S40; added in M6, small once the ledger existed"
+"No surprise automation: nothing emails customers, changes or marks paid without your setup; automatic actions shown and undoable; reminders opt-in per customer with preview",sales,should,no,no,"fixes.md #1; evidence: changes nobody asked for, 56 reviews across 2 sources"
+"No ads or upsell popups in the product, enforced by a test",settings,should,no,partial,"fixes.md #2; none today, test not written yet; evidence: ads 9, upsells 17"
+"Export everything in one download (transactions, contacts, chart, reconciliations, audit log, attached files) in a re-importable layout",settings,should,no,no,fixes.md #3; evidence: lock-in 20 across 2; today only reports export to CSV
+"Receipt inbox: upload or photograph first, attach to a bank line or transaction later; attach and remove logged",expenses,should,no,partial,fixes.md #4; files can be uploaded unattached (Attachments page) but not attached later from any page; evidence: receipts 32 across 2
+"Mileage log: trips by hand or CSV import, standard-rate deduction, report by month quarter year",expenses,should,no,no,fixes.md #5; evidence: mileage 45 across 2
+"Performance budget in the test suite: main screens usable within 1 s on a mid phone over 4G, no typing lag",navigation,should,no,no,fixes.md #6; evidence: slow 81 and bugs 116 across 2 (mostly the phone app)
+"Pickers search every name (tested with 2,000 vendors), never a cut-off list",navigation,could,no,partial,"fixes.md #7; pickers search all names today; the large-list test isn't written; evidence thin (10, App Store only)"
+Math in amount fields and plain release notes,settings,could,no,no,fixes.md #8; evidence thin (1 review each)
