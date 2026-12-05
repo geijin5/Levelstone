@@ -4,6 +4,8 @@ Written 2026-12-05 by /replica-launch. Angle A from `fixes.md`: bookkeeping that
 
 ## Before anyone pays: the blockers
 
+**Status 2026-12-05:** going live as a free beta first. Blockers 4 (privacy and terms: drafted, waiting on a lawyer and your three LEGAL env values) and the social image (a placeholder) are in progress; blocker 1 (billing) now only has to land before the beta ends, not before it starts.
+
 Levelstone isn't ready to charge money yet. `parity.md` says "not shippable": the feature score is 70.5 against the 80 bar, though every must-have is done. These come first, in order:
 
 | # | blocker | why it blocks | skill |

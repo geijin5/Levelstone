@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "@/lib/brand";
 import type { Db, Queryable } from "@/lib/db/core";
 import { renderDocPdf, type DocPdf } from "@/lib/pdf/invoice";
 import { getTransport, type Transport } from "@/lib/email/transport";
@@ -91,7 +92,7 @@ export async function sendInvoice(
     [companyId, id, input.to, input.subject, `invoice:${id}:${Date.now()}`],
   );
   const text = `${input.message ? input.message + "\n\n" : ""}Invoice ${t.doc_number ?? ""} for ${data.total}${t.due_date ? `, due ${data.dueDate}` : ""}.\n\nView it online: ${link}\n\nThe PDF is attached.\n\n${data.company.name}`;
-  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b1d22">${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>Invoice ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${t.due_date ? `, due ${data.dueDate}` : ""}.</p><p><a href="${link}">View the invoice</a></p><p style="color:#5a606b">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
+  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>Invoice ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${t.due_date ? `, due ${data.dueDate}` : ""}.</p><p><a href="${link}">View the invoice</a></p><p style="color:${BRAND_COLORS.muted}">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
   const transport = opts.transport ?? getTransport();
   const backoff = opts.backoffMs ?? [250, 1000];
   const delivered: string[] = [];

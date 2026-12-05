@@ -52,8 +52,8 @@ const FAQ: { q: string; a: string }[] = [
   { q: "Is there a phone app?", a: "Not yet. Levelstone works in your phone’s browser and is laid out for a phone screen." },
   { q: "Does it connect to my bank automatically?", a: "Not yet. Download a statement from your bank’s website and upload it. A direct connection is planned." },
   { q: "Can my accountant get in?", a: "Yes, on every plan, at no extra cost. The accountant role is built; inviting people from inside the app is coming before launch." },
-  { q: "Will my price go up?", a: "Not without at least 60 days’ notice by email. And there’s no low first few months that ends in a bigger bill: the price you see is the price you pay." },
-  { q: "How do I cancel?", a: "In Settings, with one button and one confirmation. You can still read and export your books for 90 days afterwards." },
+  { q: "What happens when the beta ends?", a: "We’ll email you at least 30 days before, with the price and the date. You choose then whether to pay. If you don’t, nothing is charged, and your books stay readable for at least 90 days so you can take a full copy." },
+  { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: download any report as CSV, or ask us for a full copy of your books. A one-click export is coming." },
   { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is planned." },
 ];
 
@@ -71,7 +71,7 @@ export default function Welcome() {
           </Link>
           <nav aria-label="Account" className="flex items-center gap-2">
             <Link href="/sign-in" className={buttonStyles({ variant: "ghost" })}>Sign in</Link>
-            <Link href="/sign-up" className={buttonStyles()}>Start free</Link>
+            <Link href="/sign-up" className={buttonStyles()}>Join the beta</Link>
           </nav>
         </div>
       </header>
@@ -85,8 +85,8 @@ export default function Welcome() {
               Invoices, bills, bank lines and reports for a small business. No ads, no upgrade popups, and nothing sent or changed unless you did it.
             </p>
             <div className="mt-6 flex flex-col items-start gap-2">
-              <Link href="/sign-up" className={cta}>Start your free 30 days</Link>
-              <p className="text-sm text-muted">No card needed. Then $15 a month.</p>
+              <Link href="/sign-up" className={cta}>Join the free beta</Link>
+              <p className="text-sm text-muted">Free during the beta. No card needed.</p>
             </div>
           </div>
           <div className="mt-10 overflow-hidden rounded-lg border border-border shadow-card">
@@ -150,7 +150,7 @@ export default function Welcome() {
         {/* 5. Pricing */}
         <section aria-labelledby="pricing" className="mx-auto max-w-content-max px-4 py-12 sm:px-6">
           <h2 id="pricing" className="text-xl">Pricing</h2>
-          <p className="mt-2 text-muted">Free for 30 days, no card needed. Every feature is in both plans. Pay yearly and get 12 months for the price of 10.</p>
+          <p className="mt-2 text-muted">Free during the beta, with no card needed. After it, two plans at these prices. Every feature is in both. Pay yearly and get 12 months for the price of 10.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             {PLANS.map((p) => (
               <div key={p.name} className="flex flex-col rounded-lg border border-border p-6">
@@ -159,12 +159,11 @@ export default function Welcome() {
                 <p className="mt-4"><span className="text-display">{p.month}</span> <span className="text-muted">a month</span></p>
                 <p className="text-sm text-muted">or {p.year} a year</p>
                 <p className="mt-4 text-sm">{p.users}</p>
-                <Link href="/sign-up" className={`${buttonStyles({ variant: "secondary" })} mt-6 self-start`}>Start with {p.name}</Link>
               </div>
             ))}
           </div>
           <p className="mt-4 text-sm text-muted">
-            No introductory discount: the price you see is the price you pay. Before any price rise, you get at least 60 days’ notice by email. Prices are in US dollars and don’t include sales tax.
+            Before the beta ends, we’ll email you the date at least 30 days ahead, and you choose then whether to pay. Nothing is charged unless you do. There’s no introductory discount: the price you see is the price you pay, and any later rise comes with at least 60 days’ notice by email. Prices are in US dollars and don’t include sales tax.
           </p>
         </section>
 
@@ -187,16 +186,18 @@ export default function Welcome() {
         <section aria-labelledby="last" className="mx-auto max-w-content-max px-4 py-16 text-center sm:px-6">
           <h2 id="last" className="text-xl">Your books, kept steady.</h2>
           <div className="mt-6 flex flex-col items-center gap-3">
-            <Link href="/sign-up" className={cta}>Start your free 30 days</Link>
+            <Link href="/sign-up" className={cta}>Join the free beta</Link>
             <p className="text-sm text-muted">Already have an account? <Link href="/sign-in" className="text-accent underline underline-offset-4">Sign in</Link></p>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-content-max flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted sm:px-6">
+        <nav aria-label="Legal" className="mx-auto flex max-w-content-max flex-wrap items-center gap-4 px-4 py-6 text-sm text-muted sm:px-6">
           <span>{APP_NAME}</span>
-        </div>
+          <Link href="/privacy" className="underline underline-offset-4">Privacy policy</Link>
+          <Link href="/terms" className="underline underline-offset-4">Terms</Link>
+        </nav>
       </footer>
     </div>
   );

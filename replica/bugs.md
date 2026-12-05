@@ -1,11 +1,11 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a; accounting finishing, BUG-033 by /replica-test, build fca37d8; attachments finishing, BUG-034 and BUG-035 by /replica-test, build cf6ab62). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a; accounting finishing, BUG-033 by /replica-test, build fca37d8; attachments finishing, BUG-034 and BUG-035 by /replica-test, build cf6ab62; BUG-036 by /replica-deploy while writing the privacy policy, build 700c291). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
-| S2 | 6 | 6 | 0 |
+| S2 | 7 | 7 | 0 |
 | S3 | 18 | 18 | 0 |
 | S4 | 11 | 9 | 2 |
 
@@ -484,6 +484,23 @@ Expected: both refused with a 400 and a plain reason ("larger than 25 MB" for th
 Actual: the first answered 500 and logged a TypeError; the second said "That file is empty". The app's own pages never send either.
 Evidence: e2e AT-N1 failed (500); unit test "too big to count says too large" failed.
 Status: fixed in 580c8c7.
+
+### BUG-036: Deleting an account leaves its uploaded files in storage
+
+- Severity: S2 (account deletion is a promise to the user and a store requirement; nothing in the app could reach the files afterwards, but they still existed)
+- Flow / case: AUTH account deletion
+- Screen: Account → Delete account
+- Build: 700c291  Browser / device: any (server side)
+
+Steps
+1. Sign up, set up books, attach a receipt to anything.
+2. Delete the account.
+3. Look in storage (`.data/files` locally, the bucket in production).
+
+Expected: the receipt is gone with the account.
+Actual: the database rows were deleted by the cascade, but the file stayed in storage with nothing pointing to it. The daily cleanup only sweeps unfinished uploads, so it would never be removed.
+Evidence: unit test "deletes the account's uploaded files from storage, not just their rows (BUG-036)" failed: the file was still readable after deletion.
+Status: fixed in fc46f4c. The paths are read in the same database transaction that deletes the rows, and the files are removed after it commits. If storage refuses a delete, the count (no names) is logged. A leftover then needs removing by hand: Supabase's delete call doesn't report per-file failures, so no retry queue was built.
 
 ## To check (suspected, not reproduced)
 

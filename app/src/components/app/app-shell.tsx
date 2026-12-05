@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { BarChart3, CheckSquare, FileText, Home, Landmark, ListTree, Menu, Package, Percent, Plus, Receipt, Search, Settings, Truck, Users, X } from "lucide-react";
 import { Button, CreateMenuPanel, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Sidebar, SidebarGroup, cn, focusRing } from "@/components/ui";
 import { CREATE_MENU, NAV } from "@/lib/screens";
+import { IN_BETA } from "@/lib/brand";
 
 const ICONS: Record<string, React.ReactNode> = {
   home: <Home />, bank: <Landmark />, receipt: <Receipt />, users: <Users />, file: <FileText />,
@@ -78,6 +79,7 @@ export function AppShell({ company, account, children }: { company: React.ReactN
       <header className="sticky top-0 z-(--ds-z-nav) flex h-topbar print:hidden items-center gap-3 border-b border-border bg-bg px-3 lg:px-4">
         <IconButton className="lg:hidden" label="Open navigation" icon={<Menu />} onClick={() => setDrawer(true)} aria-expanded={drawer} />
         <div className="min-w-0 truncate text-sm font-semibold">{company}</div>
+        {IN_BETA && <span className="shrink-0 rounded-pill bg-accent-subtle px-2 text-xs font-semibold text-accent">Beta</span>}
         <Popover open={createOpen} onOpenChange={setCreateOpen}>
           <PopoverTrigger asChild>
             <Button size="sm"><Plus aria-hidden className="size-4" />New</Button>

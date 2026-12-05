@@ -126,7 +126,7 @@ Removed or changed in this pass:
 - "QBO" on the bank-upload screen, now ".qbo", the bank file extension Levelstone reads;
 - the package name, now `levelstone`.
 
-**Checked by eye:** the favicon, the page titles, the sign-in and sign-up pages, and the email button colour. There's no OG image or app icon yet; they come with the logo deliverables.
+**Checked by eye:** the favicon, the page titles, the sign-in and sign-up pages, and the email button colour. A placeholder social image (`app/src/app/opengraph-image.tsx`, added 2026-12-05) uses the same three stones; replace it with the designer's version. No app icon yet.
 
 **Left as is, on purpose:**
 - **The word "ledger" as accounting vocabulary:** the `ledger_entries` table, "General ledger", the `lib/ledger` folder.

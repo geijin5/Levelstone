@@ -8,7 +8,7 @@ import { chromium } from "playwright-core";
 
 const out = path.resolve("..", "replica", "clone-screens");
 fs.mkdirSync(out, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-shots-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "levelstone-shots-"));
 const problems = [];
 
 const PASSWORD = "screenshot-password-1";
@@ -57,6 +57,13 @@ seed(emptyDir, { SEED_EMPTY: "1" });
 let s = await server(emptyDir, 3301);
 const anon = await browser.newContext();
 await shoot(anon, "http://localhost:3301", "welcome", "/");
+await shoot(anon, "http://localhost:3301", "privacy", "/privacy");
+await shoot(anon, "http://localhost:3301", "terms", "/terms");
+{
+  const og = await fetch("http://localhost:3301/opengraph-image");
+  if (!og.ok) problems.push(`opengraph-image: ${og.status}`);
+  else fs.writeFileSync(path.join(out, "og-image.png"), Buffer.from(await og.arrayBuffer()));
+}
 await shoot(anon, "http://localhost:3301", "auth-sign-in", "/sign-in");
 await shoot(anon, "http://localhost:3301", "auth-sign-up", "/sign-up");
 await shoot(anon, "http://localhost:3301", "auth-check-email", "/check-email?for=sign-up");

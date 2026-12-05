@@ -1,40 +1,45 @@
 # Deploy checklist: Levelstone
 
-Date: 2026-12-05  Commit: 700c291  Go from user: **not asked: the preflight fails** (below)
+Date: 2026-12-05  Commit: see the "deploy: …" commit after fc46f4c  Go from user: **free beta first** (2026-12-05); the go to put it live comes after the two items still open below
 
 Nothing has been deployed. No host, domain, database or live key was touched.
 
-## Preflight (all must pass)
+## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: 311 passed of 311 (7.5m, Playwright on Edge against the production build, 2026-12-05)
-- [x] no open S1 or S2 bugs: S1 0 found; S2 6 found, 6 fixed; 2 S4s open (cosmetic), from `bugs.md`
-- [x] parity: all must-haves done (46 of 46), feature score 70.5. The deploy gate is must-haves done, and it passes. `parity.md`'s "shippable" verdict also wants 80+, so this is a beta, not a finished product
-- [ ] **rebrand sweep clean: fails on the repo, passes on the app**
-  - `sweep.py app --config brand.json`: exit 0, clean.
-  - `sweep.py . --config brand.json`: exit 1, 556 hits, **all in the planning records at the repo root**: `reviews.csv` 405, `recon.md` 64, `fixes.md` 22, `brand.json` 12, `features.csv` 11, `feedback.md` 10, and the rest in `architecture.md`, `parity.md`, `launch/`, `bugs.md`, `schema.sql` and `themes.json`. The `screens/` folder holds the original's screenshots.
-  - These are research that names the original on purpose, and none of them ship: the host builds `app/` only.
-  - The pack expects them under a `replica/` folder, which the sweep skips. Here they sit at the repo root, so it reads them.
-  - **Fix:** move every record into `replica/`. Two scripts need path updates: the `tokens` npm script reads `../design/`, and `scripts/screens.mjs` writes to `../clone-screens`. Keep the repo private, and set the host's root directory to `app`.
-- [x] store listing passes: `listing.py launch/listing.json`: 0 errors, 0 warnings. There's no phone app to ship yet (`launch-plan.md`)
-- [x] production build passes: `npm run build` exit 0 (2026-12-05)
-- [ ] **privacy policy and terms live, every processor listed: fails.** There's no `/privacy` or `/terms` page.
-  - Processors to list: the Postgres host (Supabase), Supabase Storage (attachments), Postmark (email), Stripe (invoice payments), Vercel (hosting and cron), and later the analytics and error tracking you pick.
-  - Have a lawyer read both pages; this is a bookkeeping product holding financial records.
-- [x] account deletion works: `deleteAccount` is built and tested (`test/auth.test.ts`, including the wrong-password refusal)
-- [ ] **favicon, titles, OG image, emails, app icon are yours: partly.**
-  - Done: the titles read "… · Levelstone"; the emails use `APP_NAME` and the plum button; the favicon is the placeholder `icon.svg`, ours.
-  - **Missing: an OG image**, so a shared link shows no picture. It isn't the original's, but add it with the logo deliverables (`brand.md`).
-  - No app icon yet (no app).
+- [x] e2e suite green: **316 passed of 316** (Playwright on Edge against the production build), plus 227 of 227 unit tests
+- [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
+- [x] parity: all must-haves done (46 of 46), feature score 70.5. That's why this launches as a beta
+- [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds
+- [x] store listing passes: `listing.py replica/launch/listing.json`: 0 errors, 0 warnings (no phone app yet)
+- [x] production build passes: `next build`, with `/privacy`, `/terms` and `/opengraph-image` all static
+- [ ] **privacy policy and terms live, every processor listed: drafted and in the app, not final.** Two things are left, both yours:
+  1. **Set `LEGAL_ENTITY`, `SUPPORT_EMAIL` and `LEGAL_JURISDICTION`** in the host. Until then the pages show a yellow "to fill in" marker in their place.
+  2. **Have a lawyer read both pages.** Then set `REVIEWED = true` in `app/src/app/(legal)/legal.tsx`, which removes the "Draft for legal review" banner.
+
+  What the drafts contain:
+  - Every statement was checked against the code: what the schema stores, what the cleanup deletes, and what account deletion removes.
+  - The processors listed are Vercel, Supabase, Postmark, and Stripe, marked "not used yet": online card payment isn't switched on, so Stripe receives nothing today.
+  - Three claims that weren't true yet were reworded to what the app does now: a sessions list, Stripe receiving data, and a one-click export.
+- [x] account deletion works, now including uploaded files (BUG-036 test)
+- [x] favicon, titles, OG image, emails, app icon are yours:
+  - the page titles end in "· Levelstone";
+  - the emails take their colours from `BRAND_COLORS`, which a test pins to the tokens;
+  - the social image is ours at 1200×630 (`/opengraph-image`, checked by e2e LG-5), a placeholder until the logo is done;
+  - no app icon yet (no app).
 
 Also checked:
-- **Cookies:** the only one is the session cookie (`ledger_session`, `httpOnly`, `SameSite=Lax`), which is essential, so no cookie banner is needed. Choosing cookieless analytics keeps it that way. Rename the cookie before launch (`launch-plan.md` blocker 6).
-- **Dev pages:** `/dev/outbox` returns 404 in a production build.
+- **Cookies:** the session cookie is the only one, so no consent banner is needed.
+- **Dev pages:** `/dev/outbox` is 404 in production.
+- **Sign-up** links to the terms and the privacy policy.
 
-### Not in the template, and blocking a paid launch
+### The free beta (decided 2026-12-05)
 
-- **Subscription billing isn't built** (`launch-plan.md` blocker 1). The Stripe step below can't be done until it is. A free beta could go live without it, with no prices shown or a "free during beta" note. That's your call.
+- **Nothing is charged.** The landing page, sign-up, FAQ and terms all say so. Before the beta ends, every user gets at least 30 days' email notice and chooses then.
+- **Subscription billing** (`launch-plan.md` blocker 1) only has to be built before the beta ends.
+- **The app header shows a "Beta" label.** Turn it off with `IN_BETA` in `lib/brand.ts`.
+- **Not enforced:** the suggested cap of about 30 beta businesses. Watch sign-ups by hand, or ask for a cap to be built.
 
-## Production (for when the preflight passes; you do the account steps)
+## Production (you do the account steps)
 
 - [ ] **Separate production database.** A new Supabase project, never the dev one.
   - Backups on (Database → Backups; daily on paid plans; check it's enabled).
@@ -46,7 +51,8 @@ Also checked:
   - `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` ("Levelstone <books@your-domain>");
   - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`;
   - `CRON_SECRET`, `DATA_ENCRYPTION_KEY` (a new one, never the dev one);
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` (a private bucket with its file size limit set to 25 MB).
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` (a private bucket with its file size limit set to 25 MB);
+  - `LEGAL_ENTITY`, `SUPPORT_EMAIL`, `LEGAL_JURISDICTION` (shown on `/privacy` and `/terms`).
   - Live keys go only here, typed by you.
 - [ ] **Stripe live:**
   - recreate the products and prices from `pricing.md` in live mode;
@@ -54,6 +60,10 @@ Also checked:
   - make one real payment on an invoice and refund it.
 - [ ] **OAuth:** none used (email and password, plus email links), so there's nothing to register.
 - [ ] **Email:** the sending domain verified in Postmark, and the account approved for sending to anyone.
+- [ ] **Promises the privacy policy makes, set up to match:**
+  - database backups expire within 30 days (check Supabase's backup and point-in-time retention);
+  - a data processing agreement accepted with each processor: Vercel, Supabase and Postmark each offer one in their dashboard or legal pages;
+  - the `SUPPORT_EMAIL` inbox is actually read, since the policy promises answers within 30 days.
 
 ## Host
 

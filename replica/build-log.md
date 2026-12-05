@@ -219,3 +219,14 @@ Tests: `test/attachments-finish.test.ts` (8), `e2e/attachments-finish.spec.ts` (
 | landing page (/welcome, shown at /) | 2026-12-05 | done | real logo and social image; a "beta" note once the beta starts; the privacy policy and terms links (launch-plan.md blocker 4) | the proxy rewrites "/" rather than redirecting, so the address stays "/" and signed-in people still get Home at the same address. Each claim was checked against the build log; one (adding files while filling in a journal entry) was wrong and reworded before it shipped |
 
 Tests: `e2e/welcome.spec.ts` (5): the page, the button to sign-up, prices and no fake-proof wording, the FAQ by keyboard, phone width, and Home still at / when signed in.
+
+## Free beta and deploy preflight fixes (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| records moved to replica/ | 2026-12-05 | done | | two scripts pointed at the old paths (the tokens npm script, screens.mjs); the full-repo sweep is now clean |
+| /privacy, /terms | 2026-12-05 | draft | a lawyer's review (then REVIEWED = true in `(legal)/legal.tsx`); the three LEGAL env values | checking every sentence against the code found a real bug (BUG-036: deleted accounts left their files in storage) and three claims that weren't true yet (a sessions list, Stripe receiving data, a one-click export). They were reworded to what the app does today |
+| social image | 2026-12-05 | done (placeholder) | the designer's version | needed metadataBase from APP_URL for an absolute address. All non-CSS colours (emails, this image) now come from BRAND_COLORS, which a unit test pins to the tokens; the same test fails on raw hex anywhere else in src |
+| free beta | 2026-12-05 | done | a cap on beta sign-ups (launch-plan.md suggests about 30; not enforced in code) | the landing page, sign-up intro and FAQ now describe the beta, not a trial; a "Beta" label sits in the app header (`IN_BETA` in `lib/brand.ts`) |
+
+Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`, `e2e/legal.spec.ts` (5); `e2e/welcome.spec.ts` updated for the beta.

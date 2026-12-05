@@ -1,5 +1,7 @@
 # Landing page
 
+**Free beta first (decided 2026-12-05).** The page invites people to join the free beta. Prices are shown as what comes after it, with the promise of 30 days' email notice and a choice before any charge. The trial wording below was the pre-beta plan; the page now says "Join the free beta" and "Free during the beta. No card needed.", and the FAQ has "What happens when the beta ends?" and "How do I leave?" in place of the price-rise and cancel questions. The footer links to `/privacy` and `/terms`.
+
 Built at `/` for signed-out visitors (`app/src/app/welcome/page.tsx`, shown through a rewrite in `src/proxy.ts`). The copy is in the voice from `brand.md`: steady, plain, straight. Every claim below was checked against what the app does today (2026-12-05). Anything not built yet is marked "coming" on the page or left off.
 
 **Proof section: none.** There are no users yet, so there are no testimonials, counts, ratings or logos. Add real beta users' words later, with their written permission. Reviewers of other products are research, never testimonials.

@@ -37,6 +37,8 @@ The exact words, with links, are in `fixes.md` and `reviews.csv`.
 
 ## The model
 
+**Free beta first (decided 2026-12-05).** Nothing is charged during the beta. Before it ends, every user gets an email at least 30 days ahead with the price and the date, and chooses then. If they don't choose to pay, nothing is charged and their books stay readable for 90 days. The terms (`/terms`) say this. The plans below are what follows the beta.
+
 **A 30-day free trial, with no card needed. Then two flat plans, monthly or yearly.** Yearly is 10 months' price for 12.
 
 | plan | for | monthly | yearly | includes |

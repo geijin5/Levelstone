@@ -1,4 +1,4 @@
-import { APP_NAME } from "@/lib/brand";
+import { APP_NAME, BRAND_COLORS as C } from "@/lib/brand";
 /**
  * Account emails. Plain words, one action each, text + simple HTML. Written for this app.
  * No tracking pixels in account mail.
@@ -14,13 +14,13 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 function layout(lines: string[], action?: { label: string; url: string }, after: string[] = []): { text: string; html: string } {
   const text = [...lines, ...(action ? ["", `${action.label}: ${action.url}`] : []), ...(after.length ? ["", ...after] : []), "", `— ${appName()}`].join("\n");
   const p = (s: string) => `<p style="margin:0 0 16px">${esc(s)}</p>`;
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f6f7f9;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.5;color:#1b1d21">
-<div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e3e5e8;border-radius:8px;padding:28px">
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:${C.surface};font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.5;color:${C.ink}">
+<div style="max-width:480px;margin:0 auto;background:${C.bg};border:1px solid ${C.border};border-radius:8px;padding:28px">
 ${lines.map(p).join("\n")}
-${action ? `<p style="margin:24px 0"><a href="${esc(action.url)}" style="display:inline-block;background:#5b3a8f;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:6px">${esc(action.label)}</a></p>
-<p style="margin:0 0 16px;font-size:13px;color:#5b616b">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(action.url)}</span></p>` : ""}
+${action ? `<p style="margin:24px 0"><a href="${esc(action.url)}" style="display:inline-block;background:${C.accent};color:${C.onAccent};text-decoration:none;font-weight:600;padding:10px 18px;border-radius:6px">${esc(action.label)}</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:${C.muted}">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(action.url)}</span></p>` : ""}
 ${after.map(p).join("\n")}
-<p style="margin:24px 0 0;font-size:13px;color:#5b616b">— ${esc(appName())}</p>
+<p style="margin:24px 0 0;font-size:13px;color:${C.muted}">— ${esc(appName())}</p>
 </div></body></html>`;
   return { text, html };
 }

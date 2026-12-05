@@ -9,7 +9,7 @@ test.describe("WL landing page", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Bookkeeping that stays where you left it." })).toBeVisible();
     await expect(page.getByRole("img", { name: /Home screen/ })).toBeVisible();
     await expectAccessible(page);
-    await page.getByRole("link", { name: "Start your free 30 days" }).first().click();
+    await page.getByRole("link", { name: "Join the free beta" }).first().click();
     await expect(page).toHaveURL(/\/sign-up$/);
   });
 
@@ -28,10 +28,10 @@ test.describe("WL landing page", () => {
 
   test("WL-3 FAQ answers open from the keyboard", async ({ page }) => {
     await page.goto("/");
-    const q = page.getByText("How do I cancel?");
+    const q = page.getByText("How do I leave?");
     await q.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByText(/one button/)).toBeVisible();
+    await expect(page.getByText(/from the Account page/)).toBeVisible();
   });
 
   test("WL-4 at phone width nothing scrolls sideways, and Sign in is reachable", async ({ page }) => {
@@ -46,9 +46,10 @@ test.describe("WL landing page", () => {
 
 test.describe("WL signed in", () => {
   test.use(asDemo);
-  test("WL-5 signed in, / is still Home, not the landing page", async ({ page }) => {
+  test("WL-5 signed in, / is still Home, not the landing page, with the Beta label", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Bookkeeping that stays where you left it." })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Home" }).first()).toBeVisible();
+    await expect(page.getByRole("banner").getByText("Beta", { exact: true })).toBeVisible();
   });
 });
