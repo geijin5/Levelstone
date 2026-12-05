@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, expectAccessible, expectNoSideScroll, asDemo, asSecond, label, seen, signUpAndConfirm, freshEmail } from "./fixtures";
+import { test, expect, expectAccessible, expectNoSideScroll, asDemo, asSecond, label, seen, signUpAndConfirm, freshEmail, fileInput } from "./fixtures";
 
 // /replica-test for M4: F08 (enter a bill and pay it), F09 (expense with a receipt, desktop part),
 // S28-S33 and S52 edges. Case IDs match replica/test-plan.md.
@@ -390,16 +390,18 @@ test.describe("F09 expense with a receipt (desktop) and S52", () => {
     await label(page, "Category line 1 amount").fill("7.77");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/expenses\/expenses\/[0-9a-f-]{36}\?saved=1/);
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0); // the form has gone, not just the URL
+    await page.waitForLoadState("networkidle"); // and the new page is wired up
     return page.url().match(ID)![1];
   }
 
   test("F09-E1 a file over 25 MB is refused without uploading", async ({ page }) => {
     await savedExpense(page);
     let posted = false;
-    page.on("request", (r) => { if (r.url().endsWith("/api/attachments") && r.method() === "POST") posted = true; });
+    page.on("request", (r) => { if (r.url().includes("/api/attachments/") && r.method() !== "GET") posted = true; });
     const big = Buffer.alloc(25 * 1024 * 1024 + 10);
     big.write("%PDF-1.4");
-    await page.locator('input[type="file"]').setInputFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: big });
+    await fileInput(page).setInputFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: big });
     await expect(seen(page, /larger than 25 MB|too large/i)).toBeVisible();
     expect(posted).toBe(false);
   });
@@ -407,7 +409,7 @@ test.describe("F09 expense with a receipt (desktop) and S52", () => {
   test("F09-E2 an iPhone HEIC photo is accepted", async ({ page }) => {
     await savedExpense(page);
     const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), Buffer.alloc(32)]);
-    await page.locator('input[type="file"]').setInputFiles({ name: "IMG_0042.HEIC", mimeType: "image/heic", buffer: heic });
+    await fileInput(page).setInputFiles({ name: "IMG_0042.HEIC", mimeType: "image/heic", buffer: heic });
     await expect(page.getByRole("link", { name: "IMG_0042.HEIC" })).toBeVisible();
   });
 
@@ -415,13 +417,13 @@ test.describe("F09 expense with a receipt (desktop) and S52", () => {
     await savedExpense(page);
     await voidIt(page);
     await expect(seen(page, / is void$/)).toBeVisible();
-    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    await expect(fileInput(page)).toHaveCount(0);
   });
 
   test("F09-N1 upload after the session ended: a clear message, nothing saved", async ({ page, context }) => {
     await savedExpense(page);
     await context.clearCookies();
-    await page.locator('input[type="file"]').setInputFiles({ name: "late.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000", "hex") });
+    await fileInput(page).setInputFiles({ name: "late.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000", "hex") });
     await expect(seen(page, /signed out|sign in/i)).toBeVisible();
   });
 
@@ -439,9 +441,9 @@ test.describe("F09 expense with a receipt (desktop) and S52", () => {
     await expect(p2.getByText(/Private vendor/)).toHaveCount(0);
     await p2.goto(`/expenses/bills/new?vendor=${v}`);
     await expect(p2.getByText(/Private vendor/)).toHaveCount(0);
-    const r = await p2.request.post("/api/attachments", {
+    const r = await p2.request.post("/api/attachments/start", {
       headers: { Origin: new URL(page.url()).origin },
-      multipart: { file: { name: "x.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000", "hex") }, transactionId: bill },
+      data: { name: "x.png", size: 10, transactionId: bill },
     });
     expect(r.status()).toBe(400);
     await other.close();
@@ -468,7 +470,9 @@ test.describe("S46 audit log with purchases", () => {
     await label(page, "Category line 1 amount").fill("4.00");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/expenses\/expenses\/[0-9a-f-]{36}\?saved=1/);
-    await page.locator('input[type="file"]').setInputFiles({ name: "audit-receipt.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000", "hex") });
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0); // the form has gone, not just the URL
+    await page.waitForLoadState("networkidle"); // and the new page is wired up
+    await fileInput(page).setInputFiles({ name: "audit-receipt.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000", "hex") });
     await expect(page.getByRole("link", { name: "audit-receipt.png" })).toBeVisible();
     await page.goto("/settings/lists/attachments");
     await page.getByRole("button", { name: "Delete audit-receipt.png" }).click();

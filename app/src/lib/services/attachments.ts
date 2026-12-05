@@ -1,8 +1,8 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Db, Queryable } from "@/lib/db/core";
 import { UserError } from "./lists";
-import { putFile, readFile, removeFile } from "@/lib/storage/files";
+import { peekFile, putFile, readFile, removeFile, signUpload, writeLocal } from "@/lib/storage/files";
 import { MAX_BYTES, UNSUPPORTED, sniff } from "@/lib/util/file-kind";
 
 /**
@@ -54,7 +54,7 @@ export async function listAttachments(db: Queryable, companyId: string, opts: { 
        from attachments a
        left join attachment_links l on l.attachment_id = a.id
        left join transactions t on t.id = l.transaction_id
-      where a.company_id = $1
+      where a.company_id = $1 and a.upload_status = 'ready'
         and ($2::uuid is null or exists (select 1 from attachment_links x where x.attachment_id = a.id and x.transaction_id = $2))
         and (not $3 or not exists (select 1 from attachment_links x where x.attachment_id = a.id))
       group by a.id order by a.created_at desc, a.id limit 500`,
@@ -65,7 +65,7 @@ export async function listAttachments(db: Queryable, companyId: string, opts: { 
 
 export async function linkAttachment(db: Queryable, companyId: string, attachmentId: string, transactionId: string) {
   const ok = await db.query(
-    `select 1 from attachments a, transactions t where a.id = $2 and a.company_id = $1 and t.id = $3 and t.company_id = $1`,
+    `select 1 from attachments a, transactions t where a.id = $2 and a.company_id = $1 and a.upload_status = 'ready' and t.id = $3 and t.company_id = $1`,
     [companyId, attachmentId, transactionId],
   );
   if (!ok.rows.length) throw new UserError("That file or transaction no longer exists");
@@ -85,10 +85,122 @@ export async function deleteAttachment(db: Queryable, companyId: string, id: str
 /** the file for download, only if it's in these books (RLS agrees) */
 export async function openAttachment(db: Queryable, companyId: string, id: string) {
   const r = await db.query<{ storage_path: string; file_name: string; mime_type: string }>(
-    `select storage_path, file_name, mime_type from attachments where id = $1 and company_id = $2`,
+    `select storage_path, file_name, mime_type from attachments where id = $1 and company_id = $2 and upload_status = 'ready'`,
     [id, companyId],
   );
   const a = r.rows[0];
   if (!a) return null;
   return { ...a, body: await readFile(a.storage_path) };
+}
+
+// ---------------------------------------------------------------------------
+// direct uploads: start, the browser sends the bytes to storage, finish
+// ---------------------------------------------------------------------------
+
+const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
+
+/**
+ * Step 1: a pending row and somewhere to send the bytes. The declared size is checked here and the
+ * real one at finish, so a file over 25 MB is refused before it's sent and again if it lied.
+ */
+export async function startUpload(db: Queryable, companyId: string, raw: { name: string; size: number; transactionId?: string | null }) {
+  const size = Number(raw.size);
+  if (!Number.isSafeInteger(size) || size <= 0) throw new UserError("That file is empty");
+  if (size > MAX_BYTES) throw new UserError("That file is larger than 25 MB");
+  if (raw.transactionId) {
+    const t = await db.query(`select 1 from transactions where id = $1 and company_id = $2`, [raw.transactionId, companyId]);
+    if (!t.rows.length) throw new UserError("That transaction no longer exists");
+  }
+  const id = randomUUID();
+  const token = randomBytes(24).toString("base64url");
+  const storagePath = `${companyId}/${id}`;
+  await db.query(
+    `insert into attachments (id, company_id, storage_path, file_name, mime_type, size_bytes, source, uploaded_by, upload_status, upload_token_hash)
+     values ($1,$2,$3,$4,'application/octet-stream',$5,'upload',app_auth.uid(),'pending',$6)`,
+    [id, companyId, storagePath, cleanName(raw.name), size, hashToken(token)],
+  );
+  const upload = await signUpload(storagePath, `/api/attachments/${id}/upload?token=${token}`);
+  return { id, upload };
+}
+
+/**
+ * Local folder only (development and tests): the bytes for a pending upload, checked against its
+ * one-time token and its declared size. Runs with the owner connection: the token is the permission.
+ */
+export async function acceptLocalUpload(base: Queryable, id: string, token: string, body: ReadableStream<Uint8Array>): Promise<void> {
+  const r = await base.query<{ storage_path: string; size_bytes: number }>(
+    `select storage_path, size_bytes from attachments where id = $1 and upload_status = 'pending' and upload_token_hash = $2`,
+    [id, hashToken(token)],
+  );
+  const a = r.rows[0];
+  if (!a) throw new UserError("That upload has expired. Try again.");
+  try {
+    await writeLocal(a.storage_path, body, Math.min(Number(a.size_bytes), MAX_BYTES));
+  } catch (e) {
+    if (String((e as Error)?.message).includes("too large")) throw new UserError("That file is bigger than it said it was");
+    if ((e as NodeJS.ErrnoException)?.code === "EEXIST") throw new UserError("That file was already sent");
+    throw e;
+  }
+}
+
+/**
+ * Step 3: look at what arrived. It must be there, at most 25 MB, and a kind we keep (by its first
+ * bytes, as with every upload); otherwise it's deleted. Then it's ready, and linked if asked.
+ */
+export async function finishUpload(db: Pick<Db, "transaction" | "query">, companyId: string, id: string, transactionId: string | null): Promise<string> {
+  const r = await db.query<{ storage_path: string; file_name: string }>(
+    `select storage_path, file_name from attachments where id = $1 and company_id = $2 and upload_status = 'pending'`,
+    [id, companyId],
+  );
+  const a = r.rows[0];
+  if (!a) throw new UserError("That upload has expired. Try again.");
+  const got = await peekFile(a.storage_path);
+  if (!got || got.size === 0) throw new UserError("The file didn't arrive. Try again.");
+  const drop = async (message: string): Promise<never> => {
+    await removeFile(a.storage_path).catch(() => {});
+    await db.query(`delete from attachments where id = $1 and company_id = $2`, [id, companyId]);
+    throw new UserError(message);
+  };
+  if (got.size > MAX_BYTES) await drop("That file is larger than 25 MB");
+  const mime = sniff(a.file_name, got.head);
+  if (!mime) await drop(UNSUPPORTED);
+  if (transactionId) {
+    const t = await db.query(`select 1 from transactions where id = $1 and company_id = $2`, [transactionId, companyId]);
+    if (!t.rows.length) throw new UserError("That transaction no longer exists");
+  }
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `update attachments set upload_status = 'ready', upload_token_hash = null, mime_type = $3, size_bytes = $4 where id = $1 and company_id = $2`,
+      [id, companyId, mime, got.size],
+    );
+    if (transactionId) await tx.query(`insert into attachment_links (company_id, attachment_id, transaction_id) values ($1,$2,$3) on conflict do nothing`, [companyId, id, transactionId]);
+  });
+  return id;
+}
+
+/**
+ * Files added to a form before it was saved, attached to what the form saved. A file deleted in
+ * the meantime is skipped (it's no longer anyone's to attach); the save itself already happened.
+ */
+export async function attachFiles(db: Queryable, companyId: string, ids: string[] | null | undefined, transactionId: string): Promise<number> {
+  const want = [...new Set((ids ?? []).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, 50);
+  if (!want.length) return 0;
+  const r = await db.query(
+    `insert into attachment_links (company_id, attachment_id, transaction_id)
+     select $1, a.id, $3 from attachments a
+      where a.company_id = $1 and a.id = any($2::uuid[]) and a.upload_status = 'ready'
+        and exists (select 1 from transactions t where t.id = $3 and t.company_id = $1)
+     on conflict do nothing returning 1`,
+    [companyId, want, transactionId],
+  );
+  return r.rows.length;
+}
+
+/** daily cleanup: uploads started more than a day ago and never finished */
+export async function sweepPendingUploads(base: Queryable): Promise<number> {
+  const r = await base.query<{ storage_path: string }>(
+    `delete from attachments where upload_status = 'pending' and created_at < now() - interval '1 day' returning storage_path`,
+  );
+  for (const x of r.rows) await removeFile(x.storage_path).catch(() => {});
+  return r.rows.length;
 }

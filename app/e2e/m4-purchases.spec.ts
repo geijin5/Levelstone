@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, expectAccessible, expectNoSideScroll, asDemo, asSecond, label, seen } from "./fixtures";
+import { test, expect, expectAccessible, expectNoSideScroll, asDemo, asSecond, label, seen, fileInput } from "./fixtures";
 
 // M4 purchases: vendors (S28 S29), bills (S30), pay bills (S31), expenses (S32), vendor credits
 // (S33) and attachments (S52).
@@ -178,7 +178,9 @@ test.describe("attachments", () => {
     await label(page, "Category line 1 amount").fill("9.99");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForURL(/expenses\/expenses\/[0-9a-f-]{36}\?saved=1/);
-    const file = page.locator('input[type="file"]');
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0); // the form has gone, not just the URL
+    await page.waitForLoadState("networkidle"); // and the new page is wired up
+    const file = fileInput(page);
     const pdf = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
     await file.setInputFiles({ name: "receipt café.pdf", mimeType: "application/pdf", buffer: pdf });
     const link = page.getByRole("link", { name: "receipt café.pdf" });
@@ -201,14 +203,14 @@ test.describe("attachments", () => {
 
   test("M4-A2 another company can't download your file, and a cross-site upload is refused", async ({ page, browser, request }) => {
     await page.goto("/settings/lists/attachments", { waitUntil: "networkidle" });
-    await page.locator('input[type="file"]').setInputFiles({ name: `private-${uniq()}.png`, mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000000d49484452", "hex") });
+    await fileInput(page).setInputFiles({ name: `private-${uniq()}.png`, mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000000d49484452", "hex") });
     const href = await page.getByRole("link", { name: /^private-/ }).first().getAttribute("href");
     expect(href).toMatch(/^\/api\/attachments\/[0-9a-f-]{36}$/);
     const other = await browser.newContext(asSecond);
     const r = await other.request.get(href!);
     expect(r.status()).toBe(404);
     await other.close();
-    const cross = await request.post("/api/attachments", { headers: { Origin: "https://evil.example" }, multipart: { file: { name: "x.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") } } });
+    const cross = await request.post("/api/attachments/start", { headers: { Origin: "https://evil.example" }, data: { name: "x.png", size: 8 } });
     expect(cross.status()).toBe(403);
   });
 });

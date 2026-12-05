@@ -12,6 +12,7 @@ import { TxnActions } from "./txn-actions";
 import { SendInvoice } from "./send-invoice";
 import { ApplyCredits } from "./apply-credits";
 import { ReconciledNotice } from "./reconciled-notice";
+import { Attachments } from "./attachments";
 import { can } from "@/lib/auth/permissions";
 
 /** sales documents that reopen in their form to be changed */
@@ -176,6 +177,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             {t.private_note && <div><dt className="text-xs text-muted">{isDeposit ? "Memo" : "Internal note"}</dt><dd className="whitespace-pre-wrap wrap-anywhere">{t.private_note}</dd></div>}
           </dl>
         )}
+
+        <Attachments transactionId={t.id} canWrite={canWrite && !voided} />
       </PageBody>
     </>
   );

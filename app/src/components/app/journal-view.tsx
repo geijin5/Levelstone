@@ -7,6 +7,7 @@ import { Amount, Banner, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, f
 import { PageBody, PageHeader } from "./page-header";
 import { TxnActions } from "./txn-actions";
 import { ReconciledNotice } from "./reconciled-notice";
+import { Attachments } from "./attachments";
 import { Pencil } from "lucide-react";
 
 /**
@@ -77,6 +78,7 @@ export async function JournalView({ id, expect, saved }: { id: string; expect: "
           </Table>
         </div>
         {h.private_note && <div className="text-sm"><div className="text-xs text-muted">Memo</div><p className="whitespace-pre-wrap">{h.private_note}</p></div>}
+        <Attachments transactionId={id} canWrite={can(company.role, "write") && !h.voided} />
       </PageBody>
     </>
   );

@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { FormFiles, type FormFile } from "@/components/app/form-files";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -118,6 +119,8 @@ export function InvoiceForm({
   const [docNumber, setDocNumber] = React.useState(initial?.docNumber ?? "");
   const [memo, setMemo] = React.useState(initial?.memo ?? "");
   const [note, setNote] = React.useState(initial?.note ?? "");
+  const [files, setFiles] = React.useState<FormFile[]>([]);
+  const [uploading, setUploading] = React.useState(false);
   const [depositTo, setDepositTo] = React.useState(initial?.depositToId ?? depositAccounts[0]?.id ?? "");
   const [methodId, setMethodId] = React.useState(initial?.methodId ?? "");
   const [refNo, setRefNo] = React.useState(initial?.refNo ?? "");
@@ -176,14 +179,16 @@ export function InvoiceForm({
     const payloadLines = used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)! }));
     const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines };
     const pw = needsPassword ? closingPassword : null;
+    if (uploading) return setError({ message: "A file is still uploading. Save once it’s done." });
+    const fileIds = files.map((f) => f.id);
     startTransition(async () => {
       let r: ActionResult | undefined;
       if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw, initial.version);
       else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw, initial.version);
-      else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then === "new" ? "new" : "view", pw);
-      else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw);
+      else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then === "new" ? "new" : "view", pw, fileIds);
+      else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw, fileIds);
       else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw, initial.version, then === "draft" ? "draft" : null);
-      else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then);
+      else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then, fileIds);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -379,6 +384,9 @@ export function InvoiceForm({
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
             </Field>
           </div>
+          {editing
+            ? <p className="text-sm text-muted">Its attached files stay as they are; add or remove them on its page.</p>
+            : <FormFiles files={files} onChange={setFiles} onBusyChange={setUploading} />}
           {needsPassword && (
             <Field label="Closing password" error={fieldError("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
               <Input type="password" autoComplete="off" value={closingPassword} onChange={(e) => setClosingPassword(e.target.value)} />

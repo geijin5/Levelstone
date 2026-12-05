@@ -91,3 +91,10 @@ export async function invoiceRowsFor(page: Page, customer: string) {
 export const label = (page: Page, name: string | RegExp) => page.getByLabel(name).filter({ visible: true });
 /** visible text; toasts are also copied into a screen-reader announcer, so take the first match */
 export const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first();
+
+/**
+ * The file input on the page you can see. Next keeps the page you came from mounted but hidden
+ * (`display: none` on its root, e.g. the new form after Save), so a bare `input[type=file]` can
+ * find that page's drop zone too.
+ */
+export const fileInput = (page: Page) => page.locator('input[type="file"]:not([style*="display: none"] *)');

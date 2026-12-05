@@ -1,4 +1,5 @@
 "use server";
+import { linkFormFiles } from "@/lib/actions/form-files";
 import { redirect } from "next/navigation";
 import { updateBillPayment, type billPaymentEdit } from "@/lib/services/payment-edit";
 import { revalidatePath } from "next/cache";
@@ -89,33 +90,36 @@ export async function addPurchaseItem(input: { name: string; costCents: string |
 
 // bill (S30), expense (S32), vendor credit (S33), pay bills (S31) -------------
 
-export async function saveBill(input: z.input<typeof billInput>, then: "view" | "new", closingPassword?: string | null): Promise<ActionResult> {
+export async function saveBill(input: z.input<typeof billInput>, then: "view" | "new", closingPassword?: string | null, files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createBill(db, companyId, input, override);
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }
   redirect(then === "new" ? `/expenses/bills/new?saved=${id}` : `/expenses/bills/${id}?saved=1`);
 }
 
-export async function saveExpense(input: z.input<typeof expenseInput>, then: "view" | "new", closingPassword?: string | null): Promise<ActionResult> {
+export async function saveExpense(input: z.input<typeof expenseInput>, then: "view" | "new", closingPassword?: string | null, files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createExpense(db, companyId, input, override);
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }
   redirect(then === "new" ? `/expenses/expenses/new?saved=${id}` : `/expenses/expenses/${id}?saved=1`);
 }
 
-export async function saveVendorCredit(input: z.input<typeof vendorCreditInput>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveVendorCredit(input: z.input<typeof vendorCreditInput>, closingPassword?: string | null, files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createVendorCredit(db, companyId, input, override);
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }

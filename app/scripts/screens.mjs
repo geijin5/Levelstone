@@ -250,6 +250,18 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
     // the fixed header and sidebar mid-page
     await page.evaluate(() => window.scrollTo(0, 0));
   });
+  // attachments finishing: a file on an invoice, and one waiting on a new expense until it's saved
+  const scan = { name: "signed-estimate-harbor-dental.pdf", mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(180_000, 0x20)]) };
+  await shoot(ctx, base, "S21-attachments", invoiceHref, async (page) => {
+    if (await page.getByRole("link", { name: scan.name }).count()) return;
+    await page.locator("input[type=file]").setInputFiles(scan);
+    await page.getByRole("link", { name: scan.name }).waitFor();
+  });
+  await shoot(ctx, base, "S32-files", "/expenses/expenses/new", async (page) => {
+    await page.locator("input[type=file]").setInputFiles({ ...scan, name: "receipt-paper-and-toner-2026-12-02.pdf" });
+    await page.getByText(/1 of 1 uploaded/).waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+  });
 }
 await shoot(ctx, base, "stub", "/banking/connect");
 await shoot(ctx, base, "account", "/account");

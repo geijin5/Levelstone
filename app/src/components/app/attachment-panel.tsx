@@ -5,29 +5,17 @@ import { FileText, ImageIcon, X } from "lucide-react";
 import { Banner, FileDrop, IconButton, useToast } from "@/components/ui";
 import { removeAttachmentFrom } from "./attachment-actions";
 import { fileSize } from "@/lib/util/file-size";
-import { MAX_BYTES, UNSUPPORTED, sniff } from "@/lib/util/file-kind";
+import { sendFile } from "./upload";
 
 export type PanelFile = { id: string; name: string; size: number; mime: string };
 
 
-/** upload one file to the attachments route; resolves to an error message, or null when saved */
-export async function uploadFile(file: File, transactionId: string | null): Promise<string | null> {
-  if (file.size > MAX_BYTES) return "That file is larger than 25 MB";
-  if (!sniff(file.name, new Uint8Array(await file.slice(0, 8192).arrayBuffer()))) return UNSUPPORTED;
-  const body = new FormData();
-  body.set("file", file);
-  if (transactionId) body.set("transactionId", transactionId);
-  try {
-    const r = await fetch("/api/attachments", { method: "POST", body });
-    if (r.redirected || r.url.includes("/sign-in")) return "You were signed out. Sign in and try again.";
-    if (!r.ok) return ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "The file wasn't saved. Try again.";
-    return null;
-  } catch {
-    return "Couldn't reach the server. Check your connection and try again.";
-  }
+/** upload one file and attach it; resolves to an error message, or null when saved */
+export async function uploadFile(file: File, transactionId: string | null, onProgress?: (fraction: number) => void): Promise<string | null> {
+  return (await sendFile(file, transactionId, onProgress)).error ?? null;
 }
 
-export function AttachmentPanel({ transactionId, canWrite, accept, files }: { transactionId: string; canWrite: boolean; accept: string; files: PanelFile[] }) {
+export function AttachmentPanel({ transactionId, canWrite, accept, files, dropLabel = "Drop files here, or browse" }: { transactionId: string; canWrite: boolean; accept: string; files: PanelFile[]; dropLabel?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -38,7 +26,7 @@ export function AttachmentPanel({ transactionId, canWrite, accept, files }: { tr
     const errs = bad.map((b) => `${b.file.name}: ${b.reason}`);
     for (const f of ok) {
       setBusy(`Uploading ${f.name}…`);
-      const e = await uploadFile(f, transactionId);
+      const e = await uploadFile(f, transactionId, (p) => setBusy(`Uploading ${f.name}… ${Math.round(p * 100)}%`));
       if (e) errs.push(`${f.name}: ${e}`);
     }
     setBusy(null);
@@ -73,7 +61,7 @@ export function AttachmentPanel({ transactionId, canWrite, accept, files }: { tr
       {errors.length > 0 && <Banner tone="danger" title="Some files weren't attached">{errors.map((e) => <span key={e} className="block wrap-anywhere">{e}</span>)}</Banner>}
       {canWrite && (
         <>
-          <FileDrop accept={accept} multiple onFiles={onFiles} label="Drop a receipt or bill here, or browse" hint="PDF, photos or spreadsheets, up to 25 MB each" />
+          <FileDrop accept={accept} multiple onFiles={onFiles} label={dropLabel} hint="PDF, photos or spreadsheets, up to 25 MB each" />
           <p role="status" aria-live="polite" className="text-sm text-muted">{busy}</p>
         </>
       )}

@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { FormFiles, type FormFile } from "@/components/app/form-files";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -94,6 +95,8 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
   const [asCheck, setAsCheck] = React.useState(ini?.asCheck ?? false);
   const [methodId, setMethodId] = React.useState(ini?.methodId ?? "");
   const [note, setNote] = React.useState(ini?.note ?? "");
+  const [files, setFiles] = React.useState<FormFile[]>([]);
+  const [uploading, setUploading] = React.useState(false);
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [closingPassword, setClosingPassword] = React.useState("");
   const nextKey = React.useRef(10);
@@ -155,6 +158,8 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
     if (total <= 0) return setError({ message: "The total must be above zero", field: "lines" });
     const pw = needsPassword ? closingPassword : null;
     if (ini && ini.usedCents > 0 && total < ini.usedCents) return setError({ message: `${formatMoney(ini.usedCents)} has already been ${kind === "credit" ? "used against bills" : "paid"}, so the total can't go below that`, field: "lines" });
+    if (uploading) return setError({ message: "A file is still uploading. Save once it’s done." });
+    const fileIds = files.map((f) => f.id);
     start(async () => {
       let r: ActionResult | undefined;
       if (ini && moneyIn) {
@@ -165,9 +170,9 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
           : kind === "credit" ? { vendorId, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
         r = await updatePurchaseAction(ini.id, k, input, pw, ini.version);
-      } else if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw);
-      else if (kind === "credit") r = await saveVendorCredit({ vendorId: vendorId!, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }, pw);
-      else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw);
+      } else if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw, fileIds);
+      else if (kind === "credit") r = await saveVendorCredit({ vendorId: vendorId!, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }, pw, fileIds);
+      else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw, fileIds);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -353,7 +358,9 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
           <Field label="Memo" help="Only people in your books see this" className="max-w-2xl">
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} rows={2} />
           </Field>
-          <p className="text-sm text-muted">{ini ? "Its attached files stay as they are; add or remove them on its page." : "You can attach the receipt or bill once it’s saved."}</p>
+          {ini
+            ? <p className="text-sm text-muted">Its attached files stay as they are; add or remove them on its page.</p>
+            : <FormFiles files={files} onChange={setFiles} onBusyChange={setUploading} hint="The receipt or bill: PDF, photos or spreadsheets, up to 25 MB each. Attached when you save." />}
           {needsPassword && (
             <Field label="Closing password" error={fe("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
               <Input type="password" autoComplete="off" value={closingPassword} onChange={(e) => setClosingPassword(e.target.value)} />

@@ -201,3 +201,13 @@ Tests: `test/sales-finish.test.ts` (8), `e2e/sales-finish.spec.ts` (6).
 | S01 starter chart by kind of business | 2026-12-04 | done | a company that already exists can't add a kind's accounts later (add them by hand on the chart) | seven kinds on top of the base chart, 6 to 10 accounts each, all named for this app; a test checks no kind repeats a base name or number. Setup shows what the chosen kind adds before you create the books |
 
 Tests: `test/accounting-finish.test.ts` (15), `e2e/accounting-finish.spec.ts` (10).
+
+## Attachments finishing (2026-12-04)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S52 direct uploads | 2026-12-04 | done | not yet run against a live Supabase bucket (no keys here): the request shapes are unit-tested against its public REST API | three steps instead of one post: start (a pending row and a signed URL), the browser sends the bytes itself, finish (the server reads the first 8 KB, checks the type and real size, and either marks it ready or deletes row and file). Pending files are invisible everywhere and swept daily. Locally the "bucket" is a route that takes one PUT per token, stores only the token's hash, and stops writing at the declared size |
+| S20 S25 S26 S30 S32 S33 files on new forms | 2026-12-04 | done | journal entries and transfers take files on their page, not while being filled in | files upload as they're dropped, so a big scan is done by the time you press Save; saving attaches them in the same request. Taking one off deletes it. Save waits if a file is still uploading |
+| S21 S27 S28 S36 S38 sales, journal and transfer views | 2026-12-04 | done | | none: the same panel as purchases |
+
+Tests: `test/attachments-finish.test.ts` (8), `e2e/attachments-finish.spec.ts` (7). Old tests now use a `fileInput` fixture, because Next keeps the page you came from mounted but hidden, so a bare file-input selector found two.

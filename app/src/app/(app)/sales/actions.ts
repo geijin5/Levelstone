@@ -1,4 +1,5 @@
 "use server";
+import { linkFormFiles } from "@/lib/actions/form-files";
 import { updatePayment, updateDeposit, type depositEdit } from "@/lib/services/payment-edit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
@@ -18,6 +19,7 @@ import { customerOpeningBalance, type OpeningInput } from "@/lib/services/openin
 import type { z } from "zod";
 import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
 
+
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
 
 const ctx = (action: "read" | "write" = "write") => actionContext(action);
@@ -36,11 +38,12 @@ function toResult(e: unknown): ActionResult<never> {
 }
 
 /** `then: "draft"` saves a draft: kept, not posted, and shown on its page to finish later */
-export async function saveInvoice(input: InvoiceInput, then: "view" | "new" | "payment" | "draft"): Promise<ActionResult> {
+export async function saveInvoice(input: InvoiceInput, then: "view" | "new" | "payment" | "draft", files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId } = await ctx();
     id = await createInvoice(db, companyId, input, { draft: then === "draft" });
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }
@@ -194,22 +197,24 @@ export async function emailInvoice(id: string, input: z.input<typeof sendInput>)
 
 // sales receipt (S25), credit memo (S26), deposit (S37) ----------------------
 
-export async function saveSalesReceipt(input: z.input<typeof salesReceiptInput>, then: "view" | "new", closingPassword?: string | null): Promise<ActionResult> {
+export async function saveSalesReceipt(input: z.input<typeof salesReceiptInput>, then: "view" | "new", closingPassword?: string | null, files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createSalesReceipt(db, companyId, input, override);
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }
   redirect(then === "new" ? `/sales/receipts/new?saved=${id}` : `/sales/receipts/${id}?saved=1`);
 }
 
-export async function saveCreditMemo(input: z.input<typeof creditMemoInput>, closingPassword?: string | null): Promise<ActionResult> {
+export async function saveCreditMemo(input: z.input<typeof creditMemoInput>, closingPassword?: string | null, files: string[] = []): Promise<ActionResult> {
   let id: string;
   try {
     const { db, companyId, override } = await writeCtx(closingPassword);
     id = await createCreditMemo(db, companyId, input, override);
+    await linkFormFiles(db, companyId, files, id);
   } catch (e) {
     return toResult(e);
   }
