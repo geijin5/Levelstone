@@ -1,13 +1,13 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a; accounting finishing, BUG-033 by /replica-test, build fca37d8). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a; accounting finishing, BUG-033 by /replica-test, build fca37d8; attachments finishing, BUG-034 and BUG-035 by /replica-test, build cf6ab62). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
 | S2 | 6 | 6 | 0 |
-| S3 | 17 | 17 | 0 |
-| S4 | 10 | 8 | 2 |
+| S3 | 18 | 18 | 0 |
+| S4 | 11 | 9 | 2 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -452,6 +452,39 @@ Actual: "Choose an income account". The form's income account list leaves out Op
 Evidence: unit test "the Opening balance product can be renamed (it keeps posting to Opening balance equity)" failed with "Choose an income account".
 Status: fixed in 07ab398: an item may keep the income account it already has, and the edit form lists that account.
 
+### BUG-034: A long file name loses its extension
+
+- Severity: S3
+- Flow / case: AT-E5 (attachments finishing edges)
+- Screen: S52 Attachments, and every Attachments panel and form
+- Build: cf6ab62  Browser / device: any (Edge 1440px used)
+
+Steps
+1. Open Attachments (Settings, Lists, Attachments).
+2. Drop a PDF whose name is about 230 characters long, ending in ".pdf".
+3. Download it. Then drop a spreadsheet (.csv) with a name that long.
+
+Expected: the PDF is listed and downloads with its ".pdf" ending; the spreadsheet is accepted.
+Actual: names were cut to their first 200 characters, ending and all. The PDF was listed and downloaded with no extension, so the computer didn't know how to open it. The spreadsheet uploaded and was then refused as "isn't supported", because spreadsheets are recognised partly by their ending. Workaround: rename the file shorter. The fault predates this build, but drop zones on every form made it easier to hit.
+Evidence: unit tests "a name over the limit is shortened in the middle and keeps its extension" and "a spreadsheet with a 230-character name is accepted" failed; e2e AT-E5 failed.
+Status: fixed in 580c8c7: a name over 200 characters is cut before its extension.
+
+### BUG-035: Junk sent to the upload addresses gets a server error or the wrong message
+
+- Severity: S4
+- Flow / case: AT-N1 (attachments finishing edges)
+- Screen: none (upload addresses, not reachable from the pages)
+- Build: cf6ab62  Browser / device: any
+
+Steps
+1. Signed in, POST `null` as the body to `/api/attachments/<any id>/finish` from the app's own origin.
+2. POST `{"name":"a.pdf","size":1e20}` to `/api/attachments/start`.
+
+Expected: both refused with a 400 and a plain reason ("larger than 25 MB" for the second).
+Actual: the first answered 500 and logged a TypeError; the second said "That file is empty". The app's own pages never send either.
+Evidence: e2e AT-N1 failed (500); unit test "too big to count says too large" failed.
+Status: fixed in 580c8c7.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
@@ -468,8 +501,10 @@ Status: fixed in 07ab398: an item may keep the income account it already has, an
 - Removing a file from one transaction (it stays on the Attachments page) isn't in the audit log; deleting it is.
 - Typing into a picker within one frame of opening it (before focus reaches its search box) sends the keys to the closed button, where a space reopens or closes it. Seen only with automated typing (F08-E9 first runs); a person can't type that fast.
 - Attaching a file to a void transaction through the upload address (not the page, which hides it) is allowed. Harmless, but could be refused.
-- Supabase Storage driver is untested here (needs your keys): manual M-11.
-- Uploads over 4.5 MB will fail on Vercel until signed direct uploads are built.
+- Supabase Storage driver is untested against a live bucket (needs your keys): manual M-11. The sign and range-read request shapes are unit-tested against its public REST API; the browser's PUT to the signed URL needs the bucket's CORS to allow your app's domain.
+- A file dropped on a page in the instant before the page is wired up (just after it appears) is ignored, with no message. Seen only under a full test run's load, when tests drop files within milliseconds of a page appearing; a person can't. The tests now wait for the page to settle.
+- A file name made only of dots (`..`), sent through the upload address (browsers don't produce one), is kept as `..`. Harmless: files are stored by id, not by name.
+- Files left on a form that's never saved stay on the Attachments page, unattached, until deleted there (by design, said on the form's help text). Uploads that never finish are swept after a day.
 - Bank statements go through a server action with a 4 MB body limit (raised from 1 MB). On Vercel the 4.5 MB request cap still applies; a 3 MB file is fine, but check on the real host.
 - Your own banks' files (manual M-13). The parsers are tested on synthetic CSV, SGML OFX and XML OFX; real banks have quirks (extra header lines above the columns, a trailing balance row, "DR"/"CR" columns). A file with summary lines above the header is likely to need its rows skipped by hand.
 - A bank line can be matched to a transaction dated up to 120 days away (the picker shows 60). Generous on purpose for slow-clearing checks; QuickBooks narrows it by default.
@@ -485,6 +520,8 @@ Status: fixed in 07ab398: an item may keep the income account it already has, an
 - A row whose payee is an employee shows "No name" in the edit panel (the picker lists vendors and customers); the employee is kept unless another name is picked.
 
 ## Checked and fine
+
+- Attachments finishing (2026-12-04): Save and new puts the files on the first transaction and the fresh form starts empty; a refused save keeps the files on the form; Save while a file is uploading waits with a message; a file taken off the form is deleted, not left on the Attachments page; another company's upload ids are ignored when saving; finishing an upload twice, or with someone else's id, is refused; a signed-out upload says so instead of failing on the sign-in redirect; an 8 MB scan goes straight to storage in one PUT; reports-only users see files but can't add or remove them.
 
 - Register in place (2026-12-04): Enter on a picker option doesn't reopen the picker or submit the row. A first keyboard-only run seemed to show it reopening, but the test typed before the search box had focus (the same timing as the to-check item above); with the test waiting for focus it passes every time, and the invoice form's picker behaves the same.
 - Opening balances and the cash-basis P&L: paying an opening invoice isn't counted as income on either basis (the line posts to equity).

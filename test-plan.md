@@ -295,6 +295,32 @@ Specs: `e2e/accounting-finish.spec.ts` (AF-1 to AF-10), `e2e/accounting-finish-e
 | AF-N4 | A row dated in a closed period needs the closing password | unit |
 | AF-N5 | A refused opening balance saves neither the customer nor the invoice | unit |
 
+## AT Attachments finishing: every transaction, unsaved forms, direct uploads — added 2026-12-04
+
+Specs: `e2e/attachments-finish.spec.ts` (AT-1 to AT-7), `e2e/attachments-finish-edges.spec.ts` (AT-E1 to AT-E5, AT-N1); unit `test/attachments-finish.test.ts` (8), `test/attachments-finish-edges.test.ts` (3). Older upload tests (F09, M4-A, S46-E2) moved to the three-step upload.
+
+| id | case | how |
+| --- | --- | --- |
+| AT-H1 | Files dropped on a new invoice before saving are attached when it's saved, and download | auto (AT-1) |
+| AT-H2 | An 8 MB scan on a saved invoice goes straight to storage in one PUT and attaches | auto (AT-3) |
+| AT-H3 | Payments and transfers have the Attachments panel (also receipts, credit memos, deposits, journal entries) | auto (AT-4) |
+| AT-H4 | Start, send, finish; until finished a file is listed nowhere, can't be opened, linked or attached | unit |
+| AT-E1 | A refused save keeps the files; the retry attaches them | auto |
+| AT-E2 | Save while uploading waits, with a message; nothing saved | auto |
+| AT-E3 | Save and new: files on the first expense, the fresh form starts empty | auto |
+| AT-E4 | Keyboard only: Tab to the drop zone, Enter opens the chooser; Remove by keyboard | auto, auto (AT-6) |
+| AT-E5 | 230-character names keep their extension; a long-named spreadsheet is accepted (BUG-034) | auto, unit |
+| AT-E6 | A file taken off an unsaved form is deleted, not left on the Attachments page | auto (AT-2) |
+| AT-E7 | 60-plus-character accented emoji file name at 390px: no sideways scroll | auto (AT-6) |
+| AT-E8 | Session ended before uploading: "signed out", nothing saved | auto (F09-N1) |
+| AT-E9 | Unfinished uploads over a day old are swept; finished ones and fresh ones stay | unit |
+| AT-N1 | Junk bodies and sizes to the upload addresses: 400 with a plain reason, never 500 (BUG-035) | auto, unit |
+| AT-N2 | A fake PDF is refused before it's sent; a page renamed .png is deleted after it lands | auto (AT-7), unit |
+| AT-N3 | Over 25 MB refused before sending; more bytes than declared, a wrong token or a second send refused | auto (F09-E1), unit |
+| AT-N4 | Another company: can't start onto your transaction, finish your upload, attach your files or download them | unit, auto (M4-A2) |
+| AT-N5 | Cross-site start refused (403); reports-only can't start an upload | auto (M4-A2, AT-5) |
+| AT-M1 | A live Supabase bucket: big file PUT to the signed URL, CORS, bucket size limit | manual (M-11, needs your keys) |
+
 ## F09 Expense with a receipt (desktop part; mobile capture is M7)
 
 | id | case | how |
