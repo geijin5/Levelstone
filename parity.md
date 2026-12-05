@@ -1,19 +1,19 @@
 # Parity
 
-Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit 70a43cb, after sales finishing (invoice drafts, tax-exempt customers, PDF fonts) and the /replica-test pass that followed.
+Ledger (working name) against QuickBooks Online. Measured 2026-12-04 by /replica-diff at commit dd73924, after accounting finishing (register rows edited in place, customer and vendor opening balances, starter charts by kind of business) and the /replica-test pass that followed.
 
-Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6, 64.5 and 65.7 after edit after saving.
+Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 after M5, 63.8 after M6, 64.5 and 65.7 after edit after saving, 67.7 after sales finishing.
 
 ## Verdict: not shippable
 
-**Overall 67.7 / 100** (+2.0). That's the feature score alone. There's still no layout score (see below).
+**Overall 69.8 / 100** (+2.1). That's the feature score alone. There's still no layout score (see below).
 
-- **Must-haves:** 42 of 46 are done. The other 4 are partly done, and none are unstarted.
-- **Bugs:** two open, both S4. `bugs.md` lists 32 found and 30 fixed: 6 S2, 16 S3 and 10 S4.
-  - /replica-test found four in this work and fixed three: a draft counted on A/R aging (BUG-029, S2); a long unbroken description made the PDF take minutes (BUG-030, S2); long names ran over the PDF header (BUG-032, S3).
+- **Must-haves:** 45 of 46 are done. The last one, attaching files, is partly done.
+- **Bugs:** two open, both S4. `bugs.md` lists 33 found and 31 fixed: 6 S2, 17 S3 and 10 S4.
+  - /replica-test found one in this work and fixed it: the "Opening balance" product couldn't be edited at all (BUG-033, S3).
   - Open: BUG-028 (the journal table cuts an amount on a phone) and BUG-031 (a gap after joined emoji in the PDF).
-- **Tests:** 191 unit tests pass. The browser suite passed 275 of 275 in Edge at 1440px and 390px.
-- **In plain terms:** an invoice can now be kept as a draft and finished later, without touching the books. A customer can be marked as not paying sales tax, with the reason and certificate. Invoice PDFs print accented names, Greek, Cyrillic and emoji instead of question marks.
+- **Tests:** 213 unit tests pass. The browser suite passed 293 of 293 in Edge at 1440px and 390px.
+- **In plain terms:** a bank or card register now works like a checkbook. You add a row or fix one right in the list, and anything bigger opens its own form. A new customer or vendor can start with what they already owed. Setup offers starter accounts for seven kinds of business.
 
 ## Feature score
 
@@ -21,28 +21,24 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 - Weights are must 3, should 2, could 1. A partly done feature counts half.
 - The 12 `skip` rows (payroll, banking licence, Intuit's own data and partners) are left out.
 
-| area | score | features | since 65.7 |
+| area | score | features | since 67.7 |
 | --- | ---: | ---: | --- |
 | onboarding | 100.0 | 2 | — |
+| accounting | 97.3 | 13 | +12.2 (the register, opening balances and starter charts are done) |
 | banking | 88.9 | 14 | — |
-| accounting | 85.1 | 13 | — |
 | expenses | 82.5 | 8 | — |
 | reports | 69.6 | 10 | — |
-| sales | 69.0 | 23 | +7.8 (invoice statuses, the customer form and the PDF are done) |
+| sales | 69.0 | 23 | — |
 | dashboard | 33.3 | 2 | — |
 | navigation | 25.0 | 2 | — |
 | settings | 20.0 | 6 | — |
-| taxes | 12.5 | 4 | — (exemptions are stored, but tax on invoice lines isn't built, so the row stays at no) |
+| taxes | 12.5 | 4 | — |
 | mobile | 0.0 | 5 | — |
 | inventory, time, projects | 0.0 | 5 | (could-haves) |
 
-### Must-haves not done (4), all partly done, in build order
+### Must-haves not done (1), partly done
 
-- **Accounting:**
-  - The account register has no edit-in-place row.
-  - Customer and vendor opening balances have to be entered as open invoices and bills.
-  - There's one starter chart of accounts, not one per industry.
-- **Expenses:**
+- **Expenses: attach files to transactions.**
   - Files can't be attached on sales forms, or while a form is still being filled in.
   - Files over 4.5 MB need direct uploads on Vercel.
 
@@ -52,27 +48,27 @@ Previous runs: 19.9 after M1, 29.4 after M2, 37.7 after M3, 45.1 after M4, 53.5 
 
 `replica/screens/` still holds only its README, so there's nothing of the original to compare against. To get a layout score, capture by hand the original's public pages or your own account. Don't script or scrape them. Use 1440×900 and 390×844, named by screen ID (`S11.png`, `S11-390.png`), then run /replica-diff again.
 
-**Clone regression.** `clone-screens/` holds 144 shots across 36 screen IDs (of 54), plus sign-in and stub pages. The build added 6:
-- S21-draft and S21-draft-edit (a draft invoice and its form), at both widths
-- S18-exempt (the customer form with the exemption filled in), at both widths
+**Clone regression.** `clone-screens/` holds 148 shots across 36 screen IDs (of 54), plus sign-in and stub pages. The build added 4:
+- S15-add (the register with its Add a row panel open), at both widths
+- S29-opening (a new vendor with an opening balance), at both widths
 
-I compared every older shot with the set from the last run (231c692), pixel by pixel. Diffs are in `diffs/regress-SF-*.png`.
+I compared every older shot with the set from the last run (d153cfa), pixel by pixel. Diffs are in `diffs/regress-AF-*.png`.
 
 **Changed on purpose:**
-- **S18 customer form (99.4 to 99.8):** the new Sales tax section.
-- **S21 new invoice (99.7 at 390px):** Save draft in the footer; on a phone it takes Save and new's place.
-- **S27 sales list (99.9):** the new Drafts filter.
+- **S01 setup (94.7, and 79.9 at 390px):** the new "Starter accounts for" choice moves everything below it down.
+- **S15 register (95.0 and 92.1):** the Add a row button and the Edit or Open button on each row.
+- **S18 customer form (99.3 to 99.6, exempt 97.4):** the new Opening balance section.
 
 **Not on purpose:**
-- **S46 audit log (98.7 and 91.5):** new rows from the screenshot run, as before. The layout is the same.
+- **S46 audit log (98.8 and 93.4):** new rows from the screenshot run, as before. The layout is the same.
 
 **Everything else** matched to 100.
 
-**The new shots, by eye:** fine at both widths. The phone customer form's full-page shot shows the sticky top bar and Save bar partway down the page. That's how a full-page screenshot captures sticky bars, and it isn't what a user sees.
+**The new shots, by eye:** fine at both widths. The first S29-opening shot drew the top bar and sidebar halfway down the page. That came from the screenshot script, not the app: filling a field near the bottom scrolled the window first. The script now scrolls back up before that shot. On a 1440px register with long memos, the table is wider than its frame and scrolls sideways inside it, not the page.
 
 ## Behaviour differences, by built flow
 
-Click counts for the original are approximate, from the recon map's walkthroughs. The draft, exemption and PDF rows are new; the rest carry over.
+Click counts for the original are approximate, from the recon map's walkthroughs. The register, opening balance and starter chart rows are new; the rest carry over.
 
 | flow | original does | clone does | fix or keep |
 | --- | --- | --- | --- |
@@ -112,26 +108,28 @@ Click counts for the original are approximate, from the recon map's walkthroughs
 | edit a card credit or bank-line deposit | edit in place | re-split by category; the total must still equal the bank line, and the message says what it must be | keep |
 | two tabs edit one document | the later save wins | the later save is refused as out of date, and nothing is saved (BUG-027) | keep |
 | S35 journal lines on a phone | — | the table scrolls sideways in its own box and can cut an amount mid-number (BUG-028) | fix: stack each line below `sm` |
+| S15 register editing | click a row to edit it, or type a new one at the top; a type picker for the new one | Edit on any row that touches one other account (a one-category expense or deposit, a transfer, a two-line journal entry) opens a panel in place; the rest open their form. Add a row in bank and card registers takes no type: the account and the column decide (another bank or card makes a transfer). Saves keep the version check, closing password and reconciled-line rules. Rows go oldest first, so new rows are added at the top, not where they'll land | keep; consider newest first and clicking anywhere on the row |
+| S18 S29 opening balances | opening balance and date on a new customer or vendor | the same, as one open invoice or bill against Opening balance equity, saved with the customer or vendor or not at all. It's an ordinary document afterwards (pay, edit, void) | keep |
+| S01 starter chart | a chart chosen from the industry typed at setup | a choice of seven kinds of business, showing what each adds before the books are made; the industry text is separate and optional | keep; let an existing company add a kind's accounts later |
 | F13 close the books | closing date and password | the same, asked inline on every form and on bank lines | keep |
 | sessions | stays signed in; 2-step verification | 30-day session, sign out everywhere; no 2FA | build 2FA before bank connections |
 
 ## Top five to build next
 
-1. **Accounting finishing:**
-   - An edit-in-place row on the account register. It reuses the edit services and version check, which cover every document type.
-   - Opening balances for customers and vendors: an "open balance" entry that becomes an open invoice or bill.
-   - A starter chart of accounts per industry, chosen at setup.
-   This finishes 3 must-haves.
-2. **Attachments everywhere:**
+1. **Attachments everywhere:**
    - Attach files on sales forms, and while a form is still being filled in.
    - Signed direct uploads to your storage bucket, so files over 4.5 MB work on Vercel.
-   This finishes the last must-have.
-3. **Sales tax:** setup with agencies and rates, tax on invoice lines that leaves exempt customers out, and the tax liability report. It's three should-haves, and the exemptions built today are waiting on it.
+   This finishes the last must-have; the score goes to about 71.
+2. **Sales tax:** setup with agencies and rates, tax on invoice lines that leaves exempt customers out, and the tax liability report. That's three should-haves, and the exemptions already built are waiting on it.
+3. **Estimates and recurring invoices:** an estimate that's accepted and becomes an invoice, plus a schedule that makes invoices on its own. These are the two biggest sales should-haves, and both reuse the invoice form.
 4. **Accept a bank suggestion in one click** from the row, with an undo toast. This is the only place banking still takes more clicks than the original.
-5. **The two S4s:** stack journal lines on a phone (BUG-028), and advance by the drawn width after joined emoji in the PDF (BUG-031). Both are small.
+5. **The two S4s and the to-check choices:**
+   - Stack journal lines on a phone (BUG-028).
+   - Advance by the drawn width after joined emoji in the PDF (BUG-031).
+   - Decide whether the "Opening balance" product should be offered on new invoices.
 
-Once 1 and 2 are done, all 46 must-haves are done and the score should be about 71. The shippable bar is then a feature score of 80 or more with no open S1 or S2. Getting there means the should-haves: sales tax, the live bank connection through your own Plaid account, receipt capture, recurring invoices, and estimates.
+After item 1, all 46 must-haves are done. The shippable bar is then a feature score of 80 or more with no open S1 or S2, about 10 points away. Items 2 and 3 are worth about 6 of those points. The live bank connection, which needs your own Plaid account, and receipt capture add the rest.
 
 ## Next
 
-Run `/replica-build` for item 1 (register editing, opening balances and industry charts), then attachments. Run `/replica-entrepreneur` once the must-haves are in.
+Run `/replica-build` for attachments, the last must-have. Then run `/replica-entrepreneur`, so the should-haves are chosen by what users of the original complain about, rather than only by the feature list.

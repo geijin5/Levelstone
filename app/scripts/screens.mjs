@@ -246,6 +246,9 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   await shoot(ctx, base, "S29-opening", "/expenses/vendors/new", async (page) => {
     await page.getByLabel("Display name").fill("Harbor Print Supply");
     await page.getByLabel("Amount owed").fill("1,840.00");
+    // filling a field near the bottom scrolls the window; a full-page shot taken there draws
+    // the fixed header and sidebar mid-page
+    await page.evaluate(() => window.scrollTo(0, 0));
   });
 }
 await shoot(ctx, base, "stub", "/banking/connect");
