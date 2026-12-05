@@ -211,3 +211,11 @@ Tests: `test/accounting-finish.test.ts` (15), `e2e/accounting-finish.spec.ts` (1
 | S21 S27 S28 S36 S38 sales, journal and transfer views | 2026-12-04 | done | | none: the same panel as purchases |
 
 Tests: `test/attachments-finish.test.ts` (8), `e2e/attachments-finish.spec.ts` (7). Old tests now use a `fileInput` fixture, because Next keeps the page you came from mounted but hidden, so a bare file-input selector found two.
+
+## Launch (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| landing page (/welcome, shown at /) | 2026-12-05 | done | real logo and social image; a "beta" note once the beta starts; the privacy policy and terms links (launch-plan.md blocker 4) | the proxy rewrites "/" rather than redirecting, so the address stays "/" and signed-in people still get Home at the same address. Each claim was checked against the build log; one (adding files while filling in a journal entry) was wrong and reworded before it shipped |
+
+Tests: `e2e/welcome.spec.ts` (5): the page, the button to sign-up, prices and no fake-proof wording, the FAQ by keyboard, phone width, and Home still at / when signed in.

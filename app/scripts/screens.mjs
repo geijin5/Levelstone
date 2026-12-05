@@ -56,6 +56,7 @@ const emptyDir = path.join(tmp, "empty", "db");
 seed(emptyDir, { SEED_EMPTY: "1" });
 let s = await server(emptyDir, 3301);
 const anon = await browser.newContext();
+await shoot(anon, "http://localhost:3301", "welcome", "/");
 await shoot(anon, "http://localhost:3301", "auth-sign-in", "/sign-in");
 await shoot(anon, "http://localhost:3301", "auth-sign-up", "/sign-up");
 await shoot(anon, "http://localhost:3301", "auth-check-email", "/check-email?for=sign-up");
