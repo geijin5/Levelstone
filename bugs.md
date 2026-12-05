@@ -1,13 +1,13 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
-| S2 | 4 | 4 | 0 |
-| S3 | 15 | 15 | 0 |
-| S4 | 9 | 8 | 1 |
+| S2 | 6 | 6 | 0 |
+| S3 | 16 | 16 | 0 |
+| S4 | 10 | 8 | 2 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
 
@@ -372,19 +372,80 @@ Evidence: `clone-screens/S35-edit-390.png` (from the screenshot run at 3271899);
 Suspected cause: the journal lines use the desktop table at every width; the purchase form's category lines stack on a phone instead.
 Status: open. Fix: stack each line (account, then debit and credit side by side, then description and name) below the `sm` breakpoint, with a 390px test that reads the whole amount.
 
+### BUG-029: A draft invoice shows as owed on the A/R aging report
+
+- Severity: S2
+- Flow / case: drafts / SF-E6
+- Screen: S40 (A/R aging)
+- Build: c42310a  Browser / device: Edge, 1440px (and the unit test)
+
+Steps
+1. Save an invoice for $350 as a draft.
+2. Open Reports > A/R aging.
+
+Expected: the draft isn't there; nothing is owed until it's finished.
+Actual: it's listed as $350 open. Every other money figure (balances, open invoices, the dashboard) uses the invoice's balance, which is 0 for a draft; aging works it out from the total less payments, so the draft counted in full and the report disagreed with the balance sheet.
+Evidence: test "BUG-029: the A/R aging report leaves out drafts" (expected 0, got 35000).
+Status: fixed in 72f22cc (aging leaves out drafts); finishing the draft brings it in, as the test checks.
+
+### BUG-030: A long unbroken description makes the PDF take minutes
+
+- Severity: S2
+- Flow / case: F04 invoice PDF and email / PDF edges
+- Screen: S21, S22
+- Build: c42310a  Browser / device: unit test (server side)
+
+Steps
+1. Save an invoice whose line description is 4,000 characters with no spaces (a pasted link, a code).
+2. Download its PDF, or send it.
+
+Expected: the PDF in about a second.
+Actual: 1,000 characters took 9.6 s, 2,000 took 75 s, 4,000 more than 10 minutes, so the download and the email time out and the server is busy all that time. Wrapping cut the word one character at a time and measured each try, and with the new embedded fonts every measurement lays the text out again.
+Evidence: test "BUG-030: a 4,000-character unbroken description renders in seconds" (worker timed out before the fix).
+Status: fixed in 72f22cc. Widths are measured once per character or emoji sequence and cached, and a long word is cut in one pass: 4,000 characters now take well under a second, and an invoice of 500 lines of 4,000 characters (about 800 pages) about 10 s.
+
+### BUG-031: Text after a joined emoji (a family, a flag) starts a little too far right in the PDF
+
+- Severity: S4
+- Flow / case: PDF edges
+- Screen: PDF
+- Build: 72f22cc  Browser / device: PDF viewer
+
+Steps
+1. Put "👨‍👩‍👧 end" in a line description and download the PDF.
+
+Expected: one space between the emoji and "end".
+Actual: a gap of about four spaces. The emoji font joins the three people into one glyph, but the joiner characters still count towards the width pdf-lib advances by. Single emoji and skin tones are fine.
+Evidence: scratchpad sample PDF rendered during this run.
+Status: open. Fix: advance by the laid-out glyph widths, not the character count, for the emoji font.
+
+### BUG-032: Long company or customer names run over the PDF's title and facts
+
+- Severity: S3
+- Flow / case: PDF edges (was on the to-check list as manual M-10)
+- Screen: PDF
+- Build: c42310a  Browser / device: PDF viewer
+
+Steps
+1. Give the company a 60-character name, or a customer a 60-character name with no spaces, or a 100-character street.
+2. Download an invoice PDF.
+
+Expected: they wrap inside their block.
+Actual: the company name ran under "INVOICE" and off the page; the customer's name and street ran through Number, Date and Terms.
+Evidence: test "BUG-032: long names and addresses in the header wrap inside their blocks" (company name ended at 860 pt on a 612 pt page).
+Status: fixed in 748a40b (the header blocks wrap short of the right-hand column).
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
 - Slow network / offline behaviour of Save (manual M-6). Double clicks were safe in every test.
 - A real screen reader pass (M-5): axe is clean, but axe doesn't catch announcement order.
-- Two people editing the same invoice at once: the later Save wins without a warning. QuickBooks behaves much the same; worth a "changed since you opened it" check later.
 - Reconcile: ticking two lines quickly and having the first save fail puts the screen back to before the first tick, briefly un-showing the second (it is saved; a refresh shows it).
 - Aging dates credit applications by the credit's own date, so a credit applied later counts as applied early on an aging run in between. Customer overpayments (money not applied to any invoice) aren't on A/R aging.
 - Cash-basis P&L: journal entries that touch A/R or A/P are left out entirely, and applied credits aren't re-timed (said in the footnote). Compare with an accountant's cash-basis numbers on real books.
 - Drill-down from a cash-basis P&L opens the general ledger, which is always as posted (accrual), so the amounts differ from the row clicked. The footnote says so; a cash-basis transaction list would be better.
 - Undo is limited to admins and accountants; QuickBooks limits it to accountants. Decide which you want.
 - Invoice email rate limit counts sends, not recipients (100 sends × up to 5 addresses an hour). Fine for real use; tighten if abuse shows up.
-- PDF: a 60-character customer name with no spaces in the Bill to block may run past its column (the line wrapper handles descriptions; the address block wasn't checked). Manual M-10.
 - Sign-in rate limit by IP (30 per 15 min) would also hit people behind one office NAT. Not a bug yet; revisit with 2FA.
 - Rate limits trust `x-forwarded-for`. Behind Vercel that header is set by the platform; anywhere else a client could send its own and dodge the per-IP limits. Check on the real host before launch.
 - Removing a file from one transaction (it stays on the Attachments page) isn't in the audit log; deleting it is.
@@ -398,7 +459,15 @@ Status: open. Fix: stack each line (account, then debit and credit side by side,
 - Audit log rows written in the same second come back in a different order on each load (seen as a screenshot diff, S46). Harmless, but the list should break ties by insertion order.
 - Suggestions aren't refreshed when you enter a transaction by hand after the line was imported: the line keeps "Not categorized" until a rule is saved or "Find a match" is opened (which does find it). Not a bug yet; a refresh on page load would cost a query per line.
 
+- A draft invoice for a customer who is later made inactive: the customer can be made inactive (a draft isn't owed), and the edit form's customer picker lists active customers only. Not tried by hand.
+- PDF drawing costs about a tenth of a millisecond per change of font, so text that alternates emoji and letters on every character for a million characters takes about 40 s. No real invoice does that; a cap on emoji per line would bound it.
+- A term name longer than about 20 characters would run into the "Terms" label in the PDF's facts block (term names are short in practice).
+
 ## Checked and fine
+
+- Drafts in banking: a bank line is never suggested or matched to a draft (matches need an open balance, and a draft's is 0). Read in the code, and the payment form test (SF-E6) shows a draft isn't open.
+- Drafts and the customer link: a draft can't be sent, so it never gets one; the link lookup also refuses drafts.
+- Exempt customers through the quick "Add customer" on the invoice form: saved as taxable, as they should be.
 
 - F02-E5 (back and reload after filing a bank line), the intermittent failure seen in three full runs on 2026-12-03 and 12-04: a test problem, not the app. `edit-purchases.spec.ts` (EDIT-E series) leaves an open $9.00 bill; F02-E5's bank line was also $9.00, so when the purchase tests ran first the line rightly opened as "Find a match" on that bill, with no Category field to pick. Alone it passed because no such bill existed. Reproduced every time by running the two specs in order with one worker. Fix: the five tests that file a line as an expense now press "Add as an expense" first (`openAsExpense`), so another test's bills can't change what they do.
 

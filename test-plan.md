@@ -241,6 +241,32 @@ Specs: `e2e/edit-purchases.spec.ts` (EDIT-H, -E, -N), `e2e/edit-sales.spec.ts` (
 | EDIT-N6 | Over-applying, another customer's invoice, more than a bill's balance | unit |
 | EDIT-M1 | Slow network on Save changes | manual M-6 |
 
+## SF Sales finishing: drafts, tax-exempt customers, PDF fonts — added 2026-12-04
+
+Specs: `e2e/sales-finish.spec.ts` (SF-1 to SF-6), `e2e/sales-finish-edges.spec.ts` (SF-E1 to SF-E9); unit `test/sales-finish.test.ts` (11).
+
+| id | case | how |
+| --- | --- | --- |
+| SF-H1 | Save draft: the page says draft, nothing owed, no Send, no Void; the Drafts filter finds it; Finish draft posts it and it can be sent | auto (SF-1) |
+| SF-H2 | Save draft again keeps it a draft with the new lines; delete it | auto (SF-2) |
+| SF-H3 | A customer marked exempt with a reason and certificate number; shown on the customer and the invoice form; back to taxable | auto (SF-4) |
+| SF-H4 | The invoice PDF downloads for accented and emoji names; the embedded fonts have outlines for Latin, Greek, Cyrillic and emoji | auto (SF-5), unit |
+| SF-E1 | Double click Save draft: one draft | auto |
+| SF-E2 | Two tabs: one finishes, the other's Save draft is refused as out of date | auto |
+| SF-E3 | Back after finishing, then Save draft: refused; still in the books | auto |
+| SF-E4 | Keyboard only: Finish draft, then Finish invoice | auto |
+| SF-E5 | Session ends before Save draft: sign in, nothing saved | auto |
+| SF-E6 | A draft isn't on the payment form or A/R aging (BUG-029) | auto, unit |
+| SF-E7 | Another company: not found on the draft, its edit form and its PDF | auto |
+| SF-E8 | Reports only: draft page with no Finish draft, More or Send; edit address says the role can't | auto |
+| SF-E9 | 100-character certificate number at 390px; keyboard reaches the checkbox and reason; axe | auto |
+| SF-E10 | 390px new invoice: Save draft, Save, Cancel fit (Save and new hidden on phones) | auto (SF-6) |
+| SF-E11 | 4,000-character unbroken description: PDF in seconds (BUG-030); 500 lines × 4,000 characters in about 10 s | unit |
+| SF-E12 | 60-character company and customer names, 100-character street: the PDF header wraps (BUG-032) | unit |
+| SF-N1 | A draft can't be sent or voided; a finished invoice can't go back to draft; exempt with no reason refused | unit, auto |
+| SF-N2 | Finishing a draft dated in a closed period asks for the closing password | unit |
+| SF-M1 | Open a PDF with joined emoji (family, flags) in a viewer: the gap after them (BUG-031, open) | manual |
+
 ## F09 Expense with a receipt (desktop part; mobile capture is M7)
 
 | id | case | how |
