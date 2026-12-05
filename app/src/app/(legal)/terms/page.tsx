@@ -5,7 +5,7 @@ import { Contact, Entity, Jurisdiction, LegalPage } from "../legal";
 
 export const metadata: Metadata = { title: "Terms" };
 
-/** Written for the free beta. Paid plans need new terms, emailed 30 days ahead (see "Changes"). */
+/** Written for a free service in beta. Charging for anything would need new terms, emailed 30 days ahead (see "Changes"). */
 export default function TermsPage() {
   return (
     <LegalPage title="Terms">
@@ -13,11 +13,11 @@ export default function TermsPage() {
         These terms are the agreement between you and <Entity />, which runs {APP_NAME}. By creating an account, you agree to them. Our <Link href="/privacy" className="text-accent underline underline-offset-4">privacy policy</Link> explains what we do with your data.
       </p>
 
-      <h2>The beta</h2>
+      <h2>Free</h2>
       <ul>
-        <li>{APP_NAME} is in beta and free to use. You won’t be charged during the beta.</li>
-        <li>Before paid plans start, we’ll email you the price and the date, at least 30 days ahead. You choose then whether to pay. If you don’t, nothing is charged: your account stays readable for at least 90 days, and you can take a full copy of your books with you.</li>
-        <li>Features may change while we learn from beta users. We won’t remove a feature that holds your data without telling you first and giving you a way to keep that data.</li>
+        <li>{APP_NAME} is free. There’s no paid plan, and we take no cut of the payments your customers make to you.</li>
+        <li>We’ll never charge you without your agreement. If we ever offered something paid, we’d tell you at least 30 days ahead, and nothing you use for free today would be taken away to push you to it without that notice and a way to take a full copy of your books.</li>
+        <li>{APP_NAME} is in beta, so features may change while we learn from the people using it. We won’t remove a feature that holds your data without telling you first and giving you a way to keep that data.</li>
       </ul>
 
       <h2>Your account</h2>
@@ -34,6 +34,20 @@ export default function TermsPage() {
         <li>To take a copy, download any report as CSV, or ask us at <Contact /> for a full copy of your books. A one-click export of everything is coming.</li>
         <li>You can delete your account, and the books only you can open, at any time from your Account page.</li>
         <li>You’re responsible for having the right to keep the details of the customers and vendors you enter.</li>
+      </ul>
+
+      <h2>Card payments</h2>
+      <ul>
+        <li>If you take card payments on your invoices, they’re processed by Stripe, in a Stripe account that belongs to your business. You set it up with Stripe and accept Stripe’s own agreement when you do. You’re the seller: Stripe pays you, charges you its fees, and handles refunds and disputes with you under that agreement.</li>
+        <li>We pass Stripe what it needs to take each payment (the invoice, the amount, your customer’s email) and record the payments it reports in your books. We don’t hold your money, and we don’t add a fee.</li>
+        <li>If Stripe is down, or a payment is recorded late, the money is still in your Stripe account; check there before chasing a customer.</li>
+      </ul>
+
+      <h2>Bank connections</h2>
+      <ul>
+        <li>Connecting a bank is optional. It runs through Plaid: you sign in to your bank in Plaid’s window and agree to Plaid’s terms there. The connection reads accounts and transactions; it can’t move money.</li>
+        <li>Banks and Plaid sometimes send transactions late, twice, or not at all. Lines wait for your review before they reach your books; check them against your statements, especially before you reconcile or file anything.</li>
+        <li>You can disconnect a bank at any time from Bank connections. Lines already brought in stay.</li>
       </ul>
 
       <h2>It’s a tool, not advice</h2>
@@ -56,7 +70,7 @@ export default function TermsPage() {
 
       <h2>Liability</h2>
       <p>
-        As far as the law allows, we aren’t liable for indirect losses, such as lost profits or a late filing caused by an outage, and our total liability to you is limited to the amount you’ve paid us in the 12 months before the claim. During the free beta, that’s nothing. Nothing in these terms limits liability that the law doesn’t let us limit.
+        As far as the law allows, we aren’t liable for indirect losses, such as lost profits or a late filing caused by an outage, and our total liability to you is limited to the amount you’ve paid us in the 12 months before the claim. Since {APP_NAME} is free, that’s nothing. Nothing in these terms limits liability that the law doesn’t let us limit.
       </p>
 
       <h2>Ending</h2>

@@ -1,6 +1,6 @@
 # Backend
 
-State of the backend for Ledger (working name). Updated 2026-12-02 by /replica-backend.
+State of the backend for Levelstone. Updated 2026-12-05 by /replica-backend (card payments through Stripe Connect, bank connections through Plaid; the app is free).
 
 ## What runs where
 
@@ -13,15 +13,19 @@ State of the backend for Ledger (working name). Updated 2026-12-02 by /replica-b
 | sessions | Random 256-bit token in an http-only, SameSite=Lax cookie (Secure in production), 30 days. The table stores only its sha256. | `service.ts`, `session.ts` |
 | roles | admin, standard, accountant, reports_only, time_only. RLS enforces them; `can(role, action)` mirrors the policies for the UI and server actions, and a test checks the two agree. | `permissions.ts`, `test/rls.test.ts` |
 | email | Postmark's email API when `POSTMARK_SERVER_TOKEN` is set. Otherwise a dev outbox (`.data/outbox`, browse at `/dev/outbox`). In a production build with no token, sending fails loudly instead of silently dropping mail. 3 attempts with backoff; every send logged in `app_auth.system_emails` (never the body, which holds one-time links); `failed` rows are the dead-letter list. | `app/src/lib/email/` |
-| payments | Stripe webhook `POST /api/webhooks/stripe`: verifies the signature, dedupes by event id in `webhook_events`, handles the event in the same DB transaction that marks it processed. `payment_intent.succeeded` records a payment into "Card processor clearing" applied to the invoice; `processing`/`payment_failed` update `online_payments`. Errors roll back, are stored, and return 500 so Stripe retries. Tested with signed test events. | `app/src/lib/payments/stripe-webhook.ts` |
-| jobs | Daily cleanup cron (`/api/cron/cleanup`, `vercel.json`, Bearer `CRON_SECRET`): expired sessions and links, old rate-limit windows, processed webhook events older than 90 days. Inngest is not wired yet; it arrives with the first job that needs retries across requests (invoice email send in M3, then reminders and recurring in M7). | `app/src/app/api/cron/cleanup/route.ts` |
+| card payments | **Stripe Connect.** Each business connects its own Stripe account (full Stripe dashboard, the business pays Stripe's fees, Stripe carries losses: what Stripe used to call Standard). Settings → Card payments creates the account once (idempotency key per company) and sends an admin to Stripe's hosted onboarding; `payment_accounts` (server-written, members read) keeps its id, `charges_enabled`, `payouts_enabled` and the admin's Pay-button switch. The customer's invoice page shows **Pay $X** when the account can take charges; it opens **Stripe Checkout** on that account for the open balance read from the database (no card form here, no platform fee). | `app/src/lib/payments/connect.ts`, `app/src/app/(app)/settings/payments/`, `app/src/app/pay/[token]/` |
+| payment webhook | `POST /api/webhooks/stripe`, a Connect endpoint: verifies the signature, dedupes by event id in `webhook_events`, handles the event in the same DB transaction that marks it processed. **Only events from the Stripe account on file for that company count** (metadata alone could be forged by another connected account). `payment_intent.succeeded` records a payment into "Card processor clearing" applied to the invoice; `processing`/`payment_failed` update `online_payments`; `account.updated` keeps the account's status. Errors roll back, are stored, and return 500 so Stripe retries. | `app/src/lib/payments/stripe-webhook.ts` |
+| bank connections | **Plaid**, REST with the operator's keys, Transactions only (read-only). Banking → Bank connections opens Plaid Link (its script from Plaid's CDN, loaded on click); the person maps each Plaid account to a new or existing bank/card account and picks a start date. The public token is exchanged on the server; the access token is AES-256-GCM encrypted (`DATA_ENCRYPTION_KEY`) in `bank_connection_secrets`, which nobody signed in can read. `/transactions/sync` from the saved cursor: posted lines only (pending waits), modified/removed lines change only while under review, balances updated, cursor saved last, one sync per connection at a time (`for update skip locked`), restart on mid-pagination changes. New lines get the same suggestions and rules as uploads. | `app/src/lib/banking/plaid.ts`, `app/src/lib/services/bank-connections.ts`, `app/src/app/(app)/banking/connections/` |
+| bank webhook | `POST /api/webhooks/plaid`: verifies Plaid's ES256 JWT (key fetched by `kid` and cached, body SHA-256 must match, at most 5 minutes old), records it, answers at once and syncs after the response (`after()`). `ITEM/ERROR` login codes and `PENDING_EXPIRATION`/`PENDING_DISCONNECT` mark the connection "needs you to sign in" (Banking shows a banner; reconnect uses Link's update mode); revoked access marks it cut off. | `app/src/app/api/webhooks/plaid/route.ts` |
+| jobs | Daily cleanup cron (`/api/cron/cleanup`, `vercel.json`, Bearer `CRON_SECRET`): expired sessions and links, old rate-limit windows, processed webhook events older than 90 days, and a fallback sync of any working bank connection not synced in 12 hours. Inngest is not wired yet; it arrives with the first job that needs retries across requests (invoice email send in M3, then reminders and recurring in M7). | `app/src/app/api/cron/cleanup/route.ts` |
 
 ### No subscription billing, on purpose
 
 The skill's Stripe Checkout + Customer Portal + subscription webhooks (`checkout.session.completed`,
-`customer.subscription.*`, `invoice.payment_failed`) are for charging users of the app. This app is
-for your own business, so nobody subscribes to it. Stripe here is the other direction: your
-customers paying your invoices (F05). If you ever sell the app, add billing then.
+`customer.subscription.*`, `invoice.payment_failed`) are for charging users of the app. **Levelstone is
+completely free (decided 2026-12-05)**, so nobody subscribes. Stripe here runs the other direction:
+each business's customers paying that business's invoices, into the business's own Stripe account,
+with no fee added by Levelstone.
 
 ## What you need to do
 
@@ -38,10 +42,24 @@ or a hosted database. Create every account yourself and paste the keys into `app
    Return-Path DNS records). New Postmark accounts must be approved before they can send to
    addresses outside your own domain, so request approval early. Set `POSTMARK_SERVER_TOKEN` and
    `EMAIL_FROM`.
-3. **Stripe (test mode).** Create the account, stay in test mode. For local webhooks:
-   `stripe listen --forward-to localhost:3000/api/webhooks/stripe` and put the printed `whsec_...`
-   in `STRIPE_WEBHOOK_SECRET`. Live keys only at /replica-deploy.
-4. **APP_URL and CRON_SECRET** in production (links in emails are built from `APP_URL`, never
+3. **Stripe Connect (test mode).** Create your Stripe account, stay in test mode, and turn on
+   Connect as a platform (Dashboard → Connect → Get started) where businesses get their own full
+   Stripe dashboard. Fill in the platform profile Stripe asks for. Put `sk_test_...` in
+   `STRIPE_SECRET_KEY`. For local webhooks:
+   `stripe listen --forward-connect-to localhost:3000/api/webhooks/stripe` and put the printed
+   `whsec_...` in `STRIPE_WEBHOOK_SECRET`. To try it: Settings → Card payments → Set up with Stripe
+   (test onboarding accepts Stripe's test data), send yourself an invoice, open its link, Pay with
+   `4242 4242 4242 4242`, then check the invoice is paid and Card processor clearing went up. Live
+   keys and the production webhook (listening to "events on connected accounts") only at /replica-deploy.
+4. **Plaid (sandbox).** Create a Plaid account, copy the sandbox client id and secret into
+   `PLAID_CLIENT_ID` and `PLAID_SECRET`, keep `PLAID_ENV=sandbox`. Banking → Bank connections →
+   Connect a bank; in Link pick any bank and sign in with `user_good` / `pass_good`. Locally Plaid
+   can't reach your webhook, so press Refresh after a minute. **For real banks, apply for production
+   access early:** Plaid reviews the application (your company profile and security questionnaire),
+   and many large US banks (Chase, Bank of America, Wells Fargo and others) need their own OAuth
+   registration on top, which can take weeks. Plaid charges per connected bank login; check its
+   pricing against how many businesses you'll let in.
+5. **APP_URL and CRON_SECRET** in production (links in emails are built from `APP_URL`, never
    from the request's Host header).
 
 ## Integrations
@@ -49,8 +67,8 @@ or a hosted database. Create every account yourself and paste the keys into `app
 | integration | official API | scopes / access | review before launch | limits worth knowing | status |
 | --- | --- | --- | --- | --- | --- |
 | Postmark | Email API (`POST /email`), webhooks for delivery/bounce/inbound | server token for one server; no account-level token in the app | account approval before sending outside your domain | message size 10 MB incl. attachments; bounces and spam complaints affect sending reputation | account email built; invoice email M3 |
-| Stripe | PaymentIntents + Payment Element on the public invoice page; webhooks | restricted key with PaymentIntents write + Balance read is enough | account activation (business details, bank) before live mode | API rate limits apply per account; webhooks are retried for up to 3 days | webhook built and tested; pay page + intent route M7 |
-| Plaid | Link + `/transactions/sync` + webhooks | Transactions product only | **production access needs an application and review; many large US banks also need OAuth registration, which takes weeks. Start this early.** | per-item and per-client rate limits | M7 (CSV/OFX import is phase 1) |
+| Stripe | Connect (accounts, account links), Checkout Sessions on the connected account, Connect webhooks | the platform secret key; a restricted key needs Connect write (accounts, account links) and Checkout Sessions write | your platform profile and activation before live mode; each business is verified by Stripe in its own onboarding | API rate limits per account; webhooks are retried for up to 3 days | **built** 2026-12-05, unit tests with a fake Stripe, e2e OM-1 to OM-3 |
+| Plaid | Link, `/item/public_token/exchange`, `/accounts/get`, `/transactions/sync`, `/item/remove`, `/webhook_verification_key/get`, webhooks | Transactions product only; read-only | **production access needs an application and review; many large US banks also need OAuth registration, which takes weeks. Start this early.** | per-item and per-client rate limits; billed per connected item | **built** 2026-12-05, unit tests with a fake Plaid, e2e OM-4, OM-5 |
 | Anthropic | Messages API with vision for receipt OCR | API key from your console | none | per-key rate limits by tier | M7 |
 | Inngest | event + cron functions | signing key | none | step and concurrency limits by plan | not wired yet |
 | Sentry | error reporting | DSN | none | event quota by plan | not wired yet (deploy) |
@@ -73,15 +91,22 @@ or a hosted database. Create every account yourself and paste the keys into `app
 - [x] uploads (size and type limits, private bucket, signed URLs): 25 MB cap and type checked by bytes in the browser and again after the bytes land; private Supabase Storage bucket; the browser sends bytes to a one-time signed upload URL, never through the app, so Vercel's 4.5 MB request limit doesn't apply. Downloads go through the app (permission checked) with `Content-Disposition: attachment` and `nosniff`. **You set up:** in the bucket's settings, a file size limit of 25 MB; the bucket's CORS must allow PUT from your app's domain (Supabase allows it by default)
 - [x] no user data in URLs or logs: URLs carry ids and one-time tokens, never emails; the email log stores no bodies; server logs carry error messages and event ids only. The dev outbox prints to the console in development only
 - [x] dependencies audited: `npm audit` 0 vulnerabilities (2026-12-02)
-- [ ] privacy policy lists every processor. Not written yet (comes with /replica-launch). Processors so far: your Postgres host (Supabase or Neon), Postmark, Stripe, Vercel; later Plaid, Anthropic, Inngest, Sentry
+- [x] privacy policy lists every processor: Vercel, Supabase, Postmark, Stripe (card payments), Plaid (bank connections, with a link to its End User Privacy Policy). Draft, waiting on a lawyer
+- [x] bank access tokens encrypted at rest in a table with RLS on and no policies, and no grants to `authenticated` (tested: permission denied); people signed in can read a connection's status but not create or change one
+- [x] Plaid webhooks verified (ES256, body hash, 5-minute window; a changed body, an old token, `alg: none` and a forged signature are all rejected in tests)
+- [x] Stripe payments only count when they come from the business's own connected account (tested with a forged event from another account and one from the platform)
+- [x] card amounts come from the database, never the browser; Checkout is Stripe's page, so no card data touches this app
+- [x] account deletion removes the business's bank connections at Plaid too (tested)
 
 ## Gaps, in the order I'd close them
 
-1. **Two-factor sign-in (TOTP).** The architecture asks for it because the app will hold bank connections. Build before Plaid (M7) at the latest.
+1. **Two-factor sign-in (TOTP).** The architecture asked for it before bank connections. They're built now, read-only, with tokens encrypted; anyone who gets into an account can see its bank lines, so build 2FA before the beta takes real bank connections.
+1b. **Plaid OAuth redirect page.** On a phone's browser some big banks send people to their own app and back; that needs a `redirect_uri` page registered with Plaid. Desktop works without it.
+1c. **Stripe refunds and payouts in the books.** Refunds and disputes happen in Stripe and are recorded by hand; a payout arrives in the bank feed and is filed as a transfer from Card processor clearing. Stripe's fee isn't posted on its own: clearing is left holding the fee until you file it (an expense, Bank and card fees). Automating these (`charge.refunded`, `payout.paid`, balance transactions) is next.
 2. **Sign in with Google / Apple.** Not built. Needs your own Google Cloud OAuth client (and an Apple developer account for Apple). Apple requires Sign in with Apple in the iOS app if any other social login is offered there.
 3. **Invitations and the members screen (S45).** Roles exist and are enforced; there's no UI to invite someone yet (M7).
 4. **Inngest** for invoice email (M3) and the scheduled jobs (M7).
-5. **Permissions-Policy `payment=()`** must be relaxed on the public pay page when the Stripe Payment Element (Apple Pay / Google Pay) lands in M7.
+5. ~~Permissions-Policy `payment=()`~~ not needed: Checkout runs on Stripe's own page, where wallets work. The CSP's `form-action` allows checkout.stripe.com and connect.stripe.com for the redirects.
 6. **Sentry** at deploy.
 
 ## Commands
@@ -90,7 +115,7 @@ or a hosted database. Create every account yourself and paste the keys into `app
 cd app
 npm run dev                 # PGlite in .data/pglite unless DATABASE_URL is set
 npm run db:reset && SEED_PASSWORD=pick-one npm run seed   # sample books + a demo login
-npm test                    # 54 unit and integration tests (ledger, RLS, auth, Stripe, validators)
+npm test                    # 251 unit and integration tests (ledger, RLS, auth, Stripe Connect, Plaid, validators)
 npm run test:e2e            # 67 Playwright cases per flow, axe on every screen (see replica/test-plan.md)
 npm run build && npm run e2e   # browser run: sign up → books → second user → reset → delete
 ```

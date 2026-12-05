@@ -18,12 +18,16 @@ beforeAll(async () => {
   const income = (await me.query<{ id: string }>(`select id from accounts where company_id = $1 and name = 'Service income'`, [co])).rows[0].id;
   const item = await createItem(me, co, { name: "Work", type: "service", incomeAccountId: income });
   invoice = await createInvoice(me, co, { customerId: cust, txnDate: "2026-11-01", dueDate: "2026-12-01", lines: [{ itemId: item, qty: "1", rateCents: "25000" }] });
+  // the business's own Stripe account (Connect); events for its payments come from it
+  await base.query(`insert into payment_accounts (company_id, stripe_account_id, charges_enabled) values ($1, $2, true)`, [co, ACCOUNT]);
 });
 
+const ACCOUNT = "acct_test_card_books";
+
 let n = 0;
-function event(type: string, pi: Partial<Stripe.PaymentIntent>, id = `evt_test_${++n}`) {
+function event(type: string, pi: Partial<Stripe.PaymentIntent>, id = `evt_test_${++n}`, account: string | null = ACCOUNT) {
   const payload = JSON.stringify({
-    id, object: "event", type, api_version: "2025-01-01", created: 1764600000, livemode: false, pending_webhooks: 1, request: null,
+    id, object: "event", type, ...(account ? { account } : {}), api_version: "2025-01-01", created: 1764600000, livemode: false, pending_webhooks: 1, request: null,
     data: { object: { id: "pi_test_1", object: "payment_intent", amount: 25000, amount_received: 25000, currency: "usd", created: 1764600000, metadata: { company_id: co, invoice_id: invoice }, ...pi } },
   });
   return { payload, sig: Stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }) };
@@ -63,6 +67,26 @@ describe("Stripe webhook", () => {
   it("ignores events that aren't for our invoices", async () => {
     expect((await send(event("payment_intent.succeeded", { id: "pi_other", metadata: {} }))).body).toMatch(/ignored/);
     expect((await send(event("customer.created", {}))).body).toMatch(/ignored customer.created/);
+  });
+
+  it("refuses a payment that names our invoice but comes from someone else's Stripe account", async () => {
+    // a connected account could put any company's ids in its own PaymentIntent's metadata
+    const forged = event("payment_intent.succeeded", { id: "pi_forged" }, "evt_forged", "acct_someone_else");
+    expect((await send(forged)).body).toMatch(/ignored/);
+    const platform = event("payment_intent.succeeded", { id: "pi_platform" }, "evt_platform", null);
+    expect((await send(platform)).body).toMatch(/ignored/);
+    expect((await base.query(`select 1 from online_payments where stripe_payment_intent_id in ('pi_forged','pi_platform')`)).rows).toHaveLength(0);
+  });
+
+  it("account.updated keeps the business's card-payment status current", async () => {
+    const payload = JSON.stringify({
+      id: "evt_acct", object: "event", type: "account.updated", account: ACCOUNT, api_version: "2025-01-01", created: 1764600000, livemode: false, pending_webhooks: 1, request: null,
+      data: { object: { id: ACCOUNT, object: "account", charges_enabled: false, payouts_enabled: true, details_submitted: true } },
+    });
+    expect(await send({ payload, sig: Stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }) })).toEqual({ status: 200, body: "account updated" });
+    const a = (await base.query<{ charges_enabled: boolean; payouts_enabled: boolean }>(`select charges_enabled, payouts_enabled from payment_accounts where company_id = $1`, [co])).rows[0];
+    expect(a).toEqual({ charges_enabled: false, payouts_enabled: true });
+    await base.query(`update payment_accounts set charges_enabled = true where company_id = $1`, [co]);
   });
 
   it("a handler error rolls back, is logged, returns 500, and the retry can succeed", async () => {

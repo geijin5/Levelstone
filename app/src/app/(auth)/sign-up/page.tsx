@@ -30,7 +30,7 @@ async function SignUpOrFull() {
     );
   }
   return (
-    <AuthCard title="Create your account" intro="Free during the beta. We’ll send one email to confirm it’s you. After that, you only get the emails you ask for, plus a note if your password changes.">
+    <AuthCard title="Create your account" intro="Free, with no card needed. We’ll send one email to confirm it’s you. After that, you only get the emails you ask for, plus a note if your password changes.">
       <SignUpForm />
       <p className="mt-4 text-xs text-muted">
         By creating an account, you agree to the <Link href="/terms" className="underline underline-offset-4">terms</Link> and the <Link href="/privacy" className="underline underline-offset-4">privacy policy</Link>.

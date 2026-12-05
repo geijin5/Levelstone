@@ -13,11 +13,12 @@ test.describe("WL landing page", () => {
     await expect(page).toHaveURL(/\/sign-up$/);
   });
 
-  test("WL-2 the page states its prices and makes no claim it can't back", async ({ page }) => {
+  test("WL-2 the page says it's free and makes no claim it can't back", async ({ page }) => {
     await page.goto("/");
     const pricing = page.getByRole("region", { name: "Pricing" });
-    await expect(pricing.getByText("$15", { exact: true })).toBeVisible();
-    await expect(pricing.getByText("$35", { exact: true })).toBeVisible();
+    await expect(pricing.getByText("$0", { exact: true })).toBeVisible();
+    await expect(pricing.getByText(/we add nothing/)).toBeVisible();
+    expect(await pricing.innerText()).not.toMatch(/\$[1-9]/); // no price but $0
     // no fake proof: nothing that reads like a count of customers, a rating or a quote
     const body = await page.locator("main").innerText();
     expect(body).not.toMatch(/trusted by|\d[\d,]*\+ (businesses|customers|users)|\d{1,3}(,\d{3})+ (businesses|customers|users)|★|rated \d/i);

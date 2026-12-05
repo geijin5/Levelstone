@@ -6,9 +6,9 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
 ## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: **319 passed of 319** (Playwright on Edge against the production build, including the beta-cap spec on its own server), plus 233 of 233 unit tests
+- [x] e2e suite green: **327 passed of 327** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 251 of 251 unit tests. Rerun 2026-12-05 after Stripe Connect and Plaid
 - [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
-- [x] parity: all must-haves done (46 of 46), feature score 70.5. That's why this launches as a beta
+- [x] parity: all must-haves done (46 of 46), feature score 71.9 (bank connections and online invoice payment now done). That's why this launches as a beta
 - [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds
 - [x] store listing passes: `listing.py replica/launch/listing.json`: 0 errors, 0 warnings (no phone app yet)
 - [x] production build passes: `next build`, with `/privacy`, `/terms` and `/opengraph-image` all static
@@ -18,7 +18,7 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
   What the drafts contain:
   - Every statement was checked against the code: what the schema stores, what the cleanup deletes, and what account deletion removes.
-  - The processors listed are Vercel, Supabase, Postmark, and Stripe, marked "not used yet": online card payment isn't switched on, so Stripe receives nothing today.
+  - The processors listed are Vercel, Supabase, Postmark, Stripe (card payments on invoices, into each business's own Stripe account) and Plaid (bank connections, with a link to Plaid's End User Privacy Policy). Updated 2026-12-05 when both were built. The terms now say Levelstone is free, takes no cut of payments, and have sections on card payments and bank connections: the lawyer should read those two closely.
   - Three claims that weren't true yet were reworded to what the app does now: a sessions list, Stripe receiving data, and a one-click export.
 - [x] account deletion works, now including uploaded files (BUG-036 test)
 - [x] favicon, titles, OG image, emails, app icon are yours:
@@ -53,21 +53,27 @@ Also checked:
   - `APP_URL` (the canonical https address), `APP_NAME`;
   - `DATABASE_URL`, `DATABASE_POOL_MAX`;
   - `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` ("Levelstone <books@your-domain>");
-  - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`;
-  - `CRON_SECRET`, `DATA_ENCRYPTION_KEY` (a new one, never the dev one);
+  - `STRIPE_SECRET_KEY` (the Connect platform key), `STRIPE_WEBHOOK_SECRET` (the Connect endpoint's secret);
+  - `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=production` (only once Plaid has approved production access; until then leave them empty and the beta uses statement upload);
+  - `CRON_SECRET`, `DATA_ENCRYPTION_KEY` (a new one, never the dev one; it now also encrypts bank access tokens, so losing it means every business reconnects its bank);
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` (a private bucket with its file size limit set to 25 MB);
   - `LEGAL_ENTITY`, `SUPPORT_EMAIL`, `LEGAL_JURISDICTION` (shown on `/privacy` and `/terms`).
   - `BETA_MAX_COMPANIES` (leave unset for 30).
   - Live keys go only here, typed by you.
-- [ ] **Stripe live:**
-  - recreate the products and prices from `pricing.md` in live mode;
-  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
-  - make one real payment on an invoice and refund it.
+- [ ] **Stripe live (Connect):**
+  - no products or prices: Levelstone is free;
+  - activate your platform account and complete the Connect platform profile in live mode;
+  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` listening to **events on connected accounts** (`payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `account.updated`) and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
+  - set up card payments for a test business of your own, pay one of its invoices with a real card, check it lands in the books, then refund it in that business's Stripe dashboard.
+- [ ] **Plaid production:**
+  - apply for production access (company profile, security questionnaire) and register for the banks that need OAuth; this can take weeks;
+  - connect one real account of your own, check the lines arrive and the webhook reaches `https://<domain>/api/webhooks/plaid`;
+  - before real bank data, two-factor sign-in is the gap to close (`backend.md`).
 - [ ] **OAuth:** none used (email and password, plus email links), so there's nothing to register.
 - [ ] **Email:** the sending domain verified in Postmark, and the account approved for sending to anyone.
 - [ ] **Promises the privacy policy makes, set up to match:**
   - database backups expire within 30 days (check Supabase's backup and point-in-time retention);
-  - a data processing agreement accepted with each processor: Vercel, Supabase and Postmark each offer one in their dashboard or legal pages;
+  - a data processing agreement accepted with each processor: Vercel, Supabase and Postmark each offer one in their dashboard or legal pages; Stripe's and Plaid's terms cover this for their services, so read what you accept when you activate each;
   - the `SUPPORT_EMAIL` inbox is actually read, since the policy promises answers within 30 days.
 
 ## Host

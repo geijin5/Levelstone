@@ -42,6 +42,8 @@ export type BankAccountCard = {
   /** what the bank said on the last statement imported (OFX carries it) */
   bank_cents: number | null; bank_at: string | null;
   for_review: number; last_import: string | null;
+  /** fed by a bank connection (Plaid) rather than statement files */
+  connected: boolean;
 };
 
 export async function bankAccounts(db: Queryable, companyId: string): Promise<BankAccountCard[]> {
@@ -50,7 +52,8 @@ export async function bankAccounts(db: Queryable, companyId: string): Promise<Ba
             coalesce((select sum(l.debit_cents - l.credit_cents) from ledger_entries l where l.account_id = a.id), 0)::bigint as net_debit,
             b.bank_balance_cents as bank_cents, b.bank_balance_at::date::text as bank_at,
             (select count(*)::int from bank_feed_txns f where f.bank_account_id = b.id and f.status = 'for_review') as for_review,
-            (select max(j.created_at)::date::text from import_jobs j where j.bank_account_id = b.id) as last_import
+            (select max(j.created_at)::date::text from import_jobs j where j.bank_account_id = b.id) as last_import,
+            coalesce(b.connection_id is not null, false) as connected
        from accounts a left join bank_accounts b on b.account_id = a.id
       where a.company_id = $1 and a.is_active and a.account_type in ('bank','credit_card')
       order by a.account_type, a.number nulls last, a.name`,
@@ -149,24 +152,28 @@ export async function importStatement(db: DbWithTx, companyId: string, raw: z.in
         await tx.query(`update bank_accounts set bank_balance_cents = $2, bank_balance_at = coalesce($3::date, current_date)::timestamptz where id = $1`, [bank.id, bank.account_type === "credit_card" ? -parsed.balance.cents : parsed.balance.cents, parsed.balance.date]);
       }
       await tx.query(`update import_jobs set status = 'done', imported_count = $2 where id = $1`, [jobId, newIds.length]);
-      const autoAdded = await suggestLines(tx, companyId, newIds);
-      // the other side of a transfer may already be waiting in another account, imported before this
-      // file: now that both sides exist, suggest the transfer there too
-      if (newIds.length) {
-        const twins = await tx.query<{ id: string }>(
-          `select distinct o.id from bank_feed_txns o join bank_feed_txns n on n.id = any($2::uuid[])
-            where o.company_id = $1 and o.bank_account_id <> n.bank_account_id and o.status = 'for_review'
-              and o.amount_cents = -n.amount_cents and abs(o.posted_date - n.posted_date) <= 3
-              and (o.suggestion is null or o.suggestion->>'kind' = 'categorize')`,
-          [companyId, newIds],
-        );
-        await suggestLines(tx, companyId, twins.rows.map((r) => r.id));
-      }
+      const autoAdded = await suggestNewLines(tx, companyId, newIds);
       return { jobId, added: newIds.length, duplicates: parsed.lines.length - newIds.length, errors: parsed.errors, autoAdded, skippedBefore: 0 };
     } catch (e) {
       closedOr(e);
     }
   });
+}
+
+/** suggest what each new line is (rules may add some), and revisit lines waiting in other accounts
+ * that may be the other side of a transfer, now that both sides exist. Returns how many rules added. */
+export async function suggestNewLines(tx: Queryable, companyId: string, newIds: string[]): Promise<number> {
+  if (!newIds.length) return 0;
+  const autoAdded = await suggestLines(tx, companyId, newIds);
+  const twins = await tx.query<{ id: string }>(
+    `select distinct o.id from bank_feed_txns o join bank_feed_txns n on n.id = any($2::uuid[])
+      where o.company_id = $1 and o.bank_account_id <> n.bank_account_id and o.status = 'for_review'
+        and o.amount_cents = -n.amount_cents and abs(o.posted_date - n.posted_date) <= 3
+        and (o.suggestion is null or o.suggestion->>'kind' = 'categorize')`,
+    [companyId, newIds],
+  );
+  await suggestLines(tx, companyId, twins.rows.map((r) => r.id));
+  return autoAdded;
 }
 
 // ---------------------------------------------------------------------------

@@ -5,9 +5,10 @@ import { Landmark, Upload } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { bankAccounts, listFeed, type FeedTab } from "@/lib/services/banking";
+import { listConnections } from "@/lib/services/bank-connections";
 import { ACCOUNT_TYPE_LABEL, listAccounts, listContacts } from "@/lib/services/lists";
 import { byName } from "@/lib/util/sort";
-import { Amount, Button, EmptyState, Field, Input, buttonStyles, cn, formatDate } from "@/components/ui";
+import { Amount, Banner, Button, EmptyState, Field, Input, buttonStyles, cn, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { FeedList } from "./feed-list";
 
@@ -19,14 +20,15 @@ const TABS: { key: FeedTab; label: string }[] = [{ key: "for_review", label: "Fo
 async function Loaded({ searchParams }: { searchParams: SP }) {
   const { db, company, today } = await appContext();
   const sp = await searchParams;
-  const accounts = await bankAccounts(db, company.id);
+  const [accounts, connections] = await Promise.all([bankAccounts(db, company.id), listConnections(db, company.id)]);
   const canWrite = can(company.role, "write");
   if (accounts.length === 0) {
     return (
-      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Add the accounts your business banks with, then upload a statement. Lines wait for your review, unless a rule you made adds them."
-        action={canWrite ? <Link href="/accounting/accounts/new" className={buttonStyles()}>Add an account</Link> : undefined} />
+      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Connect your bank, or add the accounts your business banks with and upload a statement. Lines wait for your review, unless a rule you made adds them."
+        action={canWrite ? <div className="flex flex-wrap justify-center gap-2"><Link href="/banking/connections" className={buttonStyles()}>Connect a bank</Link><Link href="/accounting/accounts/new" className={buttonStyles({ variant: "secondary" })}>Add an account</Link></div> : undefined} />
     );
   }
+  const trouble = connections.filter((c) => c.status !== "ok");
   const current = accounts.find((a) => a.account_id === sp.account) ?? accounts.find((a) => a.for_review > 0) ?? accounts[0];
   const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as FeedTab) : "for_review";
   const q = sp.q?.trim().slice(0, 100) || null;
@@ -55,6 +57,12 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {trouble.length > 0 && (
+        <Banner tone="warning" title={trouble.length === 1 ? `${trouble[0].institution_name} needs attention` : `${trouble.length} bank connections need attention`}
+          action={<Link href="/banking/connections" className={buttonStyles({ variant: "secondary", size: "sm" })}>Bank connections</Link>}>
+          New transactions aren’t coming in until it’s fixed. Usually you just need to sign in to the bank again.
+        </Banner>
+      )}
       <ul aria-label="Accounts" className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
         {accounts.map((a) => {
           const on = a.account_id === current.account_id;
@@ -65,7 +73,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
                 <span className="truncate font-semibold" title={a.name}>{a.name}</span>
                 <span className="flex justify-between gap-2 text-muted"><span>{a.account_type === "credit_card" ? "Owed, per the bank" : "Bank balance"}</span>{a.bank_cents == null ? <span>—</span> : <Amount cents={a.bank_cents} />}</span>
                 <span className="flex justify-between gap-2 text-muted"><span>In your books</span><Amount cents={a.book_cents} /></span>
-                <span className={cn("mt-1 font-semibold", a.for_review ? "text-accent" : "text-muted")}>{a.for_review ? `${a.for_review} to review` : a.bank_account_id ? "All reviewed" : "Nothing imported yet"}</span>
+                <span className={cn("mt-1 font-semibold", a.for_review ? "text-accent" : "text-muted")}>{a.for_review ? `${a.for_review} to review` : a.connected ? "Connected · all reviewed" : a.bank_account_id ? "All reviewed" : "Nothing imported yet"}</span>
               </Link>
             </li>
           );
@@ -99,7 +107,9 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
         q ? (
           <EmptyState title="No lines match" body="Try part of the description, or the amount without the sign." action={<Link href={href({ q: null })} className={buttonStyles({ variant: "secondary" })}>Show all</Link>} />
         ) : tab === "for_review" ? (
-          current.bank_account_id ? (
+          current.connected ? (
+            <EmptyState icon={<Landmark />} title="All caught up" body="Every line from your bank is in your books. New ones arrive here on their own as they clear." />
+          ) : current.bank_account_id ? (
             <EmptyState icon={<Landmark />} title="All caught up" body="Every bank line is in your books. Upload the next statement whenever you’re ready; nothing is added until you say so."
               action={canWrite ? <Link href={`/banking/upload?account=${current.account_id}`} className={buttonStyles({ variant: "secondary" })}>Upload a statement</Link> : undefined} />
           ) : (
@@ -122,7 +132,7 @@ export default function BankingPage({ searchParams }: { searchParams: SP }) {
       <PageHeader
         title="Banking"
         description="Bring in your bank's transactions and file each one in your books"
-        actions={<><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
+        actions={<><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Bank connections</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
       />
       <PageBody><Suspense fallback={<TableSkeleton />}><Loaded searchParams={searchParams} /></Suspense></PageBody>
     </>

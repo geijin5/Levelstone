@@ -1,3 +1,5 @@
+> **2026-12-05:** Levelstone is completely free. The built page (`app/src/app/welcome/page.tsx`) now says "Free. No card needed.", shows one $0 card in Pricing, and answers "Is it really free?", bank connections and card payments in the FAQ. The plan prices below are out of date and kept only as the first draft.
+
 # Landing page
 
 **Free beta first (decided 2026-12-05).** The page invites people to join the free beta. Prices are shown as what comes after it, with the promise of 30 days' email notice and a choice before any charge. The trial wording below was the pre-beta plan; the page now says "Join the free beta" and "Free during the beta. No card needed.", and the FAQ has "What happens when the beta ends?" and "How do I leave?" in place of the price-rise and cancel questions. The footer links to `/privacy` and `/terms`.

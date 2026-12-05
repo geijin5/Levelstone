@@ -8,6 +8,8 @@ import { hashPassword, verifyPassword, PASSWORD_MAX, PASSWORD_MIN } from "./pass
 import { hashToken, looksLikeToken, newToken } from "./tokens";
 import { hit, LIMITS } from "./rate-limit";
 import { removeFile } from "@/lib/storage/files";
+import { plaid, type PlaidApi } from "@/lib/banking/plaid";
+import { tokensOf } from "@/lib/services/bank-connections";
 
 /**
  * Accounts and sessions. Every function takes the owner connection (these tables have no RLS
@@ -256,7 +258,7 @@ export async function deletionPlan(db: Queryable, userId: string): Promise<Delet
  * their audit trail and closed periods); shared books stay with the other members.
  * Refuses if the user is the last admin of a shared company.
  */
-export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: string): Promise<void> {
+export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: string, bank: Pick<PlaidApi, "removeItem"> = plaid): Promise<void> {
   await hit(ctx.db, LIMITS.passwordCheckPerUser(user.id));
   const row = (await ctx.db.query<{ password_hash: string | null }>(`select password_hash from app_auth.users where id = $1`, [user.id])).rows[0];
   if (!(await verifyPassword(password, row?.password_hash))) throw new UserError("That password isn't right", "password");
@@ -265,6 +267,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
     throw new UserError(`You're the only admin of ${plan.blocked.map((c) => c.name).join(", ")}. Make someone else an admin there first.`);
   }
   let files: string[] = [];
+  let bankTokens: string[] = [];
   await ctx.db.transaction(async (tx) => {
     // the uploaded files live outside the database, so the cascade can't reach them: note their
     // paths in this same snapshot, and remove them once the rows are gone for good (BUG-036)
@@ -273,6 +276,8 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
         `select storage_path from attachments where company_id = any($1::uuid[])`,
         [plan.erase.map((c) => c.id)],
       )).rows.map((r) => r.storage_path);
+      // the same for bank connections: Plaid keeps reading the bank until the item is removed there
+      bankTokens = await tokensOf(tx, plan.erase.map((c) => c.id));
     }
     for (const c of plan.erase) {
       // let the cascade through the ledger's guards, for this company only, for this DB transaction only
@@ -289,6 +294,8 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
   });
   const failed = (await Promise.all(files.map((f) => removeFile(f).then(() => 0, () => 1)))).reduce<number>((n, x) => n + x, 0);
   if (failed) console.error(`account deletion: ${failed} of ${files.length} files could not be removed from storage`);
+  const unlinked = (await Promise.all(bankTokens.map((t) => bank.removeItem(t).then(() => 0, () => 1)))).reduce<number>((n, x) => n + x, 0);
+  if (unlinked) console.error(`account deletion: ${unlinked} of ${bankTokens.length} bank connections could not be removed at Plaid`);
   await sendAuthEmail(ctx.db, { userId: null, to: user.email, template: "account_deleted", vars: {} }, ctx.transport).catch(() => {});
 }
 

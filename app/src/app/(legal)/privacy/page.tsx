@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <ul>
         <li>We keep what you put in your books, so we can show it back to you. That’s the whole business.</li>
         <li>We don’t sell your data, show ads, or use advertising or cross-site tracking cookies.</li>
-        <li>The only cookie keeps you signed in.</li>
+        <li>Our only cookie keeps you signed in. Plaid’s bank window and Stripe’s payment page are run by those companies, under their own policies.</li>
         <li>Deleting your account deletes the books only you could open, including your uploaded files, straight away.</li>
       </ul>
 
@@ -30,6 +30,8 @@ export default function PrivacyPage() {
         <li><strong>Your sign-ins:</strong> a random token in a cookie on your device. On our side we keep a hash of it and the browser description your device sends (its user agent), to help spot misuse. A session ends after 30 days, when you sign out, or when you use “Sign out everywhere” on your Account page.</li>
         <li><strong>Your books:</strong> everything you enter, such as invoices, bills, bank lines and the chart of accounts, and the names, emails and addresses of your customers and vendors. Also the files you attach, and a log of who changed what, and when.</li>
         <li><strong>Bank statements you upload:</strong> the lines in them, saved as bank lines for you to review.</li>
+        <li><strong>Banks you connect:</strong> the accounts you chose to bring in (their names and last four digits), their balances, and their transactions. We also keep the access key Plaid gives us to read them, encrypted. You sign in to your bank in Plaid’s window: we never see or keep your bank password, and the connection can only read, never move money.</li>
+        <li><strong>Card payments, if you take them:</strong> the ID of your Stripe account, whether Stripe has switched it on, and for each payment its amount and status. Card details go straight to Stripe and never reach us.</li>
         <li><strong>Emails we send:</strong> which kind of email went out and whether it was delivered. Invoice emails also keep the address they went to, as part of that invoice’s history.</li>
         <li><strong>Invoice links:</strong> when your customer first opens an invoice link, we note the time, so you can see it was opened. Nothing else about them is recorded.</li>
         <li><strong>Your IP address:</strong> used to limit how often anyone can try to sign in, sign up or trigger emails. These counters are deleted within a day and aren’t stored with your account.</li>
@@ -58,7 +60,8 @@ export default function PrivacyPage() {
           <tr><td>Vercel</td><td>runs the app and its daily cleanup job</td><td>every request, including your IP address, in short-lived logs</td></tr>
           <tr><td>Supabase</td><td>our database and file storage</td><td>everything listed under “What we keep”</td></tr>
           <tr><td>Postmark</td><td>delivers email</td><td>the address and contents of each email we send</td></tr>
-          <tr><td>Stripe</td><td>not used yet. When online invoice payment and paid plans are switched on, it will take those payments</td><td>nothing today. We’ll update this row before it’s switched on</td></tr>
+          <tr><td>Stripe</td><td>takes card payments on your invoices, if you set them up, into a Stripe account that belongs to your business</td><td>your business name when you set it up; for each payment, the invoice number, the amount, and your customer’s email address so Stripe can send a receipt. Stripe gets the rest of your business details and your customers’ card details directly, under its own privacy policy</td></tr>
+          <tr><td>Plaid</td><td>connects to your bank, if you choose to</td><td>what you type into its window to sign in to your bank. It sends us the accounts and transactions you chose. Plaid’s own <a href="https://plaid.com/legal/#end-user-privacy-policy">End User Privacy Policy</a> covers what it collects</td></tr>
         </tbody>
       </table>
       <p>We’ll update this list, and email you, before adding another service that receives your data.</p>
@@ -66,7 +69,7 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li><strong>While your account exists,</strong> we keep your books, so they’re there when you come back.</li>
-        <li><strong>Delete your account</strong> (Account → Delete account) and every company only you could open is erased at once: its transactions, contacts, change log and attached files. Books you share with others stay with them; you just leave. If you’re the only admin of shared books, you’ll be asked to make someone else an admin first.</li>
+        <li><strong>Delete your account</strong> (Account → Delete account) and every company only you could open is erased at once: its transactions, contacts, change log and attached files. Its bank connections are removed at Plaid too, so Plaid stops reading your bank. Your Stripe account belongs to your business and stays open; close it in Stripe if you want to. Books you share with others stay with them; you just leave. If you’re the only admin of shared books, you’ll be asked to make someone else an admin first.</li>
         <li><strong>Backups:</strong> copies of deleted data remain in our database backups until those expire, within 30 days.</li>
         <li><strong>Short-lived records</strong> (sign-in links, reset links, sign-in attempt counters) are deleted by a daily cleanup once they expire.</li>
       </ul>
@@ -76,7 +79,7 @@ export default function PrivacyPage() {
         <li>Everything travels over HTTPS.</li>
         <li>Every request that touches your books is checked by the database itself, so one company’s rows can’t be read from another’s session.</li>
         <li>Files sit in private storage, reachable only through short-lived links made for someone allowed to see them.</li>
-        <li>Passwords and tokens are stored only as hashes.</li>
+        <li>Passwords and tokens are stored only as hashes. Bank access keys are encrypted, in a place only the server can read.</li>
       </ul>
 
       <h2>Your rights</h2>

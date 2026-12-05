@@ -20,7 +20,12 @@ async function Loaded() {
 
 async function AuditLink() {
   const { company } = await appContext();
-  return can(company.role, "read_audit") ? <Link href="/settings/audit-log" className={buttonStyles({ variant: "secondary" })}>Audit log</Link> : null;
+  return (
+    <>
+      <Link href="/settings/payments" className={buttonStyles({ variant: "secondary" })}>Card payments</Link>
+      {can(company.role, "read_audit") && <Link href="/settings/audit-log" className={buttonStyles({ variant: "secondary" })}>Audit log</Link>}
+    </>
+  );
 }
 
 export default function SettingsPage() {

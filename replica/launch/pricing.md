@@ -2,6 +2,13 @@
 
 Written 2026-12-05 by /replica-launch.
 
+> **Decision, 2026-12-05: Levelstone is completely free.** No plans, no trial, no card, and no platform
+> fee on the card payments businesses take from their customers (each business pays Stripe's own fee
+> in its own Stripe account). The landing page, listing and terms say so. Everything below is kept as
+> research in case that ever changes; the Solo and Team prices are not in use, and no Stripe products
+> or prices need creating. Running costs (hosting, database, email, Plaid per connected item) are
+> the operator's; check Plaid's pricing for your volume before opening the beta wider.
+
 ## What others charge
 
 Each page was read on **2026-12-05** through a fetcher that summarises the page, so check the figures on the page itself before you quote them anywhere. Prices change, and all four run introductory discounts.

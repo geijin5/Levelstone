@@ -236,3 +236,11 @@ Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`,
 | screen | date | status | missing | harder than expected |
 | --- | --- | --- | --- | --- |
 | beta cap (sign-up, setup) | 2026-12-05 | done | a waitlist that collects emails (today the full notice points to the support address) | the count can't happen in the app: setup runs as the signed-in user, whose row-level security hides every other company, so `create_company` (security definer) now takes the cap, takes an advisory lock and counts. The setup form never showed its general error message, so a refusal would have been invisible; it does now. The full states need a server with a cap, so `e2e/beta-full.spec.ts` starts its own on port 3520 with a fresh database; the main suite runs with `BETA_MAX_COMPANIES=none` |
+
+## Card payments and bank connections; free for everyone (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S22 Pay button, Settings → Card payments | 2026-12-05 | done | refunds, disputes, payouts and Stripe's fee posted automatically (today: by hand; the payout is a transfer from Card processor clearing) | the app serves many businesses, so one Stripe key for "your" invoices no longer fits: each business needs its own Stripe account (Connect). That opened a forgery path: any connected account could put another company's ids in a PaymentIntent's metadata, so the webhook now only trusts events from the account on file for that company |
+| S06 Bank connections (Plaid) | 2026-12-05 | done | the OAuth redirect page some banks need on a phone's browser; two-factor sign-in before real bank data | the architecture planned Supabase Vault for the token, which PGlite doesn't have: it's encrypted with the existing field key in a server-only table instead. Overlap with uploaded statements is avoided by starting the feed the day after the last uploaded line. Pending lines are skipped so nothing changes amount after it's filed |
+| landing, sign-up, terms, privacy, listing | 2026-12-05 | done | a lawyer's read of the new Card payments and Bank connections sections | "free" had to replace the beta-then-paid story everywhere it was told: landing, sign-up, terms, listing, pricing.md, launch-plan.md |

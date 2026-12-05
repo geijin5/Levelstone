@@ -4,21 +4,23 @@ Written 2026-12-05 by /replica-launch. Angle A from `fixes.md`: bookkeeping that
 
 ## Before anyone pays: the blockers
 
+**Update 2026-12-05 (later):** Levelstone is completely free, so blocker 1 is gone: there is no billing to build. Card payments on invoices (Stripe Connect, each business its own account, no platform fee) and bank connections (Plaid) are built and tested with fakes; they switch on when you add your Stripe and Plaid keys. Plan names below (Solo, Team) are only research now.
+
 **Status 2026-12-05:** going live as a free beta first. Blockers 4 (privacy and terms: drafted, waiting on a lawyer and your three LEGAL env values) and the social image (a placeholder) are in progress; blocker 1 (billing) now only has to land before the beta ends, not before it starts.
 
 Levelstone isn't ready to charge money yet. `parity.md` says "not shippable": the feature score is 70.5 against the 80 bar, though every must-have is done. These come first, in order:
 
 | # | blocker | why it blocks | skill |
 | --- | --- | --- | --- |
-| 1 | **Subscription billing**: Stripe Checkout, the Customer Portal, webhooks, one-button cancel, the renewal email (`pricing.md`) | nothing to sell without it, and the billing fixes are half the pitch | /replica-backend |
+| 1 | ~~**Subscription billing**~~ dropped 2026-12-05: Levelstone is free | — | — |
 | 2 | **Export everything** (fix 3) | the landing page promises it as "Coming", and cancelling promises 90 days to take your books with you | /replica-build |
-| 3 | **Invite people** (owner invites a teammate or accountant) | the Team plan and "your accountant free" depend on it | /replica-build |
+| 3 | **Invite people** (owner invites a teammate or accountant) | "your team and your accountant, each with their own login" depends on it | /replica-build |
 | 4 | **Privacy policy and terms**, with every processor listed (host, database, Stripe, email, analytics, error tracking) | legally required, and both stores require a policy URL | write, then a lawyer reads |
 | 5 | **The guard test for no upsells** (fix 2) | the page promises it | /replica-test |
 | 6 | **Rename the `ledger_session` cookie** | free now, costs everyone a sign-out later | one line, plus tests |
 | 7 | **The name checks marked "to run"** in `brand.md` (USPTO, EUIPO, Canada, WIPO, handles), then register `levelstone.app` | don't print a name you might have to give up | you, then a lawyer |
 | 8 | **The real logo**, app icon and social image (brief in `brand.md`) | the placeholder icon is fine for a beta, not for stores | a designer |
-| 9 | Your choice on the **price lock** (`pricing.md`) | the page currently says "60 days' notice" | you |
+| 9 | ~~Your choice on the price lock~~ not needed: free | — | — |
 
 ## A beta list, before launch
 

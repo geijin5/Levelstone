@@ -2,6 +2,7 @@ import Stripe from "stripe";
 import type { BaseDb, Db, Queryable } from "@/lib/db/core";
 import { companyToday, systemAccountId } from "@/lib/services/company";
 import { createPayment } from "@/lib/services/transactions";
+import { recordAccount } from "./connect";
 
 /**
  * Stripe → books (F05). The route hands us the raw body; we:
@@ -10,8 +11,9 @@ import { createPayment } from "@/lib/services/transactions";
  * 3. handle it in the same DB transaction that marks it processed, so a crash can't half-apply it.
  * A handler error rolls back, stores the error, and returns 500 so Stripe tries again later.
  *
- * PaymentIntents are created by the public invoice page (S22, milestone M7) with
- * metadata { company_id, invoice_id }. Anything without that metadata isn't ours and is ignored.
+ * This is a Connect endpoint: events come from the businesses' own Stripe accounts (event.account).
+ * Checkout sessions made by the Pay button (connect.ts) carry metadata { company_id, invoice_id }
+ * on their PaymentIntent. Anything without it, or from another account, isn't ours and is ignored.
  */
 export type WebhookResult = { status: number; body: string };
 
@@ -58,37 +60,47 @@ const inTx = (tx: Queryable): Db => ({ query: (s, p) => tx.query(s, p), transact
 async function handle(tx: Queryable, event: Stripe.Event): Promise<string> {
   switch (event.type) {
     case "payment_intent.succeeded":
-      return paymentSucceeded(tx, event.data.object);
+      return paymentSucceeded(tx, event.data.object, event.account);
     case "payment_intent.processing":
-      return setStatus(tx, event.data.object, "processing");
+      return setStatus(tx, event.data.object, event.account, "processing");
     case "payment_intent.payment_failed":
-      return setStatus(tx, event.data.object, "failed");
+      return setStatus(tx, event.data.object, event.account, "failed");
+    case "account.updated":
+      return (await recordAccount(tx, event.data.object)) ? "account updated" : "ignored: not one of our accounts";
     default:
-      // charge.refunded and payout.paid arrive with M7 (refunds, payout → bank deposit matching)
+      // refunds and payouts: the business sees them in its own Stripe dashboard; payouts arrive in
+      // the bank feed, where they're filed as a transfer from Card processor clearing
       return `ignored ${event.type}`;
   }
 }
 
-function ours(pi: Stripe.PaymentIntent): { companyId: string; invoiceId: string } | null {
+/**
+ * Whose invoice this is, and only if the event came from that business's own Stripe account. The
+ * metadata alone isn't proof: anyone with a connected account could put another company's ids in
+ * it, so the account the event came from must be the one on file for that company.
+ */
+async function ours(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined): Promise<{ companyId: string; invoiceId: string } | null> {
   const { company_id, invoice_id } = pi.metadata ?? {};
-  return UUID.test(company_id ?? "") && UUID.test(invoice_id ?? "") ? { companyId: company_id!, invoiceId: invoice_id! } : null;
+  if (!account || !UUID.test(company_id ?? "") || !UUID.test(invoice_id ?? "")) return null;
+  const owner = (await tx.query(`select 1 from payment_accounts where company_id = $1 and stripe_account_id = $2`, [company_id, account])).rows[0];
+  return owner ? { companyId: company_id!, invoiceId: invoice_id! } : null;
 }
 
-async function setStatus(tx: Queryable, pi: Stripe.PaymentIntent, status: "processing" | "failed"): Promise<string> {
-  const ref = ours(pi);
+async function setStatus(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined, status: "processing" | "failed"): Promise<string> {
+  const ref = await ours(tx, pi, account);
   if (!ref) return "ignored: not one of our invoices";
   await tx.query(
-    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, amount_cents, status)
-     select $1, t.id, $3, $4, $5 from transactions t where t.id = $2 and t.company_id = $1 and t.txn_type = 'invoice'
+    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, amount_cents, status, stripe_account_id)
+     select $1, t.id, $3, $4, $5, $6 from transactions t where t.id = $2 and t.company_id = $1 and t.txn_type = 'invoice'
      on conflict (stripe_payment_intent_id) do update set status = excluded.status
        where online_payments.status not in ('succeeded', 'refunded')`,
-    [ref.companyId, ref.invoiceId, pi.id, pi.amount, status],
+    [ref.companyId, ref.invoiceId, pi.id, pi.amount, status, account],
   );
   return `payment ${status}`;
 }
 
-async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent): Promise<string> {
-  const ref = ours(pi);
+async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined): Promise<string> {
+  const ref = await ours(tx, pi, account);
   if (!ref) return "ignored: not one of our invoices";
   const inv = (await tx.query<{ contact_id: string; balance_cents: number; home_currency: string; timezone: string }>(
     `select t.contact_id, t.balance_cents, c.home_currency, c.timezone
@@ -118,10 +130,10 @@ async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent): Promis
     applications: [{ invoiceId: ref.invoiceId, amountCents: Math.min(amount, inv.balance_cents) }],
   });
   await tx.query(
-    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, amount_cents, status, payment_transaction_id)
-     values ($1, $2, $3, $4, 'succeeded', $5)
+    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, amount_cents, status, payment_transaction_id, stripe_account_id)
+     values ($1, $2, $3, $4, 'succeeded', $5, $6)
      on conflict (stripe_payment_intent_id) do update set status = 'succeeded', amount_cents = excluded.amount_cents, payment_transaction_id = excluded.payment_transaction_id`,
-    [ref.companyId, ref.invoiceId, pi.id, amount, paymentId],
+    [ref.companyId, ref.invoiceId, pi.id, amount, paymentId, account],
   );
   return "payment recorded";
 }

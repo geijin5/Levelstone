@@ -5,6 +5,8 @@ import { Download } from "lucide-react";
 import { getBaseDb } from "@/lib/db/client";
 import { currentUser } from "@/lib/auth/session";
 import { docByToken, fmtAddress, markViewed } from "@/lib/services/sales";
+import { payableAccount, pendingOnline } from "@/lib/payments/connect";
+import { PayButton } from "./pay-button";
 import { Amount, Banner, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate, formatMoney } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -12,11 +14,13 @@ export const metadata: Metadata = { title: "Invoice", robots: { index: false, fo
 /**
  * S22: what the customer sees from the email link. No login: the link's token is the key, and
  * only its hash is stored. The first open by someone outside the books marks the invoice Viewed.
- * Paying online arrives in M7; until then the page says how to pay.
+ * If the business has set up card payments, a Pay button sends the customer to Stripe Checkout on
+ * the business's own Stripe account; otherwise the page says how to pay.
  */
-async function CustomerView({ params }: { params: Promise<{ token: string }> }) {
+async function CustomerView({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ paid?: string }> }) {
   await connection(); // per request, never prerendered: it reads the clock, cookies and the database
   const { token } = await params;
+  const justPaid = (await searchParams).paid === "1";
   const base = await getBaseDb();
   const d = await docByToken(base, token);
   if (!d) {
@@ -33,10 +37,15 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
   if (!isMember && !d.voided) await markViewed(base, d.id);
 
   const paid = d.balance_cents === 0 && d.total_cents > 0;
+  const [payable, onTheWay] = await Promise.all([payableAccount(base, d), pendingOnline(base, d.id)]);
   const overdue = !d.voided && !paid && d.due_date != null && d.due_date < d.today; // "today" where the business is, from the database
   return (
     <article className="mx-auto flex max-w-3xl flex-col gap-6" aria-labelledby="inv-title">
       {isMember && <Banner tone="info" title="You're previewing this as the sender">Opening it while signed in to these books doesn’t mark it as viewed.</Banner>}
+      {justPaid && !d.voided && (paid
+        ? <Banner tone="success" title="Thank you, it’s paid">{d.company} has your payment. Stripe emails you a receipt.</Banner>
+        : <Banner tone="success" title="Thank you, your payment is going through">It can take a moment to show here, or a few business days for a bank payment. There’s no need to pay again.</Banner>)}
+      {!justPaid && onTheWay > 0 && !paid && <Banner tone="info" title="A payment is on its way">A bank payment of {formatMoney(onTheWay)} is being processed. It can take a few business days to arrive.</Banner>}
       {d.voided && <Banner tone="warning" title="This invoice was cancelled">Nothing is owed on it. If that’s a surprise, contact {d.company}.</Banner>}
 
       <section className="rounded-lg border border-border bg-bg p-6 shadow-card sm:p-8">
@@ -63,9 +72,12 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
             <p className="num text-display font-bold">{formatMoney(d.voided ? 0 : d.balance_cents)}</p>
             {!paid && !d.voided && d.due_date && <p className="text-sm text-muted">Due {formatDate(d.due_date)}{d.terms ? ` · ${d.terms}` : ""}</p>}
           </div>
-          <a href={`/pay/${token}/pdf`} className={buttonStyles({ variant: "secondary" })} download>
-            <Download aria-hidden className="size-4" />Download PDF
-          </a>
+          <div className="flex flex-wrap items-start gap-3">
+            <a href={`/pay/${token}/pdf`} className={buttonStyles({ variant: "secondary" })} download>
+              <Download aria-hidden className="size-4" />Download PDF
+            </a>
+            {payable && !paid && onTheWay === 0 && !justPaid && <PayButton token={token} amount={formatMoney(d.balance_cents)} />}
+          </div>
         </div>
 
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
@@ -112,7 +124,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
         {d.customer_memo && <p className="mt-6 whitespace-pre-wrap wrap-anywhere text-sm">{d.customer_memo}</p>}
       </section>
 
-      {!paid && !d.voided && (
+      {!paid && !d.voided && !payable && (
         <p className="text-center text-sm text-muted">
           To pay, use the payment details {d.company} gave you{d.company_email ? <>, or write to {d.company_email}</> : null}. Online payment isn’t switched on for this invoice.
         </p>
@@ -121,7 +133,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
   );
 }
 
-export default function PayPage(props: { params: Promise<{ token: string }> }) {
+export default function PayPage(props: { params: Promise<{ token: string }>; searchParams: Promise<{ paid?: string }> }) {
   return (
     <div className="min-h-dvh bg-surface">
       <main id="main" className="px-4 py-8 sm:py-12">

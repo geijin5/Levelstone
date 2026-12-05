@@ -9,15 +9,17 @@ test.describe("LG legal pages and the social image", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeVisible();
     await expect(page.getByText("Draft for legal review")).toBeVisible();
     const table = page.getByRole("table");
-    for (const name of ["Vercel", "Supabase", "Postmark", "Stripe"]) await expect(table.getByRole("cell", { name, exact: true })).toBeVisible();
+    for (const name of ["Vercel", "Supabase", "Postmark", "Stripe", "Plaid"]) await expect(table.getByRole("cell", { name, exact: true })).toBeVisible();
     await expectAccessible(page);
   });
 
-  test("LG-2 the terms are public and say the beta is free", async ({ page }) => {
+  test("LG-2 the terms are public, say it's free, and cover card payments and bank connections", async ({ page }) => {
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 1, name: "Terms" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "The beta" })).toBeVisible();
-    await expect(page.getByText(/won’t be charged during the beta/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Free", exact: true })).toBeVisible();
+    await expect(page.getByText(/There’s no paid plan, and we take no cut/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Card payments" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bank connections" })).toBeVisible();
     await expectAccessible(page);
   });
 

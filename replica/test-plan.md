@@ -48,12 +48,18 @@ Run: `cd app && npm run test:e2e` (builds, seeds a fresh database with two users
 | id | case | how |
 | --- | --- | --- |
 | F01-H1 | Setup creates the company with a starter chart of accounts | auto |
-| F01-H2 | Connect a bank (Plaid Link) | blocked (M7) |
+| F01-H2 | Connect a bank: token encrypted and unreadable when signed in, new or existing account per Plaid account, wrong kind or already-connected refused and the item removed at Plaid | unit (fake Plaid); manual in Plaid sandbox (`user_good` / `pass_good`) |
+| F01-H3 | Sync: posted lines only, signs flipped to ours, start date respected, pages followed, balances, cursor; modified/removed while under review; mid-pagination restart | unit |
+| F01-E4 | Bank needs signing in again: banner in Banking, status and "Sign in again" on Bank connections; daily job skips it | unit + e2e OM-4 |
+| F01-E5 | Disconnect asks first (Cancel focused), removes at Plaid, keeps lines | unit + e2e OM-5 |
+| F01-E6 | Plaid webhook: signature, body hash, age, `alg` checked; codes set the status | unit |
+| F01-E7 | Keys not set: Bank connections points to statement upload | e2e OO-2 |
+| F01-N2 | Reports-only role can't connect; second company sees no connections | unit |
 | F01-E1 | Empty name refused; 66-char name with emoji and accents kept exactly, fits 390px | auto |
 | F01-E2 | Double click Create my books: one company | auto |
 | F01-E3 | Refresh mid-setup: still on setup, still signed in | auto |
 | F01-A11Y | 390px, Enter submits | auto |
-| F01-N1 | Bank login fails / user cancels Link | blocked (M7) |
+| F01-N1 | Bank login fails / user cancels Link | manual in Plaid sandbox (`user_bad`); the dialog shows Plaid's message |
 
 ## F02 Review a bank line (S05)
 
@@ -146,10 +152,14 @@ Specs: `e2e/m5-banking.spec.ts` (M5-*), `e2e/m5-edges.spec.ts` (F02-*, F03-*, S0
 
 | id | case | how |
 | --- | --- | --- |
-| F05-H1 | Pay page with Stripe test card `4242…`; invoice paid, money in clearing | blocked (M7 pay page); webhook half is unit-tested |
+| F05-H1 | Pay page with Stripe test card `4242…`; invoice paid, money in clearing | Pay button and Checkout session: e2e OM-1 + unit (fake Stripe: amount from the database, on the business's account, no fee); webhook: unit; end to end: manual in Stripe test mode |
+| F05-H2 | Admin sets up card payments: one Stripe account per company, onboarding link, status; Pay button switch hides the button | unit + e2e OM-3 |
+| F05-E2 | Back from Checkout: thanks, no second Pay button; a bank payment on its way blocks another | e2e OM-2 + unit |
+| F05-N4 | A payment naming our invoice from another Stripe account, or from the platform: ignored | unit |
+| F05-N5 | Keys not set, or a reports-only role: no setup button | e2e OO-1, OO-3 |
 | F05-N1 | Unsigned or badly signed webhook: 400 | auto |
 | F05-E1 | Signed event for an unknown invoice is ignored; replay answers "duplicate" | auto |
-| F05-N2 | Card declined `4000 0000 0000 0002`: invoice stays open, customer sees why | blocked (M7) |
+| F05-N2 | Card declined `4000 0000 0000 0002`: invoice stays open, customer sees why | manual: Stripe Checkout shows the decline on its own page; nothing is recorded |
 | F05-N3 | `payment_failed` / `processing` update the online payment | unit |
 | CRON-N1 | Cleanup job needs its secret | auto |
 

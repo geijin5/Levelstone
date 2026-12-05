@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 const FIXES: { title: string; body: string; coming?: boolean }[] = [
   { title: "Nothing happens without you.", body: "No automatic emails, reminders or changes to your books. Every save tells you what changed, and what didn’t." },
-  { title: "No ads, no upgrade popups.", body: "Every feature is in every plan, so there’s nothing to sell you once you’re in." },
+  { title: "Free, with nothing to upgrade to.", body: "Every feature, for everyone, at no cost. No ads, no upgrade popups, and no cut of what your customers pay you." },
   { title: "Receipts that stay attached.", body: "Add files to any invoice, bill, expense, payment or journal entry. On invoices, bills and expenses you can add them while you’re still filling in the form." },
   { title: "A record you can follow.", body: "An audit log of every change, voids that keep the record, and a closing date with a password so last year stays put." },
   { title: "Export everything in one download.", body: "Your books are yours. Take all of it, any time, in files any accountant can open.", coming: true },
@@ -25,8 +25,8 @@ const FIXES: { title: string; body: string; coming?: boolean }[] = [
 ];
 
 const STEPS = [
-  { title: "Bring in your bank lines", body: "Upload a statement as CSV, OFX, QFX or .qbo. Each line waits for you, unless a rule you made files it." },
-  { title: "Send invoices, enter bills", body: "Attach receipts as you go. Nothing goes to a customer until you press Send." },
+  { title: "Bring in your bank lines", body: "Connect your bank, or upload a statement as CSV, OFX, QFX or .qbo. Each line waits for you, unless a rule you made files it." },
+  { title: "Send invoices, get paid by card", body: "Customers pay from the invoice link, into your own Stripe account, and the payment lands in your books. Nothing goes to a customer until you press Send." },
   { title: "Reconcile and read your reports", body: "Profit and loss, balance sheet, aging and the ledger, on cash or accrual, exported to CSV." },
 ];
 
@@ -35,24 +35,28 @@ const PARITY = [
   "Payments and bank deposits",
   "Bills, and paying several at once",
   "Expenses, checks and card charges",
-  "Bank statement upload, with rules and matching",
+  "Bank connections, or statement upload, with rules and matching",
+  "Card payments on invoices, through your own Stripe account",
   "Reconciliation",
   "Journal entries",
   "P&L, balance sheet, aging, ledger and trial balance",
   "Roles from owner to reports-only, and your accountant",
 ];
 
-const PLANS = [
-  { name: "Solo", who: "One owner doing their own books", month: "$15", year: "$150", users: "1 user, plus your accountant" },
-  { name: "Team", who: "A small business with a few people in the books", month: "$35", year: "$350", users: "Up to 5 users, plus your accountant" },
+const INCLUDED = [
+  "Every feature, with no limits on invoices or customers",
+  "Your team and your accountant, each with their own login",
+  "Bank connections and statement upload",
+  "Card payments on invoices: Stripe’s usual processing fee goes to Stripe, and we add nothing",
 ];
 
 const FAQ: { q: string; a: string }[] = [
   { q: "Can I bring my books over from the software I use now?", a: "Bank statements, yes: CSV, OFX, QFX or .qbo. Customers, vendors, products and your chart of accounts go in by hand for now; a CSV import is coming. For older history, start from a date with opening balances for what customers and vendors owe." },
   { q: "Is there a phone app?", a: "Not yet. Levelstone works in your phone’s browser and is laid out for a phone screen." },
-  { q: "Does it connect to my bank automatically?", a: "Not yet. Download a statement from your bank’s website and upload it. A direct connection is planned." },
-  { q: "Can my accountant get in?", a: "Yes, on every plan, at no extra cost. The accountant role is built; inviting people from inside the app is coming before launch." },
-  { q: "What happens when the beta ends?", a: "We’ll email you at least 30 days before, with the price and the date. You choose then whether to pay. If you don’t, nothing is charged, and your books stay readable for at least 90 days so you can take a full copy." },
+  { q: "Does it connect to my bank automatically?", a: "Yes, for most US banks and credit cards. You sign in to your bank in a window run by Plaid, so your bank password never reaches us, and the connection can only read. New transactions wait for your review. You can still upload statements instead." },
+  { q: "Can my customers pay invoices by card?", a: "Yes. Set up your own Stripe account from Settings, and every invoice link gets a Pay button. The money goes to your Stripe account and on to your bank; Stripe charges its usual fee, and we take nothing. Each payment is recorded against its invoice for you." },
+  { q: "Can my accountant get in?", a: "Yes, at no cost. The accountant role is built; inviting people from inside the app is coming before launch." },
+  { q: "Is it really free?", a: "Yes. There’s no paid plan and no card needed. If that ever changed, we’d email you at least 30 days ahead, and nothing would be charged without your agreement." },
   { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: download any report as CSV, or ask us for a full copy of your books. A one-click export is coming." },
   { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is planned." },
 ];
@@ -86,7 +90,7 @@ export default function Welcome() {
             </p>
             <div className="mt-6 flex flex-col items-start gap-2">
               <Link href="/sign-up" className={cta}>Join the free beta</Link>
-              <p className="text-sm text-muted">Free during the beta. No card needed.</p>
+              <p className="text-sm text-muted">Free. No card needed.</p>
             </div>
           </div>
           <div className="mt-10 overflow-hidden rounded-lg border border-border shadow-card">
@@ -150,20 +154,15 @@ export default function Welcome() {
         {/* 5. Pricing */}
         <section aria-labelledby="pricing" className="mx-auto max-w-content-max px-4 py-12 sm:px-6">
           <h2 id="pricing" className="text-xl">Pricing</h2>
-          <p className="mt-2 text-muted">Free during the beta, with no card needed. After it, two plans at these prices. Every feature is in both. Pay yearly and get 12 months for the price of 10.</p>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {PLANS.map((p) => (
-              <div key={p.name} className="flex flex-col rounded-lg border border-border p-6">
-                <h3 className="text-lg">{p.name}</h3>
-                <p className="text-sm text-muted">{p.who}</p>
-                <p className="mt-4"><span className="text-display">{p.month}</span> <span className="text-muted">a month</span></p>
-                <p className="text-sm text-muted">or {p.year} a year</p>
-                <p className="mt-4 text-sm">{p.users}</p>
-              </div>
-            ))}
+          <div className="mt-6 max-w-xl rounded-lg border border-border p-6">
+            <h3 className="text-lg">Free</h3>
+            <p className="mt-2"><span className="text-display">$0</span> <span className="text-muted">for everyone</span></p>
+            <ul className="mt-4 flex flex-col gap-2 text-sm">
+              {INCLUDED.map((i) => <li key={i} className="border-l-2 border-accent pl-3">{i}</li>)}
+            </ul>
           </div>
           <p className="mt-4 text-sm text-muted">
-            Before the beta ends, we’ll email you the date at least 30 days ahead, and you choose then whether to pay. Nothing is charged unless you do. There’s no introductory discount: the price you see is the price you pay, and any later rise comes with at least 60 days’ notice by email. Prices are in US dollars and don’t include sales tax.
+            No trial that runs out, no plan to upgrade to, no card needed. We’re in beta and keeping it small for now, so places are limited.
           </p>
         </section>
 
