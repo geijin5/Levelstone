@@ -77,7 +77,7 @@ async function SalesList({ searchParams }: { searchParams: SP }) {
         filtered ? (
           <EmptyState title="Nothing matches this filter" body="Try another filter, or show everything." action={<Link href="/sales" className={buttonStyles({ variant: "secondary" })}>Show all sales</Link>} />
         ) : (
-          <EmptyState icon={<Receipt />} title="No sales yet" body="Your invoices and the payments you receive show up here." action={<Link href="/sales/invoices/new" className={buttonStyles()}>Create an invoice</Link>} />
+          <EmptyState icon={<Receipt />} title="No sales yet" body="Invoices you create and payments you record land here, newest first. Nothing goes to a customer until you send it." action={<Link href="/sales/invoices/new" className={buttonStyles()}>Create an invoice</Link>} />
         )
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">

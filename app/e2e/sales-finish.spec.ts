@@ -71,7 +71,7 @@ test.describe("sales finishing", () => {
     await expect(label(page, "Line 1 quantity")).toHaveValue("2");
     await page.getByRole("button", { name: "Finish invoice" }).click();
     await page.waitForURL(`/sales/invoices/${id}?saved=1`);
-    await expect(seen(page, /It’s in your books now/)).toBeVisible();
+    await expect(seen(page, /It’s in your books, and reports include it/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Send/ })).toBeVisible();
     await page.goto(`/sales/customers/${cid}`);
     await expect(seen(page, "$250.00").first()).toBeVisible();

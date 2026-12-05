@@ -23,7 +23,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   const canWrite = can(company.role, "write");
   if (accounts.length === 0) {
     return (
-      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Add the accounts your business banks with, then upload their statements here."
+      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Add the accounts your business banks with, then upload a statement. Lines wait for your review, unless a rule you made adds them."
         action={canWrite ? <Link href="/accounting/accounts/new" className={buttonStyles()}>Add an account</Link> : undefined} />
     );
   }
@@ -100,7 +100,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
           <EmptyState title="No lines match" body="Try part of the description, or the amount without the sign." action={<Link href={href({ q: null })} className={buttonStyles({ variant: "secondary" })}>Show all</Link>} />
         ) : tab === "for_review" ? (
           current.bank_account_id ? (
-            <EmptyState icon={<Landmark />} title="You're all caught up" body="Every line from the bank is in your books. Upload the next statement when it's ready."
+            <EmptyState icon={<Landmark />} title="All caught up" body="Every bank line is in your books. Upload the next statement whenever you’re ready; nothing is added until you say so."
               action={canWrite ? <Link href={`/banking/upload?account=${current.account_id}`} className={buttonStyles({ variant: "secondary" })}>Upload a statement</Link> : undefined} />
           ) : (
             <EmptyState icon={<Upload />} title={`Nothing imported for ${current.name} yet`} body="Download a statement from your bank's website (CSV, QFX or OFX) and upload it. Each line then waits here for you to file it."

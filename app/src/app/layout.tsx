@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import { APP_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: { default: "Ledger", template: "%s · Ledger" },
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: "Bookkeeping for your business",
 };
 

@@ -10,7 +10,7 @@ export default function SignUpPage() {
   return (
     <Suspense fallback={<CardSkeleton />}>
       <SignedOutOnly>
-        <AuthCard title="Create your account" intro="Free while you try it. We'll email you a link to confirm your address.">
+        <AuthCard title="Create your account" intro="Free while you try it. We’ll send one email to confirm it’s you. After that, you only get the emails you ask for, plus a note if your password changes.">
           <SignUpForm />
         </AuthCard>
       </SignedOutOnly>

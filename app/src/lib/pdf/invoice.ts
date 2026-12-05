@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { cutWord, embedFonts, measure, textRuns, type Fonts } from "./fonts";
+import { APP_NAME } from "@/lib/brand";
 
 /** what a sales document PDF shows; built by the caller from the transaction (and the company) */
 export type DocPdf = {
@@ -50,7 +51,7 @@ const allText = (v: unknown): string =>
 export async function renderDocPdf(d: DocPdf): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${d.kind}${d.number ? ` ${d.number}` : ""} from ${d.company.name}`);
-  pdf.setProducer("Ledger");
+  pdf.setProducer(APP_NAME);
   const fonts = await embedFonts(pdf, allText(d));
   const { regular, bold } = fonts;
   const W = 612, H = 792, M = 48; // US Letter, 2/3 inch margins

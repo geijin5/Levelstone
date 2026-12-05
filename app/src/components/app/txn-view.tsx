@@ -97,7 +97,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
-        {saved && !draft && <Banner tone="success" title={`${title} saved`}>It’s in your books now. Reports already include it.</Banner>}
+        {saved && !draft && <Banner tone="success" title={`${title} saved`}>It’s in your books, and reports include it. Nothing was sent to anyone.</Banner>}
         {draft && (
           <Banner tone={saved ? "success" : "info"} title={saved ? `Draft ${title.toLowerCase()} saved` : "This invoice is a draft"}>
             It isn’t in your books yet: no report or balance counts it, and it can’t be sent. Choose Finish draft when it’s ready.

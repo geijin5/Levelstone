@@ -1,0 +1,8 @@
+{
+  "name": "Levelstone",
+  "avoid": ["QuickBooks", "Quick Books", "Intuit", "QBO Online"],
+  "domains": ["quickbooks.com", "quickbooks.intuit.com", "intuit.com"],
+  "colors": ["#2ca01c", "#0077c5"],
+  "palette": {"accent": "#5b3a8f", "accent-hover": "#482d73", "accent-subtle": "#f4f0fa"},
+  "_notes": "avoid/domains/colors are the original's, for sweep.py, listing.py and replica-deploy. Colours are the widely published values; verify against the original's own media kit. QBO alone is not listed: .qbo is a bank file extension Levelstone reads."
+}

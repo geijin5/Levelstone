@@ -19,7 +19,7 @@ function fail(e: unknown, email?: string): FormState {
   if (e instanceof UserError) return { error: e.message, field: e.field, email };
   if (e instanceof ZodError) return { error: e.issues[0].message, email };
   console.error(e);
-  return { error: "Something went wrong on our side. Try again in a minute.", email };
+  return { error: "That one’s on us, not you. Try again in a minute.", email };
 }
 
 export async function signUpAction(_: FormState, f: FormData): Promise<FormState> {

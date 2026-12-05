@@ -96,7 +96,7 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
           </Field>
           <div className="flex flex-col gap-2">
             <FileDrop accept={STATEMENT_ACCEPT} maxBytes={MAX_STATEMENT_BYTES} onFiles={onFiles} label="Drop a statement here or browse"
-              hint="CSV, QFX, OFX or QBO, up to 3 MB" error={error?.field === "file" ? error.message : undefined} />
+              hint="CSV, QFX, OFX or .qbo, up to 3 MB" error={error?.field === "file" ? error.message : undefined} />
             {file && (
               <p className="text-sm" role="status">
                 <span className="font-semibold wrap-anywhere">{file.name}</span>

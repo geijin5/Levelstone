@@ -33,7 +33,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
 export default function UploadPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Upload a bank statement" description="CSV, QFX, OFX or QBO, downloaded from your bank's website" />
+      <PageHeader title="Upload a bank statement" description="CSV, QFX, OFX or .qbo, downloaded from your bank's website" />
       <PageBody>
         <Suspense fallback={<div role="status" aria-busy="true" aria-label="Loading" className="h-96 animate-pulse rounded-lg bg-surface" />}><Loaded searchParams={searchParams} /></Suspense>
       </PageBody>

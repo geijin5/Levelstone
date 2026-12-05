@@ -67,10 +67,10 @@ export function TxnActions({ id, label, voided, afterDelete, draft = false }: { 
           <div className="flex flex-col gap-3">
             <p>
               {mode === "void"
-                ? "Its amounts come out of your books and reports. The record stays, marked void, so the number isn't reused."
+                ? "Its amounts come out of your books and reports. The record stays, marked void, so nothing quietly disappears and the number isn't reused."
                 : "It's removed from your books and reports for good. The audit log keeps a copy of what it was."}
             </p>
-            {error && error.field !== "closingPassword" && <Banner tone="danger" title="Not changed">{error.message}</Banner>}
+            {error && error.field !== "closingPassword" && <Banner tone="danger" title="Nothing changed">{error.message}</Banner>}
             {needsPassword && (
               <Field label="Closing password" error={error?.field === "closingPassword" ? error.message : undefined}>
                 <Input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") confirm(); }} />

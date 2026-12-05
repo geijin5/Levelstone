@@ -1,4 +1,4 @@
--- schema.sql: first migration for the bookkeeping clone (rebuild of QuickBooks Online's core features)
+-- schema.sql: first migration for Levelstone's books (see replica/architecture.md)
 -- Target: Postgres 15+ on Supabase. Generated from replica/recon.md (entities) and replica/features.csv.
 --
 -- Conventions

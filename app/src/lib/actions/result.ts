@@ -15,5 +15,5 @@ export function toResult(e: unknown): ActionResult<never> {
     return { ok: false, message: i.message, field: i.path.join(".") || undefined };
   }
   console.error(e);
-  return { ok: false, message: "Something went wrong saving this. Nothing was recorded. Try again." };
+  return { ok: false, message: "That didn’t save, and nothing in your books changed. It’s safe to try again." };
 }

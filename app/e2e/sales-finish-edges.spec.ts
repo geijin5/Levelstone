@@ -90,7 +90,7 @@ test.describe("sales finishing: edges", () => {
     await expect(button).toBeFocused();
     await page.keyboard.press("Enter");
     await page.waitForURL(`/sales/invoices/${id}?saved=1`);
-    await expect(seen(page, /It’s in your books now/)).toBeVisible();
+    await expect(seen(page, /It’s in your books, and reports include it/)).toBeVisible();
   });
 
   test("SF-E5 the session ends before Save draft: sign in, nothing saved", async ({ page, context }) => {
