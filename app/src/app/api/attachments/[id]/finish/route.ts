@@ -11,7 +11,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const [{ db, companyId }, { id }] = await Promise.all([actionContext("write"), params]);
   try {
     if (!isUuid(id)) throw new UserError("That upload has expired. Try again.");
-    const body = (await req.json().catch(() => ({}))) as { transactionId?: unknown };
+    // BUG-035: a body of `null` (or a number, or text) is "nothing", not a crash
+    const raw: unknown = await req.json().catch(() => null);
+    const body = (raw && typeof raw === "object" ? raw : {}) as { transactionId?: unknown };
     const txn = body.transactionId == null || body.transactionId === "" ? null : String(body.transactionId);
     if (txn && !isUuid(txn)) throw new UserError("That transaction no longer exists");
     return NextResponse.json({ id: await finishUpload(db, companyId, id, txn) });

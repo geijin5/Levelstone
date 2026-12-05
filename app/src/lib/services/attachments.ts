@@ -13,7 +13,14 @@ import { MAX_BYTES, UNSUPPORTED, sniff } from "@/lib/util/file-kind";
 export { ACCEPT, MAX_BYTES, sniff } from "@/lib/util/file-kind";
 
 /** keep a readable name; drop path parts, control characters and quotes */
-export const cleanName = (n: string) => (n.split(/[\\/]/).pop() ?? "file").replace(/[\x00-\x1f\x7f"<>]/g, "").trim().slice(0, 200) || "file";
+/** A file's own name, without folders or control characters, at most 200 characters. A longer
+ * name is cut before its extension, so it still opens as what it is (BUG-034). */
+export const cleanName = (n: string) => {
+  const name = (n.split(/[\\/]/).pop() ?? "").replace(/[\x00-\x1f\x7f"<>]/g, "").trim() || "file";
+  if (name.length <= 200) return name;
+  const ext = name.match(/\.[A-Za-z0-9]{1,10}$/)?.[0] ?? "";
+  return name.slice(0, 200 - ext.length).trimEnd() + ext;
+};
 
 export type AttachmentRow = {
   id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string; added_on: string;
@@ -105,8 +112,9 @@ const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
  */
 export async function startUpload(db: Queryable, companyId: string, raw: { name: string; size: number; transactionId?: string | null }) {
   const size = Number(raw.size);
-  if (!Number.isSafeInteger(size) || size <= 0) throw new UserError("That file is empty");
-  if (size > MAX_BYTES) throw new UserError("That file is larger than 25 MB");
+  if (!Number.isFinite(size) || !Number.isInteger(size) || size < 0) throw new UserError("Choose a file");
+  if (size === 0) throw new UserError("That file is empty");
+  if (size > MAX_BYTES) throw new UserError("That file is larger than 25 MB"); // BUG-035: a huge size is too large, not "empty"
   if (raw.transactionId) {
     const t = await db.query(`select 1 from transactions where id = $1 and company_id = $2`, [raw.transactionId, companyId]);
     if (!t.rows.length) throw new UserError("That transaction no longer exists");
