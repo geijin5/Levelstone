@@ -6,12 +6,17 @@ import { appContext } from "@/lib/context";
 import { isIsoDate, isUuid } from "@/lib/util/periods";
 import { ACCOUNT_TYPE_LABEL } from "@/lib/services/lists";
 import { accountRegister, BALANCE_SHEET_TYPES } from "@/lib/services/accounting";
-import { Amount, Button, EmptyState, Field, Input, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate } from "@/components/ui";
+import { Amount, Button, EmptyState, Field, Input, buttonStyles, formatDate, type ComboOption } from "@/components/ui";
+import { can } from "@/lib/auth/permissions";
+import { DEBIT_NORMAL, listAccounts, listContacts } from "@/lib/services/lists";
+import type { Queryable } from "@/lib/db/core";
+import { registerEdits } from "@/lib/services/register-edit";
+import { RegisterTable } from "./register-table";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { txnHref, TYPE_LABEL } from "@/components/app/txn-view";
 
 export const metadata: Metadata = { title: "Account register" };
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string; add?: string }> };
 
 /** words for the two money columns, in the account's own terms */
 function columns(type: string): [string, string] {
@@ -22,8 +27,27 @@ function columns(type: string): [string, string] {
   return ["Increase", "Decrease"];
 }
 
+/** what an in-place row can point at: every other active account except A/R and A/P (those need a name per line), and every name */
+async function registerOptions(db: Queryable, companyId: string, accountId: string, today: string): Promise<{ accounts: ComboOption[]; payees: ComboOption[] }> {
+  const [accounts, vendors, customers] = await Promise.all([
+    listAccounts(db, companyId, { includeInactive: true }),
+    listContacts(db, companyId, { kind: "vendor", today, includeInactive: true }),
+    listContacts(db, companyId, { kind: "customer", today, includeInactive: true }),
+  ]);
+  return {
+    accounts: accounts
+      .filter((x) => x.id !== accountId && x.account_type !== "accounts_receivable" && x.account_type !== "accounts_payable")
+      .map((x) => ({ value: x.id, label: x.name, hint: x.is_active ? ACCOUNT_TYPE_LABEL[x.account_type] : "inactive" })),
+    // inactive names stay listed so a row that already has one still shows it
+    payees: [
+      ...vendors.map((v) => ({ value: v.id, label: v.display_name, group: "Vendors", hint: v.is_active ? undefined : "inactive" })),
+      ...customers.map((c) => ({ value: c.id, label: c.display_name, group: "Customers", hint: c.is_active ? undefined : "inactive" })),
+    ],
+  };
+}
+
 async function Register({ params, searchParams }: Props) {
-  const [{ db, company }, { id }, sp] = await Promise.all([appContext(), params, searchParams]);
+  const [{ db, company, today }, { id }, sp] = await Promise.all([appContext(), params, searchParams]);
   if (!isUuid(id)) return <Missing what="account" back={{ href: "/accounting/accounts", label: "Chart of accounts" }} />;
   const from = isIsoDate(sp.from) ? sp.from : undefined;
   const to = isIsoDate(sp.to) ? sp.to : undefined;
@@ -32,6 +56,12 @@ async function Register({ params, searchParams }: Props) {
   const a = reg.account;
   const [inLabel, outLabel] = columns(a.account_type);
   const balanceSheet = BALANCE_SHEET_TYPES.has(a.account_type);
+  const canWrite = can(company.role, "write");
+  const canAdd = canWrite && a.is_active && (a.account_type === "bank" || a.account_type === "credit_card");
+  const [edits, options] = await Promise.all([
+    canWrite ? registerEdits(db, company.id, a.id, [...new Set(reg.rows.map((r) => r.transaction_id))]) : Promise.resolve({}),
+    canWrite ? registerOptions(db, company.id, a.id, today) : Promise.resolve({ accounts: [], payees: [] }),
+  ]);
   return (
     <>
       <PageHeader
@@ -55,37 +85,34 @@ async function Register({ params, searchParams }: Props) {
             <Amount cents={balanceSheet ? reg.ending : reg.ending - reg.opening} className="text-xl font-bold" />
           </div>
         </div>
-        {reg.rows.length === 0 ? (
+        {reg.rows.length === 0 && !canAdd ? (
           <EmptyState title={from || to ? "Nothing in these dates" : "No transactions yet"} body={from || to ? "Try a wider date range." : "Transactions that use this account show up here, newest at the bottom, with a running balance."} />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <Table density="compact">
-              <THead><tr>
-                <Th>Date</Th><Th>Type</Th><Th>No.</Th><Th>Name</Th><Th className="max-md:hidden">Account</Th><Th className="max-lg:hidden">Memo</Th>
-                <Th numeric>{inLabel}</Th><Th numeric>{outLabel}</Th><Th><abbr title="Cleared or reconciled">C/R</abbr></Th><Th numeric>Balance</Th>
-              </tr></THead>
-              <TBody>
-                {from && balanceSheet && (
-                  <Tr><Td colSpan={9} className="text-muted">Balance before {formatDate(from)}</Td><Td numeric><Amount cents={reg.opening} /></Td></Tr>
-                )}
-                {reg.rows.map((r, i) => (
-                  <Tr key={`${r.transaction_id}-${i}`}>
-                    <Td className="num whitespace-nowrap">{formatDate(r.txn_date)}</Td>
-                    <Td><Link href={txnHref(r.txn_type, r.transaction_id)} className="text-accent hover:underline">{TYPE_LABEL[r.txn_type] ?? r.txn_type}</Link></Td>
-                    <Td className="num text-muted">{r.doc_number}</Td>
-                    <Td className="max-w-48 truncate">{r.contact}</Td>
-                    <Td className="max-w-48 truncate text-muted max-md:hidden">{r.other_account}</Td>
-                    <Td className="max-w-64 truncate text-muted max-lg:hidden">{r.memo}</Td>
-                    <Td numeric>{r.increase_cents ? <Amount cents={r.increase_cents} /> : ""}</Td>
-                    <Td numeric>{r.decrease_cents ? <Amount cents={r.decrease_cents} /> : ""}</Td>
-                    <Td className="text-muted">{r.cleared === "reconciled" ? <abbr title="Reconciled">R</abbr> : r.cleared === "cleared" ? <abbr title="Cleared">C</abbr> : ""}</Td>
-                    <Td numeric>{balanceSheet ? <Amount cents={r.balance_cents} /> : <Amount cents={r.balance_cents - reg.opening} />}</Td>
-                  </Tr>
-                ))}
-              </TBody>
-              <TFoot><tr><Td colSpan={9}>{balanceSheet ? "Ending balance" : "Total"}</Td><Td numeric><Amount cents={balanceSheet ? reg.ending : reg.ending - reg.opening} /></Td></tr></TFoot>
-            </Table>
-          </div>
+          <RegisterTable
+            accountId={a.id}
+            accountName={a.name}
+            debitNormal={DEBIT_NORMAL.has(a.account_type)}
+            rows={reg.rows.map((r, i) => ({
+              key: `${r.transaction_id}-${i}`, id: r.transaction_id, href: txnHref(r.txn_type, r.transaction_id), typeLabel: TYPE_LABEL[r.txn_type] ?? r.txn_type,
+              date: r.txn_date, docNumber: r.doc_number, contact: r.contact, otherAccount: r.other_account, memo: r.memo,
+              increase: r.increase_cents, decrease: r.decrease_cents, cleared: r.cleared, balance: balanceSheet ? r.balance_cents : r.balance_cents - reg.opening,
+            }))}
+            edits={edits}
+            inLabel={inLabel}
+            outLabel={outLabel}
+            openingRow={from && balanceSheet ? { label: `Balance before ${formatDate(from)}`, cents: reg.opening } : null}
+            footLabel={balanceSheet ? "Ending balance" : "Total"}
+            footCents={balanceSheet ? reg.ending : reg.ending - reg.opening}
+            canWrite={canWrite}
+            canAdd={canAdd}
+            accounts={options.accounts}
+            payees={options.payees}
+            today={today}
+            autoAdd={sp.add === "1"}
+            empty={from || to
+              ? { title: "Nothing in these dates", body: "Try a wider date range." }
+              : { title: "No transactions yet", body: "Add a row here, or record an expense, deposit or transfer. Everything that uses this account shows up here with a running balance." }}
+          />
         )}
       </PageBody>
     </>

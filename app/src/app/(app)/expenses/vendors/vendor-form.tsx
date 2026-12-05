@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Banner, Button, Checkbox, Field, Input, Select, Textarea, buttonStyles } from "@/components/ui";
-import { AddressFields, type Address } from "../../sales/customers/customer-form";
+import { AddressFields, OpeningFields, type Address, type Opening } from "../../sales/customers/customer-form";
 import { saveVendorForm } from "../actions";
 
 export type VendorFormValue = {
@@ -14,8 +14,9 @@ export type VendorFormValue = {
  * S29 edit: who you buy from. Only the display name is required. The tax ID is write-only: the
  * form never receives the stored one, only its last four digits, and a blank field keeps it.
  */
-export function VendorForm({ id, initial, terms, taxIdMasked }: { id: string | null; initial: VendorFormValue; terms: { id: string; name: string }[]; taxIdMasked: string | null }) {
+export function VendorForm({ id, initial, terms, taxIdMasked, today = "" }: { id: string | null; initial: VendorFormValue; terms: { id: string; name: string }[]; taxIdMasked: string | null; today?: string }) {
   const [v, setV] = React.useState(initial);
+  const [opening, setOpening] = React.useState<Opening>({ cents: null, asOf: today });
   const [taxId, setTaxId] = React.useState("");
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
@@ -30,16 +31,17 @@ export function VendorForm({ id, initial, terms, taxIdMasked }: { id: string | n
     e.preventDefault();
     setError(null);
     if (!v.displayName.trim()) return setError({ message: "Enter a display name", field: "displayName" });
+    if (opening.cents && !opening.asOf) return setError({ message: "Enter the date it was owed as of", field: "openingAsOf" });
     start(async () => {
       const r = await saveVendorForm(id, {
         displayName: v.displayName, companyName: v.companyName, givenName: v.givenName, familyName: v.familyName, emails: v.emails, phone: v.phone,
         address: v.address, termsId: v.termsId || null, accountNo: v.accountNo, track1099: v.track1099, taxId: taxId.trim() || null, notes: v.notes,
-      });
+      }, !id && opening.cents ? { amountCents: opening.cents, asOf: opening.asOf } : null);
       if (r && !r.ok) setError({ message: r.message, field: r.field });
     });
   }
 
-  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes", "taxId", "accountNo"];
+  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes", "taxId", "accountNo", "openingCents", "openingAsOf"];
   return (
     <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-8">
       {error && !known.some((k) => err(k)) && <Banner tone="danger" title="This vendor wasn't saved">{error.message}</Banner>}
@@ -86,6 +88,8 @@ export function VendorForm({ id, initial, terms, taxIdMasked }: { id: string | n
           <Textarea value={v.notes} onChange={(e) => set("notes", e.target.value)} maxLength={4000} rows={3} />
         </Field>
       </section>
+
+      {!id && <OpeningFields who="vendor" value={opening} onChange={setOpening} err={err} />}
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-bg px-4 py-3 lg:-mx-8 lg:px-8">
         <Button type="submit" loading={pending}>Save</Button>

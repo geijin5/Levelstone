@@ -5,6 +5,7 @@ import { getBaseDb } from "@/lib/db/client";
 import { userDb } from "@/lib/db/core";
 import { requireUser } from "@/lib/auth/session";
 import { createCompany, getCompany } from "@/lib/services/company";
+import { CHART_KIND_KEYS, type ChartKind } from "@/lib/starter-charts";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Enter your business name").max(120),
@@ -12,6 +13,7 @@ const schema = z.object({
   fiscalYearStartMonth: z.coerce.number().int().min(1).max(12),
   accountingMethod: z.enum(["accrual", "cash"]),
   industry: z.string().trim().max(80).optional(),
+  chart: z.enum(CHART_KIND_KEYS as [ChartKind, ...ChartKind[]]).optional().default("general"),
 });
 
 export type SetupState = { errors?: Partial<Record<keyof z.infer<typeof schema>, string>>; message?: string };

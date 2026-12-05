@@ -10,13 +10,14 @@ import { CustomerForm, emptyAddress } from "../customer-form";
 export const metadata: Metadata = { title: "New customer" };
 
 async function Form() {
-  const { db, company } = await appContext();
+  const { db, company, today } = await appContext();
   if (!can(company.role, "write")) return <NoAccess what="add customers" back={{ href: "/sales/customers", label: "Customers" }} />;
   const [terms, methods] = await Promise.all([listTerms(db, company.id), listPaymentMethods(db, company.id)]);
   return (
     <PageBody>
       <CustomerForm
         id={null}
+        today={today}
         initial={{ displayName: "", companyName: "", givenName: "", familyName: "", emails: "", phone: "", billing: emptyAddress, shipping: emptyAddress, sameAsBilling: true, termsId: "", paymentMethodId: "", notes: "", exempt: false, exemptionReason: "", exemptionDetails: "" }}
         terms={terms}
         methods={methods}

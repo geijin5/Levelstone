@@ -4,16 +4,29 @@ import { Button, Field, Input, Select, Stepper } from "@/components/ui";
 import { setupCompany, type SetupState } from "./actions";
 
 import { MONTHS } from "@/lib/util/calendar";
+import { CHART_KINDS, CHART_KIND_KEYS, type ChartKind } from "@/lib/starter-charts";
+import { useState } from "react";
 
 export function SetupForm({ zones, defaultZone }: { zones: string[]; defaultZone: string }) {
   const [state, action, pending] = useActionState<SetupState, FormData>(setupCompany, {});
+  const [chart, setChart] = useState<ChartKind>("general");
+  const adds = CHART_KINDS[chart].accounts;
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <Stepper steps={["Your business", "Your books", "Done"]} current={0} />
       <Field label="Business name" required error={state.errors?.name}>
         <Input name="name" autoComplete="organization" autoFocus maxLength={120} />
       </Field>
-      <Field label="What kind of work do you do?" help="Optional. Helps us suggest categories later.">
+      <Field
+        label="Starter accounts for"
+        help={adds.length ? `${CHART_KINDS[chart].blurb} Adds ${adds.length} accounts to the basics, such as ${adds.slice(0, 3).map((a) => a.name).join(", ")}.` : CHART_KINDS[chart].blurb}
+        error={state.errors?.chart}
+      >
+        <Select name="chart" value={chart} onChange={(e) => setChart(e.target.value as ChartKind)}>
+          {CHART_KIND_KEYS.map((k) => <option key={k} value={k}>{CHART_KINDS[k].label}</option>)}
+        </Select>
+      </Field>
+      <Field label="What kind of work do you do?" help="Optional. Shown in your company settings.">
         <Input name="industry" placeholder="For example: design studio, plumbing, bakery" maxLength={80} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">

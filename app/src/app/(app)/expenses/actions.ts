@@ -14,6 +14,7 @@ import {
   type billInput, type expenseInput, type payBillsInput, type vendorCreditInput, type VendorInput,
 } from "@/lib/services/purchases";
 import { toResult, type ActionResult } from "@/lib/actions/result";
+import { vendorOpeningBalance, type OpeningInput } from "@/lib/services/opening-balances";
 
 const ctx = () => actionContext("write");
 async function writeCtx(closingPassword?: string | null) {
@@ -24,11 +25,16 @@ async function writeCtx(closingPassword?: string | null) {
 
 // vendors (S28 S29) ----------------------------------------------------------
 
-export async function saveVendorForm(id: string | null, input: VendorInput): Promise<ActionResult> {
+export async function saveVendorForm(id: string | null, input: VendorInput, opening: OpeningInput = null): Promise<ActionResult> {
   let saved: string;
   try {
     const { db, companyId } = await ctx();
-    saved = await saveVendor(db, companyId, id, input);
+    // a new vendor and what you already owed them are one save: both or neither
+    saved = await db.transaction(async (tx) => {
+      const vid = await saveVendor(tx, companyId, id, input);
+      if (!id) await vendorOpeningBalance(tx, companyId, vid, opening);
+      return vid;
+    });
   } catch (e) {
     return toResult(e);
   }

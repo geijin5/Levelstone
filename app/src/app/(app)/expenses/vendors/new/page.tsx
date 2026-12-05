@@ -11,13 +11,14 @@ import { VendorForm } from "../vendor-form";
 export const metadata: Metadata = { title: "New vendor" };
 
 async function Form() {
-  const { db, company } = await appContext();
+  const { db, company, today } = await appContext();
   if (!can(company.role, "write")) return <NoAccess what="add vendors" back={{ href: "/expenses/vendors", label: "Vendors" }} />;
   const terms = await listTerms(db, company.id);
   return (
     <PageBody>
       <VendorForm
         id={null}
+        today={today}
         initial={{ displayName: "", companyName: "", givenName: "", familyName: "", emails: "", phone: "", address: emptyAddress, termsId: "", accountNo: "", track1099: false, notes: "" }}
         terms={terms}
         taxIdMasked={null}

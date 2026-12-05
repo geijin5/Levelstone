@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { Banner, Button, Checkbox, Field, Input, Select, Textarea, buttonStyles } from "@/components/ui";
+import { Banner, Button, Checkbox, DatePicker, Field, Input, MoneyInput, Select, Textarea, buttonStyles } from "@/components/ui";
 import { saveCustomerForm } from "../actions";
 import { EXEMPTION_REASONS, type ExemptionReason } from "@/lib/tax-exemption";
 
@@ -29,16 +29,42 @@ export function AddressFields({ legend, value, onChange, disabled }: { legend: s
   );
 }
 
+export type Opening = { cents: number | null; asOf: string };
+
+/** new customers and vendors only: what was owed on the day these books start, as an open invoice or bill */
+export function OpeningFields({ who, value, onChange, err }: { who: "customer" | "vendor"; value: Opening; onChange: (o: Opening) => void; err: (f: string) => string | undefined }) {
+  return (
+    <section className="grid gap-4 sm:grid-cols-2" aria-labelledby="opening">
+      <h2 id="opening" className="text-base font-semibold sm:col-span-2">Opening balance</h2>
+      <p className="text-sm text-muted sm:col-span-2">
+        {who === "customer"
+          ? "If they already owed you money before these books start, enter it here. It becomes one open invoice you can record payments against."
+          : "If you already owed them money before these books start, enter it here. It becomes one open bill you can pay."}{" "}
+        It won’t count as this year’s {who === "customer" ? "income" : "expense"}.
+      </p>
+      <Field label="Amount owed" help="Optional" error={err("openingCents")}>
+        <MoneyInput value={value.cents} onValueChange={(cents) => onChange({ ...value, cents })} placeholder="0.00" />
+      </Field>
+      <Field label="Owed as of" error={err("openingAsOf")}>
+        <DatePicker value={value.asOf} onChange={(asOf) => onChange({ ...value, asOf: asOf ?? "" })} />
+      </Field>
+    </section>
+  );
+}
+
 /** S18: a customer's details. Only the display name is required; everything else helps invoices go out right. */
 export function CustomerForm({
-  id, initial, terms, methods,
+  id, initial, terms, methods, today = "",
 }: {
   id: string | null;
+  /** company today: the default "owed as of" date for a new customer's opening balance */
+  today?: string;
   initial: CustomerFormValue;
   terms: { id: string; name: string }[];
   methods: { id: string; name: string }[];
 }) {
   const [v, setV] = React.useState(initial);
+  const [opening, setOpening] = React.useState<Opening>({ cents: null, asOf: today });
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
   const set = <K extends keyof CustomerFormValue>(k: K, val: CustomerFormValue[K]) => setV((x) => ({ ...x, [k]: val }));
@@ -54,18 +80,19 @@ export function CustomerForm({
     setError(null);
     if (!v.displayName.trim()) return setError({ message: "Enter a display name", field: "displayName" });
     if (v.exempt && !v.exemptionReason) return setError({ message: "Choose why this customer is exempt", field: "taxExemptionReason" });
+    if (opening.cents && !opening.asOf) return setError({ message: "Enter the date it was owed as of", field: "openingAsOf" });
     start(async () => {
       const r = await saveCustomerForm(id, {
         displayName: v.displayName, companyName: v.companyName, givenName: v.givenName, familyName: v.familyName,
         emails: v.emails, phone: v.phone, billingAddress: v.billing, shippingAddress: v.sameAsBilling ? v.billing : v.shipping,
         termsId: v.termsId || null, paymentMethodId: v.paymentMethodId || null, notes: v.notes,
         taxable: !v.exempt, taxExemptionReason: v.exempt ? v.exemptionReason || null : null, taxExemptionDetails: v.exempt ? v.exemptionDetails : null,
-      });
+      }, !id && opening.cents ? { amountCents: opening.cents, asOf: opening.asOf } : null);
       if (r && !r.ok) setError({ message: r.message, field: r.field });
     });
   }
 
-  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes", "taxExemptionReason", "taxExemptionDetails"];
+  const known = ["displayName", "emails", "phone", "companyName", "givenName", "familyName", "notes", "taxExemptionReason", "taxExemptionDetails", "openingCents", "openingAsOf"];
   return (
     <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-8">
       {error && !known.some((k) => err(k)) && <Banner tone="danger" title="This customer wasn't saved">{error.message}</Banner>}
@@ -132,6 +159,8 @@ export function CustomerForm({
           </>
         )}
       </section>
+
+      {!id && <OpeningFields who="customer" value={opening} onChange={setOpening} err={err} />}
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-bg px-4 py-3 lg:-mx-8 lg:px-8">
         <Button type="submit" loading={pending}>Save</Button>

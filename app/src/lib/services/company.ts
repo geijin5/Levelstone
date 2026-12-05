@@ -27,7 +27,7 @@ export function companyToday(company: Pick<Company, "timezone">, now = new Date(
   return new Intl.DateTimeFormat("en-CA", { timeZone: company.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-type SeedAccount = { name: string; type: string; detail: string; role?: string; number?: string };
+import { CHART_KINDS, type ChartKind, type SeedAccount } from "@/lib/starter-charts";
 
 /** Starter chart of accounts. Written for this app; names are ordinary bookkeeping terms. */
 export const STARTER_ACCOUNTS: SeedAccount[] = [
@@ -74,6 +74,8 @@ export type CreateCompanyInput = {
   industry?: string | null;
   fiscalYearStartMonth?: number;
   accountingMethod?: "accrual" | "cash";
+  /** which starter chart to add on top of the base one */
+  chart?: ChartKind;
 };
 
 /** F01: company + admin membership (create_company), then the starter lists. One DB transaction. */
@@ -81,11 +83,12 @@ export async function createCompany(db: Pick<Db, "transaction">, input: CreateCo
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<{ id: string }>(`select create_company($1, $2) as id`, [input.name.trim(), input.timezone]);
     const id = rows[0].id;
+    const kind = CHART_KINDS[input.chart ?? "general"] ?? CHART_KINDS.general;
     await tx.query(
       `update companies set industry = $2, fiscal_year_start_month = $3, accounting_method = $4 where id = $1`,
-      [id, input.industry ?? null, input.fiscalYearStartMonth ?? 1, input.accountingMethod ?? "accrual"],
+      [id, input.industry || (input.chart && input.chart !== "general" ? kind.label : null), input.fiscalYearStartMonth ?? 1, input.accountingMethod ?? "accrual"],
     );
-    for (const a of STARTER_ACCOUNTS) {
+    for (const a of [...STARTER_ACCOUNTS, ...(kind.accounts as readonly SeedAccount[])]) {
       await tx.query(
         `insert into accounts (company_id, name, number, account_type, detail_type, system_role) values ($1,$2,$3,$4,$5,$6)`,
         [id, a.name, a.number ?? null, a.type, a.detail, a.role ?? null],
@@ -94,8 +97,8 @@ export async function createCompany(db: Pick<Db, "transaction">, input: CreateCo
     for (const [name, days] of [["Due on receipt", 0], ["Net 15", 15], ["Net 30", 30], ["Net 60", 60]] as const) {
       await tx.query(`insert into terms (company_id, name, due_days) values ($1,$2,$3)`, [id, name, days]);
     }
-    for (const [name, kind] of [["Cash", "cash"], ["Check", "check"], ["Card", "card"], ["Bank transfer", "bank_transfer"]] as const) {
-      await tx.query(`insert into payment_methods (company_id, name, kind) values ($1,$2,$3)`, [id, name, kind]);
+    for (const [name, method] of [["Cash", "cash"], ["Check", "check"], ["Card", "card"], ["Bank transfer", "bank_transfer"]] as const) {
+      await tx.query(`insert into payment_methods (company_id, name, kind) values ($1,$2,$3)`, [id, name, method]);
     }
     return id;
   });

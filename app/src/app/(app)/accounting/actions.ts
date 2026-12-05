@@ -11,6 +11,7 @@ import {
   updateAccount, updateAdvanced, updateCompanyInfo, voidTransaction,
   type AccountInput, type JournalInput, type TransferInput,
 } from "@/lib/services/accounting";
+import { saveRegisterRow, type RowInput } from "@/lib/services/register-edit";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
 
@@ -166,4 +167,18 @@ export async function saveClosing(input: { closingDate: string | null; password?
   }
   revalidatePath("/settings");
   return { ok: true };
+}
+
+// register rows edited in place (S15) -------------------------------------------
+
+/** add a row (txnId null) or change one in place; the register stays open and refreshes */
+export async function saveRegisterRowAction(accountId: string, txnId: string | null, input: RowInput, closingPassword?: string | null, version?: number | null): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { db, companyId, override } = await writeCtx(closingPassword);
+    const id = await saveRegisterRow(db, companyId, accountId, txnId, input, override, version);
+    revalidatePath(`/accounting/accounts/${accountId}/register`);
+    return { ok: true, data: { id } };
+  } catch (e) {
+    return toResult(e);
+  }
 }

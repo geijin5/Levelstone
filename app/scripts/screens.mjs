@@ -241,6 +241,12 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
     await page.getByLabel(/Why they’re exempt/).selectOption({ label: "Nonprofit organization" });
     await page.getByLabel("Certificate or permit number").fill("NP-40417");
   });
+  // accounting finishing: the register's add panel, an opening balance on a new vendor
+  await shoot(ctx, base, "S15-add", registerHref + "?add=1");
+  await shoot(ctx, base, "S29-opening", "/expenses/vendors/new", async (page) => {
+    await page.getByLabel("Display name").fill("Harbor Print Supply");
+    await page.getByLabel("Amount owed").fill("1,840.00");
+  });
 }
 await shoot(ctx, base, "stub", "/banking/connect");
 await shoot(ctx, base, "account", "/account");

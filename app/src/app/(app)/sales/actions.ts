@@ -14,6 +14,7 @@ import {
   applyOpenCredits, closingOverride, createCreditMemo, createDeposit, createSalesReceipt, saveCustomer, saveItem, setCustomerActive, setItemActive,
   updateInvoice, type CustomerInput, type ItemInput, updateCreditMemo, updateSalesReceipt } from "@/lib/services/sales";
 import { sendInvoice } from "@/lib/services/documents";
+import { customerOpeningBalance, type OpeningInput } from "@/lib/services/opening-balances";
 import type { z } from "zod";
 import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
 
@@ -104,11 +105,16 @@ async function writeCtx(closingPassword?: string | null) {
 
 // customers (S17 S18) --------------------------------------------------------
 
-export async function saveCustomerForm(id: string | null, input: CustomerInput): Promise<ActionResult> {
+export async function saveCustomerForm(id: string | null, input: CustomerInput, opening: OpeningInput = null): Promise<ActionResult> {
   let saved: string;
   try {
     const { db, companyId } = await ctx();
-    saved = await saveCustomer(db, companyId, id, input);
+    // a new customer and what they already owed are one save: both or neither
+    saved = await db.transaction(async (tx) => {
+      const cid = await saveCustomer(tx, companyId, id, input);
+      if (!id) await customerOpeningBalance(tx, companyId, cid, opening);
+      return cid;
+    });
   } catch (e) {
     return toResult(e);
   }
