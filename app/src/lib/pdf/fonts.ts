@@ -87,6 +87,53 @@ export function textRuns(s: string, primary: PDFFont, fonts: Pick<Fonts, "emoji"
   return runs;
 }
 
+/**
+ * Width at size 1 of one unit (a character with its marks, or a joined emoji sequence), cached.
+ * pdf-lib lays out a whole string through fontkit for every width it's asked for, which made
+ * wrapping a long unbroken description take minutes (BUG-030). Measuring unit by unit is what the
+ * PDF draws, joined emoji included, and each distinct unit is laid out only once.
+ */
+const widths = new WeakMap<PDFFont, Map<string, number>>();
+function charWidth(font: PDFFont, ch: string): number {
+  let m = widths.get(font);
+  if (!m) widths.set(font, (m = new Map()));
+  let w = m.get(ch);
+  if (w === undefined) m.set(ch, (w = font.widthOfTextAtSize(ch, 1)));
+  return w;
+}
+
 export function measure(s: string, primary: PDFFont, fonts: Pick<Fonts, "emoji">, size: number): number {
-  return textRuns(s, primary, fonts).reduce((w, r) => w + r.font.widthOfTextAtSize(r.text, size), 0);
+  let w = 0;
+  for (const r of textRuns(s, primary, fonts)) for (const u of units(r.text)) w += charWidth(r.font, u);
+  return w * size;
+}
+
+/** a character with the marks that attach to it, and anything a zero-width joiner joins on */
+function units(text: string): string[] {
+  const out: string[] = [];
+  let joinNext = false;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (out.length && (attaches(cp) || joinNext)) out[out.length - 1] += ch;
+    else out.push(ch);
+    joinNext = cp === 0x200d;
+  }
+  return out;
+}
+
+/** splits a word too wide for the column into pieces that fit, in one pass; never inside an emoji sequence */
+export function cutWord(word: string, primary: PDFFont, fonts: Pick<Fonts, "emoji">, size: number, width: number): string[] {
+  const out: string[] = [];
+  let piece = "";
+  let w = 0;
+  for (const r of textRuns(word, primary, fonts)) {
+    for (const u of units(r.text)) {
+      const uw = charWidth(r.font, u) * size;
+      if (piece && w + uw > width) { out.push(piece); piece = ""; w = 0; }
+      piece += u;
+      w += uw;
+    }
+  }
+  if (piece) out.push(piece);
+  return out;
 }

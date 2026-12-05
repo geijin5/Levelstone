@@ -10,6 +10,7 @@ import { getCustomer, saveCustomer, saveItem, updateInvoice } from "@/lib/servic
 import { docPdfData, sendInvoice } from "@/lib/services/documents";
 import { renderDocPdf } from "@/lib/pdf/invoice";
 import { embedFonts, textRuns } from "@/lib/pdf/fonts";
+import { aging } from "@/lib/services/report-detail";
 
 // /replica-build, sales finishing: invoice drafts, tax-exempt customers, and a PDF that prints
 // every script its fonts cover instead of "?".
@@ -141,3 +142,29 @@ describe("PDF fonts", () => {
     await deleteTransaction(db, co, id);
   });
 });
+
+// /replica-test: bugs found testing drafts and the PDF
+describe("sales finishing edges", () => {
+  it("BUG-029: the A/R aging report leaves out drafts; finishing one brings it in", async () => {
+    const id = await createInvoice(db, co, { customerId: cust, txnDate: "2026-11-01", dueDate: "2026-11-15", lines: [line("7", "5000")] }, { draft: true });
+    const owed = async () => (await aging(db, co, "ar", today)).contacts.find((c) => c.contact_id === cust)?.docs.find((d) => d.id === id)?.open_cents ?? 0;
+    expect(await owed()).toBe(0);
+    await updateInvoice(db, co, id, { customerId: cust, txnDate: "2026-11-01", dueDate: "2026-11-15", lines: [line("7", "5000")] }, undefined, null);
+    expect(await owed()).toBe(35000);
+    await deleteTransaction(db, co, id);
+  });
+
+  it("BUG-030: a 4,000-character unbroken description renders in seconds, not minutes", async () => {
+    const base = { kind: "Invoice" as const, number: "1", company: { name: "Co", address: [] }, customer: { name: "C", address: [] }, date: "12/04/2026", total: "$1.00" };
+    const line1 = { qty: "1", rate: "$1.00", amount: "$1.00" };
+    let t = Date.now();
+    await renderDocPdf({ ...base, lines: [{ ...line1, description: "Ø".repeat(4000) }] });
+    expect(Date.now() - t).toBeLessThan(3000);
+    // as much as a saved invoice holds: 500 lines of 4,000 characters, words with the odd emoji,
+    // and unbroken runs
+    t = Date.now();
+    await renderDocPdf({ ...base, lines: Array.from({ length: 500 }, (_, i) => ({ ...line1, description: i % 2 ? `${"word ".repeat(49)}🍰 `.repeat(16) : "Ø".repeat(4000) })) });
+    expect(Date.now() - t).toBeLessThan(20000);
+  }, 120000);
+});
+

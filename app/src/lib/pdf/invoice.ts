@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { embedFonts, measure, textRuns, type Fonts } from "./fonts";
+import { cutWord, embedFonts, measure, textRuns, type Fonts } from "./fonts";
 
 /** what a sales document PDF shows; built by the caller from the transaction (and the company) */
 export type DocPdf = {
@@ -33,14 +33,10 @@ function wrap(text: string, font: PDFFont, fonts: Fonts, size: number, width: nu
       const next = line ? `${line} ${word}` : word;
       if (fits(next)) { line = next; continue; }
       if (line) out.push(line);
-      let w = Array.from(word); // by code point, so an emoji is never split in half
-      while (w.length > 1 && !fits(w.join(""))) {
-        let cut = w.length - 1;
-        while (cut > 1 && !fits(w.slice(0, cut).join(""))) cut--;
-        out.push(w.slice(0, cut).join(""));
-        w = w.slice(cut);
-      }
-      line = w.join("");
+      // a word wider than the column is cut into pieces that fit, never run off the page
+      const pieces = fits(word) ? [word] : cutWord(word, font, fonts, size, width);
+      out.push(...pieces.slice(0, -1));
+      line = pieces[pieces.length - 1] ?? "";
     }
     out.push(line);
   }

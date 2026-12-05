@@ -138,7 +138,7 @@ export async function aging(db: Queryable, companyId: string, kind: "ar" | "ap",
                                              and d.voided_at is null and d.txn_date <= $2::date), 0))
             end::bigint as open
        from transactions t join contacts c on c.id = t.contact_id
-      where t.company_id = $1 and t.txn_type in ($3, $4) and t.voided_at is null and t.txn_date <= $2::date
+      where t.company_id = $1 and t.txn_type in ($3, $4) and t.voided_at is null and t.status <> 'draft' and t.txn_date <= $2::date
       order by c.display_name, coalesce(t.due_date, t.txn_date), t.doc_number`,
     [companyId, asOf, doc, credit],
   );
