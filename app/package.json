@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "tokens": "python ../design/contrast.py ../design/tokens.json && python ../design/build_tokens.py && node -e \"for (const f of ['tokens.css','tailwind-theme.css']) require('fs').copyFileSync('../design/'+f,'src/app/'+f)\"",
+    "tokens": "python ../replica/design/contrast.py ../replica/design/tokens.json && python ../replica/design/build_tokens.py && node -e \"for (const f of ['tokens.css','tailwind-theme.css']) require('fs').copyFileSync('../replica/design/'+f,'src/app/'+f)\"",
     "test": "vitest run",
     "seed": "tsx --conditions=react-server scripts/seed.ts",
     "db:reset": "node -e \"require('fs').rmSync('.data',{recursive:true,force:true})\"",

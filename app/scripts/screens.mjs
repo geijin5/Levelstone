@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const out = path.resolve("..", "clone-screens");
+const out = path.resolve("..", "replica", "clone-screens");
 fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-shots-"));
 const problems = [];
