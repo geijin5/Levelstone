@@ -164,7 +164,10 @@ export async function saveItem(db: Queryable, companyId: string, id: string | nu
   if (!i.incomeAccountId && !i.expenseAccountId) throw new UserError("Choose an income account (to sell it) or an expense account (to buy it)", "incomeAccountId");
   const accts = await db.query<{ id: string; account_type: string }>(`select id, account_type from accounts where company_id = $1 and id = any($2::uuid[]) and is_active`, [companyId, [i.incomeAccountId, i.expenseAccountId].filter(Boolean)]);
   const type = (x: string | null) => accts.rows.find((a) => a.id === x)?.account_type;
-  if (i.incomeAccountId && !["income", "other_income"].includes(type(i.incomeAccountId) ?? "")) throw new UserError("Choose an income account", "incomeAccountId");
+  // an item may keep the income account it already has, even one a new item couldn't choose
+  // (the opening-balance service posts to Opening balance equity)
+  const kept = id ? (await db.query<{ income_account_id: string | null }>(`select income_account_id from items where id = $1 and company_id = $2`, [id, companyId])).rows[0]?.income_account_id : null;
+  if (i.incomeAccountId && i.incomeAccountId !== kept && !["income", "other_income"].includes(type(i.incomeAccountId) ?? "")) throw new UserError("Choose an income account", "incomeAccountId");
   if (i.expenseAccountId && !["expense", "other_expense", "cost_of_goods_sold"].includes(type(i.expenseAccountId) ?? "")) throw new UserError("Choose an expense or cost of goods sold account", "expenseAccountId");
   const params = [companyId, i.itemType, i.name, i.sku, i.salesDescription, i.unitPriceCents, i.incomeAccountId, i.purchaseDescription, i.purchaseCostCents, i.expenseAccountId];
   try {

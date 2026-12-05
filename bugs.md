@@ -1,12 +1,12 @@
 # Bugs
 
-Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
+Found by /replica-test, 2026-12-02 (M1-M2) and 2026-12-03 (M3, BUG-010 to BUG-012, build 607310d; M4, BUG-013 to BUG-017, build fa835df; M5, BUG-018 to BUG-020, build ef96260; M6, BUG-021 to BUG-024, build 4d5276f; edit after saving, BUG-025 by /replica-diff, build 93011e5; BUG-026 by /replica-build, build 2f52b01; BUG-027 by /replica-test, build 333ec5d; BUG-028 by /replica-diff, build 6817133; sales finishing, BUG-029 to BUG-032 by /replica-test, build c42310a; accounting finishing, BUG-033 by /replica-test, build fca37d8). Build before fixes: 869b40d (suite added in 4024063). Browser: Microsoft Edge (Playwright `msedge` channel), 1440px and 390px. Each bug was reproduced by the named failing test, which stays in the suite.
 
 | severity | found | fixed | open |
 | --- | --- | --- | --- |
 | S1 | 0 | 0 | 0 |
 | S2 | 6 | 6 | 0 |
-| S3 | 16 | 16 | 0 |
+| S3 | 17 | 17 | 0 |
 | S4 | 10 | 8 | 2 |
 
 ### BUG-001: Saving after the session expired fails with a broken page instead of going to sign in
@@ -435,6 +435,23 @@ Actual: the company name ran under "INVOICE" and off the page; the customer's na
 Evidence: test "BUG-032: long names and addresses in the header wrap inside their blocks" (company name ended at 860 pt on a 612 pt page).
 Status: fixed in 748a40b (the header blocks wrap short of the right-hand column).
 
+### BUG-033: The "Opening balance" product can't be edited
+
+- Severity: S3
+- Flow / case: AF-E8 (accounting finishing edges)
+- Screen: S19 product form
+- Build: fca37d8  Browser / device: any
+
+Steps
+1. Add a new customer with an amount owed (this makes the "Opening balance" product).
+2. Open Products and services, then edit "Opening balance" and change its name.
+3. Save.
+
+Expected: it saves, and it keeps posting to Opening balance equity.
+Actual: "Choose an income account". The form's income account list leaves out Opening balance equity, and the server takes only income accounts, so nothing about the product can be changed. Workaround: leave it as it is.
+Evidence: unit test "the Opening balance product can be renamed (it keeps posting to Opening balance equity)" failed with "Choose an income account".
+Status: fixed in (this commit): an item may keep the income account it already has, and the edit form lists that account.
+
 ## To check (suspected, not reproduced)
 
 - Daylight saving around midnight in Chicago (manual M-7). Date helpers build local dates, so likely fine.
@@ -463,7 +480,14 @@ Status: fixed in 748a40b (the header blocks wrap short of the right-hand column)
 - PDF drawing costs about a tenth of a millisecond per change of font, so text that alternates emoji and letters on every character for a million characters takes about 40 s. No real invoice does that; a cap on emoji per line would bound it.
 - A term name longer than about 20 characters would run into the "Terms" label in the PDF's facts block (term names are short in practice).
 
+- The "Opening balance" product is in the invoice form's product list, so it can be added to a new invoice by hand, which posts to Opening balance equity, not income. That might be wanted (catching up old balances later) or a mistake. Decide whether to hide it from new invoices.
+- Editing a two-line journal entry in the register whose line had no description (the register shows the entry's memo instead) copies that memo onto the line when saved. Harmless, but the line then has a description it didn't have.
+- A row whose payee is an employee shows "No name" in the edit panel (the picker lists vendors and customers); the employee is kept unless another name is picked.
+
 ## Checked and fine
+
+- Register in place (2026-12-04): Enter on a picker option doesn't reopen the picker or submit the row. A first keyboard-only run seemed to show it reopening, but the test typed before the search box had focus (the same timing as the to-check item above); with the test waiting for focus it passes every time, and the invoice form's picker behaves the same.
+- Opening balances and the cash-basis P&L: paying an opening invoice isn't counted as income on either basis (the line posts to equity).
 
 - Drafts in banking: a bank line is never suggested or matched to a draft (matches need an open balance, and a draft's is 0). Read in the code, and the payment form test (SF-E6) shows a draft isn't open.
 - Drafts and the customer link: a draft can't be sent, so it never gets one; the link lookup also refuses drafts.

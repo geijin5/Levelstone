@@ -16,8 +16,9 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
   const back = { href: "/sales/products", label: "Products and services" };
   if (!isUuid(id)) return <Missing what="product or service" back={back} />;
   if (!can(company.role, "write")) return <NoAccess what="change products and services" back={back} />;
-  const [items, a] = await Promise.all([listItemsFull(db, company.id, { includeInactive: true }), itemAccounts(db, company.id)]);
+  const items = await listItemsFull(db, company.id, { includeInactive: true });
   const i = items.find((x) => x.id === id);
+  const a = await itemAccounts(db, company.id, i?.income_account_id ?? null);
   if (!i) return <Missing what="product or service" back={back} />;
   if (i.item_type !== "service" && i.item_type !== "non_inventory") return <Missing what="product or service" title="This type can't be edited yet" back={back} body="Inventory items and bundles arrive in a later release." />;
   return (

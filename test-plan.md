@@ -267,6 +267,34 @@ Specs: `e2e/sales-finish.spec.ts` (SF-1 to SF-6), `e2e/sales-finish-edges.spec.t
 | SF-N2 | Finishing a draft dated in a closed period asks for the closing password | unit |
 | SF-M1 | Open a PDF with joined emoji (family, flags) in a viewer: the gap after them (BUG-031, open) | manual |
 
+## AF Accounting finishing: register edit in place, opening balances, starter charts — added 2026-12-04
+
+Specs: `e2e/accounting-finish.spec.ts` (AF-1 to AF-10), `e2e/accounting-finish-edges.spec.ts` (AF-E1 to AF-E8); unit `test/accounting-finish.test.ts` (15), `test/accounting-finish-edges.test.ts` (7).
+
+| id | case | how |
+| --- | --- | --- |
+| AF-H1 | Add a row to Checking (Office supplies, money out), then Edit it in place: new amount and memo, balance follows | auto (AF-1) |
+| AF-H2 | A transfer added in Checking shows in Savings and is edited from there | auto (AF-3) |
+| AF-H3 | New customer with an opening balance: owed at once, one open invoice with an "Opening balance" line; not income on accrual or cash P&L | auto (AF-8), unit |
+| AF-H4 | New vendor with an opening balance: an open bill; the edit form has no opening balance | auto (AF-9), unit |
+| AF-H5 | Setup for a café: the form says what it adds; the chart has Food sales and Tips owed to staff | auto (AF-10), unit |
+| AF-E1 | Escape in the account picker closes the picker, not the row; Escape in the row cancels with nothing changed | auto (AF-E1, AF-2) |
+| AF-E2 | Enter on a picker option chooses it and doesn't submit the row | auto |
+| AF-E3 | Double click on Save adds one row | auto |
+| AF-E4 | Keyboard only: Add a row, pick, type, Enter saves; Edit, change, Enter saves | auto (AF-E4, AF-2) |
+| AF-E5 | Session ends before Save: sign-in, nothing added | auto |
+| AF-E6 | 60-character accented emoji vendor on a row at 390px; edit panel passes axe; no sideways scroll | auto (AF-E6, AF-6), unit |
+| AF-E7 | Opening balance without a date refused; $0.01 kept to the cent | auto |
+| AF-E8 | The Opening balance product opens with its own account and can be renamed (BUG-033) | auto, unit |
+| AF-E9 | Two tabs editing one row: the second Save is refused as out of date | auto (AF-5), unit |
+| AF-E10 | A customer already has a product named "Opening balance" posting to income: it's left alone, a second one is made | unit |
+| AF-E11 | Voided rows and rows with more than one other account aren't editable in place; invoices and payments in A/R open their form | unit, auto (AF-4) |
+| AF-N1 | Another company's account or transaction id: nothing read, nothing changed | unit |
+| AF-N2 | Reports-only role: no Add a row, no Edit | auto (AF-7) |
+| AF-N3 | Expense flipped to money in, both columns filled, own account as the other side, A/R or A/P as the other side, a transfer to an income account, adding in a non-bank register: each refused with its reason | unit |
+| AF-N4 | A row dated in a closed period needs the closing password | unit |
+| AF-N5 | A refused opening balance saves neither the customer nor the invoice | unit |
+
 ## F09 Expense with a receipt (desktop part; mobile capture is M7)
 
 | id | case | how |
