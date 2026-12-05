@@ -10,6 +10,8 @@ import { sendAuthEmail, EmailFailed } from "@/lib/email/send";
 import { createCompany } from "@/lib/services/company";
 import { createContact, createItem } from "@/lib/services/lists";
 import { createInvoice, createPayment } from "@/lib/services/transactions";
+import { saveAttachment } from "@/lib/services/attachments";
+import { readFile } from "@/lib/storage/files";
 import { asUser, captureTransport, freshDb, makeUser } from "./helpers";
 
 let db: BaseDb;
@@ -211,6 +213,15 @@ describe("account deletion", () => {
     expect(Number((await db.query<{ n: number }>(`select count(*)::int n from app_auth.sessions where user_id = $1`, [id])).rows[0].n)).toBe(0);
     expect(await sessionUser(db, token)).toBeNull();
     expect(mail.sent.at(-1)?.subject).toMatch(/deleted/);
+  });
+
+  it("deletes the account's uploaded files from storage, not just their rows (BUG-036)", async () => {
+    const { id, co, me } = await userWithBooks("files-leaving@example.test");
+    await saveAttachment(asUser(db, id), co, { name: "receipt.pdf", bytes: Buffer.from("%PDF-1.4\n% a receipt\n") }, null);
+    const path = (await db.query<{ p: string }>(`select storage_path p from attachments where company_id = $1`, [co])).rows[0].p;
+    await expect(readFile(path)).resolves.toBeTruthy();
+    await deleteAccount(ctx, me, PW);
+    await expect(readFile(path)).rejects.toThrow();
   });
 
   it("won't orphan shared books: the last admin must hand over first", async () => {
