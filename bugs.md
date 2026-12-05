@@ -450,7 +450,7 @@ Steps
 Expected: it saves, and it keeps posting to Opening balance equity.
 Actual: "Choose an income account". The form's income account list leaves out Opening balance equity, and the server takes only income accounts, so nothing about the product can be changed. Workaround: leave it as it is.
 Evidence: unit test "the Opening balance product can be renamed (it keeps posting to Opening balance equity)" failed with "Choose an income account".
-Status: fixed in (this commit): an item may keep the income account it already has, and the edit form lists that account.
+Status: fixed in 07ab398: an item may keep the income account it already has, and the edit form lists that account.
 
 ## To check (suspected, not reproduced)
 
