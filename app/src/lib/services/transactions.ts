@@ -286,6 +286,8 @@ export type TxnDetail = {
   payment_method: string | null;
   account_id: string | null;
   ref_no: string | null;
+  /** for a refund recorded from Stripe: "refund" or "dispute" */
+  stripe_source: string | null;
   bill_email: string[] | null;
   links: { id: string; txn_type: string; doc_number: string | null; txn_date: string; amount_cents: number; direction: "in" | "out"; link_type: string }[];
   is_overdue: boolean;
@@ -299,7 +301,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
             case when t.voided_at is not null then 'voided' else t.status end as status,
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
-            t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.bill_email,
+            t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue
        from transactions t
        left join contacts c on c.id = t.contact_id

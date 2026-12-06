@@ -3,7 +3,7 @@ import type { BaseDb, Db, Queryable } from "@/lib/db/core";
 import { companyToday, systemAccountId } from "@/lib/services/company";
 import { createPayment } from "@/lib/services/transactions";
 import { recordAccount, stripeApi, type StripeApi } from "./connect";
-import { recordFee, recordPayout, recordRefund } from "./money-flow";
+import { recordDispute, recordFee, recordPayout, recordPayoutFailure, recordRefund, type Dispute } from "./money-flow";
 
 /**
  * Stripe → books (F05). The route hands us the raw body; we:
@@ -75,6 +75,24 @@ async function handle(tx: Queryable, event: Stripe.Event, stripe: () => StripeAp
       const po = event.data.object;
       return recordPayout(tx, stripe(), { companyId: company, account: event.account!, payout: { id: po.id, amount: po.amount, currency: po.currency, arrival_date: po.arrival_date } });
     }
+    case "payout.failed": {
+      const company = await companyFor(tx, event.account);
+      if (!company) return "ignored: not one of our accounts";
+      const po = event.data.object;
+      return recordPayoutFailure(tx, stripe(), {
+        companyId: company, account: event.account!, when: new Date(event.created * 1000),
+        payout: { id: po.id, amount: po.amount, currency: po.currency, arrival_date: po.arrival_date, failure_message: po.failure_message },
+      });
+    }
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.funds_withdrawn":
+    case "charge.dispute.funds_reinstated":
+    case "charge.dispute.closed": {
+      const company = await companyFor(tx, event.account);
+      if (!company) return "ignored: not one of our accounts";
+      return recordDispute(tx, { companyId: company, account: event.account!, dispute: event.data.object as unknown as Dispute });
+    }
     case "payment_intent.processing":
       return setStatus(tx, event.data.object, event.account, "processing");
     case "payment_intent.payment_failed":
@@ -82,7 +100,6 @@ async function handle(tx: Queryable, event: Stripe.Event, stripe: () => StripeAp
     case "account.updated":
       return (await recordAccount(tx, event.data.object)) ? "account updated" : "ignored: not one of our accounts";
     default:
-      // disputes are handled in the business's Stripe dashboard and recorded by hand
       return `ignored ${event.type}`;
   }
 }

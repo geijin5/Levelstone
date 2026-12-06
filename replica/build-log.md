@@ -251,3 +251,9 @@ Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`,
 | --- | --- | --- | --- | --- |
 | Stripe money in the books (webhook, Settings → Card payments, Refund view) | 2026-12-05 | done | disputes; a payout that fails after it was paid | a refund has to land on documents, not just the ledger, or the invoice and A/R disagree: it uses up overpaid credit first, then reduces the payment's application so the invoice opens again, and a Refund posts A/R up and clearing down. Payouts can hold the business's other Stripe sales, so only the part traced back to invoices paid here (by PaymentIntent) is moved; the rest is counted in the memo |
 | S06 OAuth return (`/banking/connections/oauth`) | 2026-12-05 | done | testing on a real phone against a real OAuth bank (needs your Plaid keys) | Link has to be reopened with the same token after a full-page trip to the bank, so the token (not the login) is kept in this tab's session storage for 30 minutes |
+
+## Card disputes and failed payouts (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| Stripe disputes and failed payouts (webhook, Settings → Card payments lists, Card dispute view) | 2026-12-05 | done | responding to a dispute stays in Stripe's dashboard; a lost dispute leaves the invoice open for the business to write off | following a dispute through its balance transactions (not its status) is what keeps clearing right when events repeat or arrive out of order. A payout that comes back reaches the next payout as a single "payout failure" line, so the failed payout's own part from here is stored and counted then, even when it failed before it was ever recorded |

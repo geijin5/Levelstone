@@ -16,7 +16,7 @@ const OWNER = { email: "owner@example.test", password: "e2e-owner-password" };
 const TOKEN = "OmE2eOnlyInvoiceLinkToken_0123456789abcdefghij";
 
 let dir = "";
-const ids = (): { payment: string; refund: string; invoice: string } => JSON.parse(fs.readFileSync(path.join(dir, "ids.json"), "utf8"));
+const ids = (): { payment: string; refund: string; dispute: string; invoice: string } => JSON.parse(fs.readFileSync(path.join(dir, "ids.json"), "utf8"));
 let server: ChildProcess | undefined;
 
 test.describe.configure({ mode: "serial" });
@@ -135,8 +135,8 @@ test("OM-6 a refund from Stripe shows on its payment and on its own page, and ca
   await signIn(page);
   await page.goto(`${BASE}/sales/payments/${ids().payment}`);
   const main = page.getByRole("main");
-  await expect(main.getByText("Part of this payment was refunded")).toBeVisible();
-  await main.getByRole("region", { name: "Refunds" }).getByRole("link").click();
+  await expect(main.getByText("Part of this payment was taken back")).toBeVisible();
+  await main.getByRole("region", { name: "Refunds and disputes" }).getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/sales/refunds/${ids().refund}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Refund" })).toBeVisible();
   await expect(main.getByText("Refunded through Stripe")).toBeVisible();
@@ -145,9 +145,9 @@ test("OM-6 a refund from Stripe shows on its payment and on its own page, and ca
   await expect(main.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
   await expect(main.getByRole("button", { name: /Void|Delete|More actions/ })).toHaveCount(0);
   await expectAccessible(page);
-  // the invoice owes the refunded part again
+  // the invoice owes the refunded and disputed parts again
   await page.goto(`${BASE}/sales/invoices/${ids().invoice}`);
-  await expect(main.locator("section", { has: page.getByRole("heading", { name: "Balance due" }) })).toContainText("$25.00");
+  await expect(main.locator("section", { has: page.getByRole("heading", { name: "Balance due" }) })).toContainText("$35.00");
 });
 
 test("OM-7 Settings shows where fees and payouts go, lets the admin change it, and lists payouts", async ({ page }) => {
@@ -163,10 +163,26 @@ test("OM-7 Settings shows where fees and payouts go, lets the admin change it, a
   await expect(page.getByText("Saved").first()).toBeVisible();
   await page.reload();
   await expect(main.getByLabel("Stripe pays out to").locator("option:checked")).toHaveText("Savings");
-  const payouts = main.getByRole("table");
+  const payouts = main.getByRole("table").first();
   await expect(payouts).toContainText("$512.34");
   await expect(payouts).toContainText("$502.34");
-  await expect(payouts).toContainText("plus 1 other Stripe item to file yourself");
+  await expect(payouts.first()).toContainText("plus 1 other Stripe item to file yourself");
+  await expect(payouts.first()).toContainText("Sent back by the bank: The bank account has been closed.");
+  const disputes = main.getByRole("table").nth(1);
+  await expect(disputes).toContainText("Needs your response in Stripe");
+  await expect(disputes).toContainText("Respond by");
+  await expect(disputes).toContainText("$10.00");
+  await expectAccessible(page);
+});
+
+test("OM-9 a card dispute shows as a dispute, says what to do, and can't be changed here", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/sales/refunds/${ids().dispute}`);
+  const main = page.getByRole("main");
+  await expect(page.getByRole("heading", { level: 1, name: "Card dispute" })).toBeVisible();
+  await expect(main.getByText("Taken back by a card dispute")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Disputed payment" }).getByRole("link")).toHaveCount(1);
+  await expect(main.getByRole("button", { name: /Void|Delete|More actions/ })).toHaveCount(0);
   await expectAccessible(page);
 });
 

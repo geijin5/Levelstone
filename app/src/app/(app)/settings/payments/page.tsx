@@ -96,12 +96,17 @@ export default function PaymentsSettingsPage({ searchParams }: { searchParams: S
 async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmin: boolean; db: Awaited<ReturnType<typeof appContext>>["db"] }) {
   const base = await getBaseDb();
   const chosen = await moneyAccounts(base, companyId, false).catch(() => null);
-  const [accts, payouts] = await Promise.all([
+  const [accts, payouts, disputes] = await Promise.all([
     db.query<{ id: string; name: string; account_type: string }>(
       `select id, name, account_type from accounts where company_id = $1 and is_active and account_type in ('bank','expense') order by account_type, number nulls last, name`, [companyId],
     ),
-    db.query<{ stripe_payout_id: string; arrival_date: string; amount_cents: string; ours_cents: string; other_count: number }>(
-      `select stripe_payout_id, arrival_date::text, amount_cents::text, ours_cents::text, other_count from stripe_payouts where company_id = $1 order by arrival_date desc limit 5`, [companyId],
+    db.query<{ stripe_payout_id: string; arrival_date: string; amount_cents: string; ours_cents: string; other_count: number; status: string; failure_message: string | null }>(
+      `select stripe_payout_id, arrival_date::text, amount_cents::text, ours_cents::text, other_count, status, failure_message from stripe_payouts where company_id = $1 order by arrival_date desc limit 5`, [companyId],
+    ),
+    db.query<{ stripe_dispute_id: string; status: string; amount_cents: string; respond_by: string | null; invoice_id: string | null; doc_number: string | null; customer: string | null }>(
+      `select d.stripe_dispute_id, d.status, d.amount_cents::text, d.respond_by::text, d.invoice_id, t.doc_number, c.display_name as customer
+         from stripe_disputes d left join transactions t on t.id = d.invoice_id left join contacts c on c.id = t.contact_id
+        where d.company_id = $1 order by (d.status in ('won','lost','warning_closed','charge_refunded')), d.created_at desc limit 10`, [companyId],
     ),
   ]);
   const banks = accts.rows.filter((a) => a.account_type === "bank");
@@ -127,9 +132,34 @@ async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmi
             <TBody>
               {payouts.rows.map((p) => (
                 <Tr key={p.stripe_payout_id}>
-                  <Td className="num">{formatDate(p.arrival_date)}</Td>
+                  <Td className="num">{formatDate(p.arrival_date)}{p.status === "failed" && <span className="block text-xs text-danger">Sent back by the bank{p.failure_message ? `: ${p.failure_message}` : ""}</span>}</Td>
                   <Td numeric><Amount cents={Number(p.amount_cents)} /></Td>
                   <Td numeric><Amount cents={Number(p.ours_cents)} />{p.other_count > 0 && <span className="block text-xs text-muted">plus {p.other_count} other Stripe {p.other_count === 1 ? "item" : "items"} to file yourself</span>}</Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        </div>
+      )}
+      <h3 className="mt-6 mb-2 text-sm font-semibold">Card disputes</h3>
+      {disputes.rows.length === 0 ? (
+        <p className="text-sm text-muted">None. If a customer disputes a payment with their bank, it shows here and in your books, and you respond in your Stripe dashboard.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table>
+            <THead><tr><Th>Invoice</Th><Th>Where it stands</Th><Th numeric>Amount</Th></tr></THead>
+            <TBody>
+              {disputes.rows.map((d) => (
+                <Tr key={d.stripe_dispute_id}>
+                  <Td>
+                    {d.invoice_id ? <Link href={`/sales/invoices/${d.invoice_id}`} className="font-medium text-accent hover:underline">Invoice {d.doc_number ?? ""}</Link> : "Invoice"}
+                    {d.customer && <span className="block max-w-64 truncate text-xs text-muted">{d.customer}</span>}
+                  </Td>
+                  <Td>
+                    {DISPUTE[d.status] ?? "Open"}
+                    {d.respond_by && OPEN.has(d.status) && <span className="block text-xs text-muted">Respond by {formatDate(d.respond_by)}</span>}
+                  </Td>
+                  <Td numeric><Amount cents={Number(d.amount_cents)} /></Td>
                 </Tr>
               ))}
             </TBody>
@@ -139,3 +169,10 @@ async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmi
     </Card>
   );
 }
+
+const DISPUTE: Record<string, string> = {
+  warning_needs_response: "Inquiry: respond in Stripe", needs_response: "Needs your response in Stripe",
+  warning_under_review: "Inquiry with the bank", under_review: "With the bank",
+  won: "Won: the money came back", lost: "Lost", warning_closed: "Inquiry closed", charge_refunded: "Closed: you refunded it",
+};
+const OPEN = new Set(["warning_needs_response", "needs_response"]);

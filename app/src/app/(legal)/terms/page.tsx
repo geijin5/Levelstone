@@ -39,7 +39,7 @@ export default function TermsPage() {
       <h2>Card payments</h2>
       <ul>
         <li>If you take card payments on your invoices, they’re processed by Stripe, in a Stripe account that belongs to your business. You set it up with Stripe and accept Stripe’s own agreement when you do. You’re the seller: Stripe pays you, charges you its fees, and handles refunds and disputes with you under that agreement.</li>
-        <li>We pass Stripe what it needs to take each payment (the invoice, the amount, your customer’s email) and record in your books the payments, fees, refunds and payouts it reports. We don’t hold your money, and we don’t add a fee.</li>
+        <li>We pass Stripe what it needs to take each payment (the invoice, the amount, your customer’s email) and record in your books the payments, fees, refunds, disputes and payouts it reports. You respond to disputes in your Stripe dashboard. We don’t hold your money, and we don’t add a fee.</li>
         <li>If Stripe is down, or a payment is recorded late, the money is still in your Stripe account; check there before chasing a customer.</li>
       </ul>
 

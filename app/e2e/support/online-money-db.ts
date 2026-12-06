@@ -3,7 +3,8 @@
  *  - a Stripe account that can take payments, so invoices get a Pay button;
  *  - a known link token on one open invoice (OM_TOKEN);
  *  - a Plaid connection that needs signing in again, feeding Checking;
- *  - a card payment on another invoice with part of it refunded, and one Stripe payout.
+ *  - a card payment on another invoice with part of it refunded, then disputed (needs a response);
+ *  - one Stripe payout, and one the bank sent back.
  * No call goes to Stripe or Plaid. Run with tsx.
  */
 import { createHash } from "node:crypto";
@@ -11,7 +12,7 @@ import { openDb } from "../../src/lib/db/core";
 import { encryptField } from "../../src/lib/crypto/secrets";
 import { createPayment } from "../../src/lib/services/transactions";
 import { systemAccountId } from "../../src/lib/services/company";
-import { recordRefund } from "../../src/lib/payments/money-flow";
+import { recordDispute, recordRefund } from "../../src/lib/payments/money-flow";
 
 async function main() {
   const db = await openDb(process.env.PGLITE_DIR);
@@ -46,10 +47,20 @@ async function main() {
   );
   await db.transaction((tx) => recordRefund(tx, { companyId: co, account: "acct_e2e_only", paymentIntentId: "pi_e2e_paid", refundedTotal: 2500, when: new Date("2026-12-03T15:00:00Z") }));
   const refund = (await db.query<{ id: string }>(`select id from transactions where company_id = $1 and txn_type = 'refund_receipt'`, [co])).rows[0].id;
+  await db.query(`update online_payments set stripe_charge_id = 'ch_e2e_paid' where stripe_payment_intent_id = 'pi_e2e_paid'`);
+  await db.transaction((tx) => recordDispute(tx, { companyId: co, account: "acct_e2e_only", dispute: {
+    id: "dp_e2e_1", amount: 1000, currency: "usd", status: "needs_response", reason: "fraudulent", charge: "ch_e2e_paid", payment_intent: "pi_e2e_paid",
+    evidence_details: { due_by: Date.parse("2026-12-20T12:00:00Z") / 1000 },
+    balance_transactions: [{ id: "txn_e2e_dw", amount: -1000, fee: 1500, created: Date.parse("2026-12-04T15:00:00Z") / 1000 }],
+  } }));
+  const dispute = (await db.query<{ id: string }>(`select id from transactions where company_id = $1 and txn_type = 'refund_receipt' and details->>'stripe' = 'dispute'`, [co])).rows[0].id;
   // the spec opens these directly
-  (await import("node:fs")).writeFileSync(process.env.OM_OUT!, JSON.stringify({ payment: pay, refund, invoice: other.id }));
+  (await import("node:fs")).writeFileSync(process.env.OM_OUT!, JSON.stringify({ payment: pay, refund, dispute, invoice: other.id }));
   await db.query(
     `insert into stripe_payouts (company_id, stripe_payout_id, amount_cents, ours_cents, other_count, arrival_date) values ($1, 'po_e2e_1', 51234, 50234, 1, '2026-12-04')`, [co],
+  );
+  await db.query(
+    `insert into stripe_payouts (company_id, stripe_payout_id, amount_cents, ours_cents, other_count, arrival_date, status, failure_message) values ($1, 'po_e2e_0', 9900, 9900, 0, '2026-12-02', 'failed', 'The bank account has been closed.')`, [co],
   );
   await (db as unknown as { close?: () => Promise<void> }).close?.();
 }

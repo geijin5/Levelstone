@@ -49,7 +49,9 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
   const t = await getTransaction(db, company.id, id, today);
   if (!t || t.txn_type !== expect) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const st = docStatus(t);
-  const title = `${TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
+  // a card dispute is recorded like a refund, but it's the customer's bank that took the money back
+  const isDispute = t.txn_type === "refund_receipt" && t.stripe_source === "dispute";
+  const title = `${isDispute ? "Card dispute" : TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
   const voided = t.status === "voided";
   const canWrite = can(company.role, "write");
   const isInvoice = t.txn_type === "invoice";
@@ -107,8 +109,9 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             It isn’t in your books yet: no report or balance counts it, and it can’t be sent. Choose Finish draft when it’s ready.
           </Banner>
         )}
-        {isRefund && <Banner tone="info" title="Refunded through Stripe">This records money that went back to the customer from your Stripe account, so it can’t be changed or voided here. Refunds are made in your Stripe dashboard.</Banner>}
-        {refunds.length > 0 && <Banner tone="info" title="Part of this payment was refunded">The refund is recorded against it below, so this payment can’t be changed or voided.</Banner>}
+        {isDispute && <Banner tone="warning" title="Taken back by a card dispute">The customer disputed this card payment with their bank, and Stripe took the money back while the bank decides. Respond in your Stripe dashboard. If you win, the money comes back and is recorded as a payment on the invoice. This can’t be changed or voided here.</Banner>}
+        {isRefund && !isDispute && <Banner tone="info" title="Refunded through Stripe">This records money that went back to the customer from your Stripe account, so it can’t be changed or voided here. Refunds are made in your Stripe dashboard.</Banner>}
+        {refunds.length > 0 && <Banner tone="info" title="Part of this payment was taken back">A refund or card dispute is recorded against it below, so this payment can’t be changed or voided.</Banner>}
         <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
@@ -163,8 +166,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
           <LinkList title="Applied to" empty="Not applied to any invoice yet. It stays as a credit for this customer." links={outs} />
         )}
         {(t.txn_type === "payment" || t.txn_type === "sales_receipt") && ins.length > 0 && <LinkList title="Deposited in" empty="" links={ins} />}
-        {refunds.length > 0 && <LinkList title="Refunds" empty="" links={refunds} />}
-        {isRefund && <LinkList title="Refund of" empty="" links={outs} />}
+        {refunds.length > 0 && <LinkList title="Refunds and disputes" empty="" links={refunds} />}
+        {isRefund && <LinkList title={isDispute ? "Disputed payment" : "Refund of"} empty="" links={outs} />}
 
         {isInvoice && history.length > 0 && (
           <section aria-labelledby="sent">

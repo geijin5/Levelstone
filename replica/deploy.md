@@ -6,7 +6,7 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
 ## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: **330 passed of 330** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 258 of 258 unit tests. Rerun 2026-12-05 after Stripe fees, refunds and payouts and the Plaid OAuth return page
+- [x] e2e suite green: **331 passed of 331** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 264 of 264 unit tests. Rerun 2026-12-05 after Stripe disputes and failed payouts
 - [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
 - [x] parity: all must-haves done (46 of 46), feature score 71.9 (bank connections and online invoice payment now done). That's why this launches as a beta
 - [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds
@@ -64,7 +64,7 @@ Also checked:
 - [ ] **Stripe live (Connect):**
   - no products or prices: Levelstone is free;
   - activate your platform account and complete the Connect platform profile in live mode;
-  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` listening to **events on connected accounts** (`payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `charge.refunded`, `payout.paid`, `account.updated`) and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
+  - add the webhook endpoint `https://<domain>/api/webhooks/stripe` listening to **events on connected accounts** (`payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `charge.refunded`, `payout.paid`, `payout.failed`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`, `charge.dispute.closed`, `account.updated`) and copy its signing secret into `STRIPE_WEBHOOK_SECRET`;
   - set up card payments for a test business of your own, pay one of its invoices with a real card, check it lands in the books with its fee, refund it in that business's Stripe dashboard and check the Refund appears, then check the next payout arrives as a transfer that matches the bank feed line.
 - [ ] **Plaid production:**
   - apply for production access (company profile, security questionnaire) and register for the banks that need OAuth; this can take weeks;
