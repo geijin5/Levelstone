@@ -10,7 +10,9 @@ import { getPaymentAccount, paymentState, refreshPaymentAccount, stripeConfigure
 import { Amount, Banner, Card, Table, TBody, Td, Th, THead, Tr, buttonStyles, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { moneyAccounts } from "@/lib/payments/money-flow";
-import { AcceptOnlineToggle, MoneyAccountsForm, SetupButton } from "./payments-controls";
+import { disputesToWriteOff } from "@/lib/payments/dispute-write-off";
+import { formatMoney } from "@/components/ui/format";
+import { AcceptOnlineToggle, MoneyAccountsForm, SetupButton, WriteOffDispute } from "./payments-controls";
 
 export const metadata: Metadata = { title: "Card payments" };
 type SP = Promise<{ stripe?: string }>;
@@ -70,7 +72,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
         </div>
       </Card>
 
-      {state !== "none" && <MoneyCard companyId={company.id} isAdmin={isAdmin} db={db} />}
+      {state !== "none" && <MoneyCard companyId={company.id} isAdmin={isAdmin} canWrite={can(company.role, "write")} db={db} />}
 
       {state === "ready" && acct && (
         <Card title="On your invoices">
@@ -93,10 +95,10 @@ export default function PaymentsSettingsPage({ searchParams }: { searchParams: S
 }
 
 /** where fees and payouts are recorded, and the latest payouts */
-async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmin: boolean; db: Awaited<ReturnType<typeof appContext>>["db"] }) {
+async function MoneyCard({ companyId, isAdmin, canWrite, db }: { companyId: string; isAdmin: boolean; canWrite: boolean; db: Awaited<ReturnType<typeof appContext>>["db"] }) {
   const base = await getBaseDb();
   const chosen = await moneyAccounts(base, companyId, false).catch(() => null);
-  const [accts, payouts, disputes] = await Promise.all([
+  const [accts, payouts, disputes, toWriteOff] = await Promise.all([
     db.query<{ id: string; name: string; account_type: string }>(
       `select id, name, account_type from accounts where company_id = $1 and is_active and account_type in ('bank','expense') order by account_type, number nulls last, name`, [companyId],
     ),
@@ -108,6 +110,7 @@ async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmi
          from stripe_disputes d left join transactions t on t.id = d.invoice_id left join contacts c on c.id = t.contact_id
         where d.company_id = $1 order by (d.status in ('won','lost','warning_closed','charge_refunded')), d.created_at desc limit 10`, [companyId],
     ),
+    disputesToWriteOff(db, companyId),
   ]);
   const banks = accts.rows.filter((a) => a.account_type === "bank");
   const expenses = accts.rows.filter((a) => a.account_type === "expense");
@@ -158,6 +161,10 @@ async function MoneyCard({ companyId, isAdmin, db }: { companyId: string; isAdmi
                   <Td>
                     {DISPUTE[d.status] ?? "Open"}
                     {d.respond_by && OPEN.has(d.status) && <span className="block text-xs text-muted">Respond by {formatDate(d.respond_by)}</span>}
+                    {(() => {
+                      const w = canWrite ? toWriteOff.find((x) => x.disputeId === d.stripe_dispute_id) : undefined;
+                      return w ? <span className="mt-1 block"><WriteOffDispute disputeId={w.disputeId} invoiceLabel={`Invoice ${w.docNumber ?? ""}`.trim()} amount={formatMoney(w.amountCents)} /></span> : null;
+                    })()}
                   </Td>
                   <Td numeric><Amount cents={Number(d.amount_cents)} /></Td>
                 </Tr>

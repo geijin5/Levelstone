@@ -54,8 +54,24 @@ async function main() {
     balance_transactions: [{ id: "txn_e2e_dw", amount: -1000, fee: 1500, created: Date.parse("2026-12-04T15:00:00Z") / 1000 }],
   } }));
   const dispute = (await db.query<{ id: string }>(`select id from transactions where company_id = $1 and txn_type = 'refund_receipt' and details->>'stripe' = 'dispute'`, [co])).rows[0].id;
+  // a third invoice paid by card, disputed for 40.00 and lost: owed again, ready to write off
+  const third = (await db.query<{ id: string; contact_id: string; balance_cents: string }>(
+    `select id, contact_id, balance_cents::text from transactions where company_id = $1 and txn_type = 'invoice' and voided_at is null and balance_cents > 4000 and status <> 'draft' and id <> all($2::uuid[]) order by txn_date desc limit 1`, [co, [inv, other.id]],
+  )).rows[0];
+  const pay3 = await createPayment(db, co, {
+    customerId: third.contact_id, txnDate: "2026-12-01", depositToAccountId: clearing, amountCents: Number(third.balance_cents),
+    refNo: "pi_e2e_lost", memo: "Paid online by card or bank transfer", applications: [{ invoiceId: third.id, amountCents: Number(third.balance_cents) }],
+  });
+  await db.query(
+    `insert into online_payments (company_id, invoice_id, stripe_payment_intent_id, stripe_charge_id, amount_cents, status, payment_transaction_id, stripe_account_id) values ($1,$2,'pi_e2e_lost','ch_e2e_lost',$3,'succeeded',$4,'acct_e2e_only')`,
+    [co, third.id, Number(third.balance_cents), pay3],
+  );
+  await db.transaction((tx) => recordDispute(tx, { companyId: co, account: "acct_e2e_only", dispute: {
+    id: "dp_e2e_lost", amount: 4000, currency: "usd", status: "lost", reason: "product_not_received", charge: "ch_e2e_lost", payment_intent: "pi_e2e_lost",
+    balance_transactions: [{ id: "txn_e2e_lost", amount: -4000, fee: 1500, created: Date.parse("2026-11-28T15:00:00Z") / 1000 }],
+  } }));
   // the spec opens these directly
-  (await import("node:fs")).writeFileSync(process.env.OM_OUT!, JSON.stringify({ payment: pay, refund, dispute, invoice: other.id }));
+  (await import("node:fs")).writeFileSync(process.env.OM_OUT!, JSON.stringify({ payment: pay, refund, dispute, invoice: other.id, lostInvoice: third.id, lostBalance: Number(third.balance_cents) }));
   await db.query(
     `insert into stripe_payouts (company_id, stripe_payout_id, amount_cents, ours_cents, other_count, arrival_date) values ($1, 'po_e2e_1', 51234, 50234, 1, '2026-12-04')`, [co],
   );

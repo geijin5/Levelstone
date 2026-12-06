@@ -257,3 +257,9 @@ Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`,
 | screen | date | status | missing | harder than expected |
 | --- | --- | --- | --- | --- |
 | Stripe disputes and failed payouts (webhook, Settings → Card payments lists, Card dispute view) | 2026-12-05 | done | responding to a dispute stays in Stripe's dashboard; a lost dispute leaves the invoice open for the business to write off | following a dispute through its balance transactions (not its status) is what keeps clearing right when events repeat or arrive out of order. A payout that comes back reaches the next payout as a single "payout failure" line, so the failed payout's own part from here is stored and counted then, even when it failed before it was ever recorded |
+
+## Writing off after a lost dispute (2026-12-05)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| Write off after a lost card dispute (invoice banner, Settings → Card payments, credit memo view) | 2026-12-05 | done | choosing a date other than today (void and redo, or record a credit memo by hand) | the write-off posts to an account, not an item, so the item-based credit memo editor had to refuse it rather than silently rewrite it |

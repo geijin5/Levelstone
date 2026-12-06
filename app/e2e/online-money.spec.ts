@@ -16,7 +16,7 @@ const OWNER = { email: "owner@example.test", password: "e2e-owner-password" };
 const TOKEN = "OmE2eOnlyInvoiceLinkToken_0123456789abcdefghij";
 
 let dir = "";
-const ids = (): { payment: string; refund: string; dispute: string; invoice: string } => JSON.parse(fs.readFileSync(path.join(dir, "ids.json"), "utf8"));
+const ids = (): { payment: string; refund: string; dispute: string; invoice: string; lostInvoice: string; lostBalance: number } => JSON.parse(fs.readFileSync(path.join(dir, "ids.json"), "utf8"));
 let server: ChildProcess | undefined;
 
 test.describe.configure({ mode: "serial" });
@@ -172,6 +172,8 @@ test("OM-7 Settings shows where fees and payouts go, lets the admin change it, a
   await expect(disputes).toContainText("Needs your response in Stripe");
   await expect(disputes).toContainText("Respond by");
   await expect(disputes).toContainText("$10.00");
+  await expect(disputes).toContainText("Lost");
+  await expect(disputes.getByRole("button", { name: /^Write off \$40\.00 on Invoice/ })).toBeVisible();
   await expectAccessible(page);
 });
 
@@ -184,6 +186,28 @@ test("OM-9 a card dispute shows as a dispute, says what to do, and can't be chan
   await expect(main.getByRole("region", { name: "Disputed payment" }).getByRole("link")).toHaveCount(1);
   await expect(main.getByRole("button", { name: /Void|Delete|More actions/ })).toHaveCount(0);
   await expectAccessible(page);
+});
+
+test("OM-10 after a lost dispute the invoice says so, and writing it off closes it with a credit memo", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/sales/invoices/${ids().lostInvoice}`);
+  const main = page.getByRole("main");
+  const balance = main.locator("section", { has: page.getByRole("heading", { name: "Balance due" }) });
+  await expect(balance).toContainText("$40.00");
+  await expect(main.getByText("A card dispute on this invoice was lost")).toBeVisible();
+  await expectAccessible(page);
+  await main.getByRole("button", { name: /^Write off \$40\.00/ }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("credit memo against Bad debts");
+  await dialog.getByRole("button", { name: "Write off" }).click();
+  await expect(page.getByText("Written off").first()).toBeVisible();
+  await expect(balance).toContainText("$0.00");
+  await expect(main.getByText("A card dispute on this invoice was lost")).toHaveCount(0);
+  // the credit memo it made explains itself and can't be edited, only voided
+  await main.getByRole("region", { name: "Payments and credits" }).getByRole("link", { name: /Credit memo/ }).click();
+  await expect(main.getByText("Written off after a lost card dispute")).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
+  await expect(main.getByText("Bad debts").first()).toBeVisible();
 });
 
 test("OM-8 back from a bank's own sign-in with nothing to pick up, the page says so and offers a way back", async ({ page }) => {

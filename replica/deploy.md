@@ -6,7 +6,7 @@ Nothing has been deployed. No host, domain, database or live key was touched.
 
 ## Preflight (all must pass), rerun 2026-12-05
 
-- [x] e2e suite green: **331 passed of 331** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 264 of 264 unit tests. Rerun 2026-12-05 after Stripe disputes and failed payouts
+- [x] e2e suite green: **332 passed of 332** (Playwright on Edge against the production build, including the beta-cap and card-payments/bank-connections specs on their own servers), plus 266 of 266 unit tests. Rerun 2026-12-05 after writing off lost disputes
 - [x] no open S1 or S2 bugs: S1 0; S2 7 found, 7 fixed. BUG-036 (deleted accounts left their files in storage) was found while writing the privacy policy, and fixed in fc46f4c. 2 S4s are open (cosmetic)
 - [x] parity: all must-haves done (46 of 46), feature score 71.9 (bank connections and online invoice payment now done). That's why this launches as a beta
 - [x] rebrand sweep clean: `sweep.py . --config replica/brand.json` on the **whole repo**: exit 0. The research records now sit in `replica/`, which the sweep skips and the host never builds

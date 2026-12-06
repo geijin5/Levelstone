@@ -1,8 +1,8 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Banner, Button, Checkbox, Field, Select, useToast } from "@/components/ui";
-import { setAcceptOnlineAction, setMoneyAccountsAction, startPaymentsSetupAction } from "./actions";
+import { Banner, Button, Checkbox, ConfirmDialog, Field, Select, useToast } from "@/components/ui";
+import { setAcceptOnlineAction, setMoneyAccountsAction, startPaymentsSetupAction, writeOffDisputeAction } from "./actions";
 
 export function SetupButton({ label, variant = "primary" }: { label: string; variant?: "primary" | "secondary" }) {
   const [busy, setBusy] = React.useState(false);
@@ -73,5 +73,35 @@ export function MoneyAccountsForm({ banks, expenses, payout, fee }: { banks: Opt
       {error && !error.field && <Banner tone="danger" title="Not saved">{error.message}</Banner>}
       <div><Button type="submit" variant="secondary" loading={busy} disabled={!changed}>Save accounts</Button></div>
     </form>
+  );
+}
+
+/** after a lost card dispute: stop asking the customer for it */
+export function WriteOffDispute({ disputeId, invoiceLabel, amount, size = "sm" }: { disputeId: string; invoiceLabel: string; amount: string; size?: "sm" | "md" }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <>
+      <Button size={size} variant="secondary" onClick={() => setOpen(true)} aria-label={`Write off ${amount} on ${invoiceLabel}`}>Write off</Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        loading={busy}
+        title={`Write off ${amount} on ${invoiceLabel}?`}
+        body={`The card dispute was lost, so ${invoiceLabel} is owed ${amount} again. Writing it off records a credit memo against Bad debts, dated today, and closes that amount on the invoice. Do this only if you won’t ask the customer to pay it. Voiding the credit memo undoes it.`}
+        confirmLabel="Write off"
+        onConfirm={async () => {
+          setBusy(true);
+          const r = await writeOffDisputeAction(disputeId);
+          setBusy(false);
+          setOpen(false);
+          if (!r.ok) return toast({ tone: "danger", title: "Not written off", description: r.message });
+          toast({ tone: "success", title: "Written off", description: `${amount} on ${invoiceLabel} is recorded as a bad debt.` });
+          router.refresh();
+        }}
+      />
+    </>
   );
 }

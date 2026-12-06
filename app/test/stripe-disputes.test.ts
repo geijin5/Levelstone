@@ -7,6 +7,8 @@ import { createCompany } from "@/lib/services/company";
 import { createContact, createItem, listAccounts } from "@/lib/services/lists";
 import { createInvoice, getTransaction } from "@/lib/services/transactions";
 import { voidTransaction } from "@/lib/services/accounting";
+import { updateCreditMemo } from "@/lib/services/sales";
+import { disputesToWriteOff, writeOffDispute } from "@/lib/payments/dispute-write-off";
 import { asUser, freshDb, makeUser } from "./helpers";
 
 const SECRET = "whsec_test_only_disputes";
@@ -149,5 +151,39 @@ describe("failed payouts", () => {
     expect(await checking()).toBe(k0 + 5000);
     expect(await clearing()).toBe(c0 - 5000);
     expect((await base.query<{ other_count: number }>(`select other_count from stripe_payouts where stripe_payout_id = 'po_later'`)).rows[0].other_count).toBe(1);
+  });
+});
+
+describe("writing off an invoice after a lost dispute", () => {
+  it("only lost disputes, once, for what's still owed; a credit memo against Bad debts closes the invoice", async () => {
+    const inv2 = (await me.query<{ invoice_id: string }>(`select invoice_id from stripe_disputes where stripe_dispute_id = 'dp_2'`)).rows[0].invoice_id;
+    await expect(writeOffDispute(me, co, "dp_1", today)).rejects.toThrow(/Only a lost dispute/); // won
+    await expect(writeOffDispute(me, co, "dp_nope", today)).rejects.toThrow(/isn’t in these books/);
+    expect(await disputesToWriteOff(me, co)).toEqual([expect.objectContaining({ disputeId: "dp_2", invoiceId: inv2, amountCents: 8000 })]);
+    await expect(writeOffDispute(me, co, "dp_2", "2026-11-01")).rejects.toThrow(/before the invoice/);
+
+    const id = await writeOffDispute(me, co, "dp_2", today);
+    expect((await getTransaction(me, co, inv2, today))?.balance_cents).toBe(0);
+    const cm = await getTransaction(me, co, id, today);
+    expect(cm).toMatchObject({ txn_type: "credit_memo", total_cents: 8000, balance_cents: 0 });
+    expect(cm?.lines[0]).toMatchObject({ account: "Bad debts", amount_cents: 8000 });
+    expect(await acct((a) => a.name === "Bad debts")).toBe(8000);
+    expect(await balanced()).toBe(0);
+    expect(await disputesToWriteOff(me, co)).toEqual([]);
+    await expect(writeOffDispute(me, co, "dp_2", today)).rejects.toThrow(/Nothing is left/);
+
+    // it isn't an item credit memo, so the credit memo editor refuses it
+    await expect(updateCreditMemo(me, co, id, { customerId: cust, txnDate: today, lines: [{ itemId: item, qty: "1", rateCents: "8000" }] })).rejects.toThrow(/can’t be edited/);
+    // voiding the write-off opens the invoice again, and it can be written off again
+    await voidTransaction(me, co, id);
+    expect((await getTransaction(me, co, inv2, today))?.balance_cents).toBe(8000);
+    expect((await disputesToWriteOff(me, co, inv2)).map((x) => x.disputeId)).toEqual(["dp_2"]);
+  });
+
+  it("someone outside these books sees nothing to write off and can't write it off", async () => {
+    const stranger = asUser(base, await makeUser(base));
+    expect(await disputesToWriteOff(stranger, co)).toEqual([]);
+    await expect(writeOffDispute(stranger, co, "dp_2", today)).rejects.toThrow();
+    expect((await disputesToWriteOff(me, co)).length).toBe(1);
   });
 });

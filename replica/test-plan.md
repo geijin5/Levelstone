@@ -164,6 +164,7 @@ Specs: `e2e/m5-banking.spec.ts` (M5-*), `e2e/m5-edges.spec.ts` (F02-*, F03-*, S0
 | F05-E3 | Admin picks the payout bank account and the fee expense; wrong types refused | unit + e2e OM-7 |
 | F05-N6 | Refunds, payouts and disputes from accounts that aren't ours, or on payments that aren't ours: ignored | unit |
 | F05-H6 | Dispute: money taken reopens the invoice, fee to the fee account, booked once per balance transaction; a win returns it as a payment and the fee; a lost one leaves the invoice open; found by charge without a payment intent | unit + e2e OM-7 (list), OM-9 |
+| F05-H8 | Lost dispute: invoice flagged; write-off is a credit memo against Bad debts that closes what the dispute reopened; refused for open/won disputes, twice, before the invoice date, or by outsiders; can't be edited; voiding reopens | unit + e2e OM-7, OM-10 |
 | F05-H7 | Failed payout: transfer moved back to clearing once; failed-before-paid noted with its contents; the next payout counts its payout_failure line | unit + e2e OM-7 |
 | F05-N1 | Unsigned or badly signed webhook: 400 | auto |
 | F05-E1 | Signed event for an unknown invoice is ignored; replay answers "duplicate" | auto |

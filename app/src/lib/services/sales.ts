@@ -640,13 +640,14 @@ export async function updateCreditMemo(db: DbWithTx, companyId: string, id: stri
     try {
       await override(tx);
       await assertVersion(tx, companyId, id, version);
-      const cur = (await tx.query<{ voided_at: string | null; contact_id: string; doc_number: string | null; used: string }>(
-        `select voided_at, contact_id, doc_number,
+      const cur = (await tx.query<{ voided_at: string | null; contact_id: string; doc_number: string | null; used: string; stripe: string | null }>(
+        `select voided_at, contact_id, doc_number, details->>'stripe' as stripe,
                 coalesce((select sum(amount_cents) from transaction_links l where l.from_transaction_id = t.id and l.link_type = 'credit_application'), 0)::bigint as used
            from transactions t where id = $1 and company_id = $2 and txn_type = 'credit_memo' for update`,
         [id, companyId],
       )).rows[0];
       if (!cur) throw new UserError("That credit memo no longer exists");
+      if (cur.stripe === "dispute_write_off") throw new UserError("This write-off can’t be edited. Void it to open the invoice again, then write it off again if you need to.");
       if (cur.voided_at) throw new UserError("A void credit memo can't be changed");
       const used = Number(cur.used);
       if (used > 0 && cur.contact_id !== input.customerId) throw new UserError(`${(used / 100).toFixed(2)} of it is already used on invoices, so its customer can't change`, "customerId");

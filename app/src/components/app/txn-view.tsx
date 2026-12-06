@@ -1,4 +1,7 @@
 import { Missing } from "./missing";
+import { disputesToWriteOff } from "@/lib/payments/dispute-write-off";
+import { formatMoney } from "@/components/ui/format";
+import { WriteOffDispute } from "@/app/(app)/settings/payments/payments-controls";
 import { TYPE_LABEL, txnHref } from "@/lib/util/txn-labels";
 import Link from "next/link";
 import { Download, Pencil } from "lucide-react";
@@ -62,6 +65,8 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
   // a draft invoice: saved, but not in the books, not owed and not sendable until it's finished
   const draft = isInvoice && t.status === "draft";
   const history = isInvoice ? await sendHistory(db, company.id, t.id) : [];
+  const lostDisputes = owed ? await disputesToWriteOff(db, company.id, t.id) : [];
+  const isWriteOff = t.txn_type === "credit_memo" && t.stripe_source === "dispute_write_off";
   const refunds = t.links.filter((l) => l.direction === "in" && l.link_type === "refund_of");
   const ins = t.links.filter((l) => l.direction === "in" && l.link_type !== "refund_of");
   const outs = t.links.filter((l) => l.direction === "out");
@@ -79,7 +84,7 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
                 <Download aria-hidden className="size-4" />PDF
               </a>
             )}
-            {canWrite && !voided && SALE_EDIT[t.txn_type] && (
+            {canWrite && !voided && SALE_EDIT[t.txn_type] && !isWriteOff && (
               <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: draft ? "primary" : "secondary" })}><Pencil aria-hidden className="size-4" />{draft ? "Finish draft" : "Edit"}</Link>
             )}
             {isInvoice && canWrite && !voided && !draft && (
@@ -109,6 +114,13 @@ export async function TxnView({ id, expect, saved }: { id: string; expect: ViewK
             It isn’t in your books yet: no report or balance counts it, and it can’t be sent. Choose Finish draft when it’s ready.
           </Banner>
         )}
+        {lostDisputes.map((d) => (
+          <Banner key={d.disputeId} tone="warning" title="A card dispute on this invoice was lost"
+            action={canWrite ? <WriteOffDispute disputeId={d.disputeId} invoiceLabel={title} amount={formatMoney(d.amountCents)} /> : undefined}>
+            The customer’s bank kept {formatMoney(d.amountCents)} of their card payment, so it’s owed again. Ask the customer to pay it another way, or write it off as a bad debt.
+          </Banner>
+        ))}
+        {isWriteOff && !voided && <Banner tone="info" title="Written off after a lost card dispute">This credit memo records the amount as a bad debt. To undo it, void it: the invoice opens again.</Banner>}
         {isDispute && <Banner tone="warning" title="Taken back by a card dispute">The customer disputed this card payment with their bank, and Stripe took the money back while the bank decides. Respond in your Stripe dashboard. If you win, the money comes back and is recorded as a payment on the invoice. This can’t be changed or voided here.</Banner>}
         {isRefund && !isDispute && <Banner tone="info" title="Refunded through Stripe">This records money that went back to the customer from your Stripe account, so it can’t be changed or voided here. Refunds are made in your Stripe dashboard.</Banner>}
         {refunds.length > 0 && <Banner tone="info" title="Part of this payment was taken back">A refund or card dispute is recorded against it below, so this payment can’t be changed or voided.</Banner>}

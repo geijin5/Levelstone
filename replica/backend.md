@@ -105,7 +105,7 @@ or a hosted database. Create every account yourself and paste the keys into `app
 
 1. **Two-factor sign-in (TOTP).** The architecture asked for it before bank connections. They're built now, read-only, with tokens encrypted; anyone who gets into an account can see its bank lines, so build 2FA before the beta takes real bank connections.
 1b. ~~Plaid OAuth redirect page~~ built 2026-12-05 (`/banking/connections/oauth`, needs `PLAID_REDIRECT_URI` registered with Plaid).
-1c. ~~Stripe refunds, payouts and fees~~ built 2026-12-05. Disputes and failed payouts built 2026-12-05 too (migration 0010). Still by hand: responding to a dispute (that's in Stripe's dashboard), and writing off an invoice whose dispute was lost.
+1c. ~~Stripe refunds, payouts and fees~~ built 2026-12-05. Disputes and failed payouts built 2026-12-05 too (migration 0010). Still by hand: responding to a dispute (that's in Stripe's dashboard). Writing off after a lost dispute is one button (invoice page or Settings → Card payments): a credit memo against Bad debts (made if missing), applied to the invoice, refused while the dispute is open, once per dispute unless the write-off is voided; the credit memo editor refuses it (`app/src/lib/payments/dispute-write-off.ts`).
 2. **Sign in with Google / Apple.** Not built. Needs your own Google Cloud OAuth client (and an Apple developer account for Apple). Apple requires Sign in with Apple in the iOS app if any other social login is offered there.
 3. **Invitations and the members screen (S45).** Roles exist and are enforced; there's no UI to invite someone yet (M7).
 4. **Inngest** for invoice email (M3) and the scheduled jobs (M7).
@@ -118,7 +118,7 @@ or a hosted database. Create every account yourself and paste the keys into `app
 cd app
 npm run dev                 # PGlite in .data/pglite unless DATABASE_URL is set
 npm run db:reset && SEED_PASSWORD=pick-one npm run seed   # sample books + a demo login
-npm test                    # 264 unit and integration tests (ledger, RLS, auth, Stripe Connect, Plaid, validators)
+npm test                    # 266 unit and integration tests (ledger, RLS, auth, Stripe Connect, Plaid, validators)
 npm run test:e2e            # 67 Playwright cases per flow, axe on every screen (see replica/test-plan.md)
 npm run build && npm run e2e   # browser run: sign up → books → second user → reset → delete
 ```
