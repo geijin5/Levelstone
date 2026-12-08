@@ -63,9 +63,26 @@ Levelstone runs in Docker on any Linux server. The full step-by-step guide, writ
 | `backup` | Nightly database and file backups, kept 14 days, and optionally copied to a NAS |
 | `tunnel` | Cloudflare Tunnel: `https://books.yourdomain.com` → the app, with no open ports |
 
-### Quick start
+### Proxmox: one command
+
+In the Proxmox web UI, open **your node → Shell** and run:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/geijin5/Levelstone/master/app/deploy/proxmox-install.sh)"
+```
+
+It runs on the Proxmox host and asks a few questions: the container ID, storage, your web address,
+the Cloudflare tunnel token, and email. Then it does the rest:
+- switches the host to the free update channel, if it's on the paid one. That stops the `401 Unauthorized` errors.
+- creates a Debian container set up for Docker, and installs Docker inside it.
+- downloads Levelstone, fills in the settings and passwords, and starts it.
+
+Nothing is installed on the Proxmox host itself. When it's done, open your web address and sign up.
+
+### Quick start (any Linux server)
 
 You need: a Linux server with Docker, a domain on Cloudflare, and an SMTP account to send email.
+Don't run these on a Proxmox host itself. Use the one-command installer above, or run them inside a VM or container.
 
 ```bash
 # 1. Install Docker (Debian or Ubuntu)

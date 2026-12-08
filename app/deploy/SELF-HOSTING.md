@@ -22,6 +22,26 @@ Plan about 30 to 45 minutes.
 
 ---
 
+## The quick way: one command on Proxmox
+
+In the Proxmox web UI, open **your node → Shell** and run:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/geijin5/Levelstone/master/app/deploy/proxmox-install.sh)"
+```
+
+It asks for the container ID, storage, your web address, the Cloudflare tunnel token and your email
+settings. Then it creates the container, installs Docker, and downloads and starts Levelstone. It also
+offers to switch the host from the paid update channel to the free one, which fixes `401 Unauthorized`
+errors from `enterprise.proxmox.com`. You still create the Cloudflare tunnel yourself (step 4 below)
+and add its public hostname. Afterwards, follow **Settings → Server setup** in the app.
+
+The steps below do the same by hand.
+
+**Run the commands in steps 2 to 6 inside the VM or container, never in the Proxmox host's own
+shell.** If you see `401 Unauthorized` for `enterprise.proxmox.com`, you're on the host: run
+`pct enter <container-id>` first.
+
 ## 1. Make the VM in Proxmox
 
 A **VM is recommended**. An LXC also works; see the note at the end of this step.
