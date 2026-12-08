@@ -26,7 +26,8 @@ yes_no() { # yes_no "question" y|n
   read -rp "  $1 $hint: " a; a=${a:-${2:-y}}
   [[ $a =~ ^[Yy] ]]
 }
-in_ct() { pct exec "$CTID" -- bash -c "$1"; }
+# a fresh Debian container has no en_US locale: C.UTF-8 avoids a screen of perl locale warnings
+in_ct() { pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash -c "$1"; }
 
 # --- 0. the right place --------------------------------------------------------------------
 command -v pct >/dev/null && command -v pveam >/dev/null && command -v pvesm >/dev/null ||

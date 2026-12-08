@@ -12,7 +12,8 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# public/ can be empty, and git doesn't keep empty folders: make sure it's there for the copy below
+RUN mkdir -p public && npm run build
 
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
