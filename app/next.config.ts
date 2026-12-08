@@ -1,13 +1,30 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
+/** APP_URL's host (books.example.com), or null */
+function appHost(): string | null {
+  try {
+    return process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
+  } catch {
+    return null;
+  }
+}
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
   // Docker (deploy/): a self-contained server in .next/standalone. Vercel and `next start` don't need it.
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // bank statements (S07) are sent as text through a server action; they are capped at 3 MB in the service
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "4mb",
+      // Behind a proxy or tunnel (Cloudflare Tunnel in deploy/), the host the server sees can differ from the
+      // address in the browser, and Next.js then refuses every form as cross-site. The public address is
+      // APP_URL, so it's always allowed. Docker passes APP_URL in at build time (deploy/docker-compose.yml).
+      allowedOrigins: appHost() ? [appHost()!] : [],
+    },
+  },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },

@@ -10,6 +10,9 @@ RUN npm ci --no-audit --no-fund
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
+# your public address, so forms submitted through Cloudflare Tunnel are accepted (next.config.ts)
+ARG APP_URL=""
+ENV APP_URL=${APP_URL}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # public/ can be empty, and git doesn't keep empty folders: make sure it's there for the copy below
