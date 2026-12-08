@@ -161,14 +161,27 @@ export function serverSteps(status: Awaited<ReturnType<typeof readStatus>>, req:
     how: [{ code: "cd /opt/levelstone/deploy && docker compose exec backup sh /backup.sh" }, { text: "Backups are kept in /opt/levelstone/deploy/backups." }],
   });
 
-  // 7. backups that survive the server
+  // 7. backups that survive the server: a NAS the backup copies to (nas-*.yml), or the owner's own arrangement
+  const nasOk = bkFresh && !!bk!.detail?.includes("copied to NAS");
+  const nasFailed = !!bk?.detail?.includes("NAS copy failed");
   steps.push({
-    key: "offsite", title: "Copy backups off the server", required: true, tick: "offsite_backups",
-    state: status.offsite_backups ? "done" : "todo",
-    found: status.offsite_backups ? `You confirmed this ${ago(status.offsite_backups.at, now)}.` : "If the server's disk fails, backups on it go too.",
-    how: [{ text: "Copy the backups folder to a NAS or another computer regularly, for example every night with rsync from cron:" },
-      { code: "rsync -a /opt/levelstone/deploy/backups/ you@nas:/backups/levelstone/" },
-      { text: "Or in Proxmox: Datacenter → Backup → Add, and back up this VM to other storage every night." }],
+    key: "offsite", title: "Copy backups off the server", required: true, tick: nasOk ? undefined : "offsite_backups",
+    state: nasOk ? "done" : nasFailed ? "warning" : status.offsite_backups ? "done" : "todo",
+    found: nasOk ? `Each backup is copied to your NAS. The last one got there ${ago(bk!.at, now)}.`
+      : nasFailed ? `The last backup couldn't be copied to your NAS (${ago(bk!.at, now)}). Is the NAS on, and the share writable?`
+      : status.offsite_backups ? `You confirmed this ${ago(status.offsite_backups.at, now)}.`
+      : "If the server's disk fails, backups on it go too. Connect a NAS and each night's backup is copied there.",
+    how: [
+      { text: "On the NAS, make a shared folder (e.g. backups) and a user that can write to it. Then on the server:" },
+      editEnv,
+      { text: "For an SMB share (Synology, QNAP, TrueNAS, Unraid, Windows), set:" },
+      { code: ["COMPOSE_FILE=docker-compose.yml:nas-smb.yml", "NAS_ADDRESS=192.168.1.20", "NAS_SHARE=backups/levelstone", "NAS_USER=levelstone", "NAS_PASSWORD=the-nas-password"].join("\n") },
+      { text: "For NFS instead: COMPOSE_FILE=docker-compose.yml:nas-nfs.yml, NAS_ADDRESS, and NAS_SHARE set to the export path (e.g. /volume1/backups). Allow this server's IP on the export." },
+      { text: "In a Proxmox LXC: mount the share on the Proxmox host, pass it into the LXC as a mount point, then use COMPOSE_FILE=docker-compose.yml:nas-path.yml with NAS_PATH set to that folder." },
+      { text: "Then connect and test it (this makes a backup and lists what's on the NAS):" },
+      { code: "cd /opt/levelstone/deploy && ./scripts/nas-check.sh" },
+      { text: "Rather not use a NAS? Back up the whole VM in Proxmox (Datacenter → Backup → Add) to other storage every night, and tick this when it's set up." },
+    ],
   });
 
   // 8. sign-ups

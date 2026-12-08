@@ -155,7 +155,7 @@ After changing `.env`, run `docker compose up -d` to apply it.
   - `levelstone-files-<date>.tar.gz`: receipts, logos and attachments.
 
   It keeps 14 days of backups (`BACKUP_KEEP_DAYS`).
-- **Off the server:** copy that folder somewhere else regularly, for example with `rsync` to a NAS, or use Proxmox Backup Server.
+- **Off the server:** connect a NAS (next section) and each night's backup is copied there automatically. Or use Proxmox Backup Server.
 - **Whole VM:** in Proxmox, go to **Datacenter → Backup → Add** and schedule a nightly backup of the VM. This saves everything at once.
 - **Back up now:**
   ```bash
@@ -174,6 +174,83 @@ docker run --rm -v levelstone_files:/data -v "$PWD/backups":/b alpine \
 docker compose up -d
 ```
 Use the same `.env` you had before, especially `DATA_ENCRYPTION_KEY`.
+
+**Restoring from the NAS** (if the server's own copies are gone): first copy the two files back, then restore as above.
+```bash
+docker compose exec backup ls /nas/levelstone
+docker compose exec backup cp /nas/levelstone/levelstone-db-YYYYMMDD-HHMM.dump /nas/levelstone/levelstone-files-YYYYMMDD-HHMM.tar.gz /backups/
+```
+
+## Connect a NAS
+
+With a NAS connected, every nightly backup is also copied to it, into a `levelstone` folder:
+- The server keeps its own copies for `BACKUP_KEEP_DAYS` (14 days), for quick restores.
+- The NAS keeps its copies for `NAS_KEEP_DAYS` (30 days). If the server's disk dies, your books are still safe.
+
+**Settings → Server setup** in the app shows whether the last backup reached the NAS, and warns if it didn't.
+
+### 1. On the NAS
+
+- Make a shared folder for backups, e.g. `backups`.
+- Make a NAS user that can read and write it, e.g. `levelstone`. Don't use a comma in its password.
+- Give the NAS a fixed IP address (a DHCP reservation on your router works). Note the address.
+- **Synology:** Control Panel → Shared Folder → Create, then Control Panel → User → Create, with Read/Write on the folder. SMB is on by default.
+- **TrueNAS:** Datasets → Add Dataset, then Shares → SMB → Add, and Credentials → Users → Add.
+- **NFS instead of SMB:** enable NFS, and add an NFS rule for the folder that allows this server's IP address with read/write.
+
+### 2. Pick how the server connects
+
+Edit the settings (`cd /opt/levelstone/deploy && nano .env`) and fill in **one** of these:
+
+**SMB** (most NASes, and Windows shares):
+```ini
+COMPOSE_FILE=docker-compose.yml:nas-smb.yml
+NAS_ADDRESS=192.168.1.20
+NAS_SHARE=backups/levelstone
+NAS_USER=levelstone
+NAS_PASSWORD=the-nas-password
+```
+`NAS_SHARE` is the share's name, then optionally a folder inside it. If the NAS is old and refuses to connect, try `NAS_SMB_VERSION=2.1`.
+
+**NFS:**
+```ini
+COMPOSE_FILE=docker-compose.yml:nas-nfs.yml
+NAS_ADDRESS=192.168.1.20
+NAS_SHARE=/volume1/backups
+```
+`NAS_SHARE` is the export path the NAS shows for the folder.
+
+**A folder that's already mounted.** Use this in a Proxmox **LXC**, which can't mount network shares itself:
+1. On the Proxmox host, add the NAS under **Datacenter → Storage → Add → SMB/CIFS** (or NFS). It appears at `/mnt/pve/<storage-name>`.
+2. Pass that folder into the LXC from the Proxmox host's shell:
+   ```bash
+   pct set <ct-id> -mp0 /mnt/pve/<storage-name>,mp=/mnt/nas
+   ```
+3. Restart the LXC, then in `.env`:
+   ```ini
+   COMPOSE_FILE=docker-compose.yml:nas-path.yml
+   NAS_PATH=/mnt/nas
+   ```
+   For an unprivileged LXC, the folder must be writable by the container's root user: on the host that's uid 100000. Give that user write access on the NAS share, or set the share's permissions to allow it.
+
+### 3. Connect and test
+
+```bash
+cd /opt/levelstone/deploy
+./scripts/nas-check.sh
+```
+This connects to the NAS, makes a backup, and lists what's on the NAS. If it works, it's done: from now on, every nightly backup goes to the NAS too.
+
+**If it doesn't work:**
+- `Couldn't start the backup service`: Docker couldn't mount the share. Check `NAS_ADDRESS` (an IP address, not a name), the share name, the user and password. `docker compose logs backup` shows the reason.
+- Changed a `NAS_` setting after a failed try? Docker keeps the old connection settings. Remove them and try again:
+  ```bash
+  docker compose rm -sf backup && docker volume rm levelstone_nas && ./scripts/nas-check.sh
+  ```
+- `NAS copy FAILED`: the share mounted but isn't writable. Give the NAS user write permission on the folder.
+- **NFS:** make sure the NAS allows this server's IP address. On a VM, `sudo apt install nfs-common` can help.
+- If the NAS is off when a backup runs, the server still keeps its own copy, and the app warns you until the NAS copy works again.
+- If the server restarts while the NAS is off, the backup service can't start, so no backups are made at all. Once the NAS is back, run `docker compose up -d`. The app's backup step warns you if a night is missed.
 
 ## Updating Levelstone
 

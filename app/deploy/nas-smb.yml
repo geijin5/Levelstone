@@ -1,0 +1,17 @@
+# Copy each night's backup to a NAS over SMB (Synology, QNAP, TrueNAS, Unraid, a Windows share).
+# Turn on in .env:  COMPOSE_FILE=docker-compose.yml:nas-smb.yml   then fill in the NAS_ settings.
+# See "Connect a NAS" in SELF-HOSTING.md.
+services:
+  backup:
+    environment:
+      NAS_KEEP_DAYS: ${NAS_KEEP_DAYS:-30}
+    volumes:
+      - nas:/nas
+
+volumes:
+  nas:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${NAS_ADDRESS:?set NAS_ADDRESS in .env}/${NAS_SHARE:?set NAS_SHARE in .env}"
+      o: "addr=${NAS_ADDRESS},username=${NAS_USER:?set NAS_USER in .env},password=${NAS_PASSWORD:?set NAS_PASSWORD in .env},vers=${NAS_SMB_VERSION:-3.0},file_mode=0600,dir_mode=0700"

@@ -57,7 +57,7 @@ services:
     depends_on:
       - app
 
-  # nightly backups of the database and the uploaded files into ./backups
+  # nightly backups of the database and the uploaded files into ./backups (and to a NAS: nas-*.yml)
   backup:
     image: postgres:17-alpine
     restart: unless-stopped

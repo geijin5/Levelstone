@@ -1,0 +1,18 @@
+# Copy each night's backup to a NAS over NFS.
+# Turn on in .env:  COMPOSE_FILE=docker-compose.yml:nas-nfs.yml   then fill in the NAS_ settings.
+# The NAS must allow this server's IP address to read and write the export.
+# See "Connect a NAS" in SELF-HOSTING.md.
+services:
+  backup:
+    environment:
+      NAS_KEEP_DAYS: ${NAS_KEEP_DAYS:-30}
+    volumes:
+      - nas:/nas
+
+volumes:
+  nas:
+    driver: local
+    driver_opts:
+      type: nfs
+      device: ":${NAS_SHARE:?set NAS_SHARE in .env, e.g. /volume1/backups}"
+      o: "addr=${NAS_ADDRESS:?set NAS_ADDRESS in .env},rw,nfsvers=${NAS_NFS_VERSION:-4.1},soft,timeo=150,retrans=3"

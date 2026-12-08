@@ -40,6 +40,23 @@ describe("server setup checklist", () => {
     expect(steps.find((s) => s.key === "email")!.found).toContain("535 bad login");
   });
 
+  it("ticks off-server backups by itself when backups reach the NAS, and warns when they don't", () => {
+    const now = new Date("2026-12-07T12:00:00Z");
+    const at = new Date("2026-12-07T03:30:00Z");
+    let steps = serverSteps({ backup: { at, detail: "20261207-0330, 2.1M, copied to NAS" } }, viaCf, now);
+    expect(state(steps, "offsite")).toBe("done");
+    expect(steps.find((s) => s.key === "offsite")!.tick).toBeUndefined(); // nothing to confirm
+    expect(steps.find((s) => s.key === "offsite")!.found).toContain("copied to your NAS");
+    steps = serverSteps({ backup: { at, detail: "20261207-0330, 2.1M, NAS copy failed" } }, viaCf, now);
+    expect(state(steps, "offsite")).toBe("warning");
+    // a NAS copy from a week ago isn't good enough
+    steps = serverSteps({ backup: { at: new Date("2026-11-30T03:30:00Z"), detail: "20261130-0330, 2.1M, copied to NAS" } }, viaCf, now);
+    expect(state(steps, "offsite")).toBe("todo");
+    // no NAS: the owner's own tick still counts
+    steps = serverSteps({ backup: { at, detail: "20261207-0330, 2.1M" }, offsite_backups: { at, detail: null } }, viaCf, now);
+    expect(state(steps, "offsite")).toBe("done");
+  });
+
   it("knows the owner: the first confirmed account, or SERVER_ADMIN_EMAILS", async () => {
     const db = await freshDb();
     const first = await makeUser(db, "first@example.test");

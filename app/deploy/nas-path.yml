@@ -1,0 +1,10 @@
+# Copy each night's backup to a folder that's already your NAS: a share mounted on this machine,
+# or, in a Proxmox LXC, a NAS folder the Proxmox host mounts and passes in (an LXC can't mount
+# network shares itself). Turn on in .env:  COMPOSE_FILE=docker-compose.yml:nas-path.yml
+# and set NAS_PATH. See "Connect a NAS" in SELF-HOSTING.md.
+services:
+  backup:
+    environment:
+      NAS_KEEP_DAYS: ${NAS_KEEP_DAYS:-30}
+    volumes:
+      - ${NAS_PATH:?set NAS_PATH in .env, e.g. /mnt/nas/backups}:/nas
