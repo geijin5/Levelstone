@@ -10,7 +10,7 @@ import { itemAccounts } from "../item-data";
 export const metadata: Metadata = { title: "New product or service" };
 
 async function Form() {
-  const { db, company } = await appContext();
+  const { db, company, today } = await appContext();
   if (!can(company.role, "write")) return <NoAccess what="add products and services" back={{ href: "/sales/products", label: "Products and services" }} />;
   const a = await itemAccounts(db, company.id);
   const service = a.incomeAccounts.find((x) => x.name === "Service income")?.id ?? a.incomeAccounts[0]?.id ?? "";
@@ -20,6 +20,7 @@ async function Form() {
         id={null}
         initial={{ itemType: "service", name: "", sku: "", sells: true, salesDescription: "", priceCents: null, incomeAccountId: service, buys: false, purchaseDescription: "", costCents: null, expenseAccountId: "" }}
         {...a}
+        today={today}
       />
     </PageBody>
   );

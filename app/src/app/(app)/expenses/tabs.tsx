@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { cn } from "@/components/ui/cn";
 
-/** Expenses has two lists: every money-out transaction, and the vendors */
-export function ExpensesTabs({ current }: { current: "expenses" | "vendors" }) {
+/** Expenses' sections: money-out transactions, the emailed-in inbox, vendors, purchase orders, jobs and the mileage log */
+export function ExpensesTabs({ current }: { current: "expenses" | "inbox" | "vendors" | "purchase-orders" | "jobs" | "mileage" }) {
   const tab = (key: typeof current, href: string, label: string) => (
     <Link
       href={href}
@@ -13,9 +13,13 @@ export function ExpensesTabs({ current }: { current: "expenses" | "vendors" }) {
     </Link>
   );
   return (
-    <nav aria-label="Expenses sections" className="flex gap-6 border-b border-border">
+    <nav aria-label="Expenses sections" className="flex gap-6 overflow-x-auto border-b border-border">
       {tab("expenses", "/expenses", "Expenses")}
+      {tab("inbox", "/expenses/inbox", "Inbox")}
       {tab("vendors", "/expenses/vendors", "Vendors")}
+      {tab("purchase-orders", "/expenses/purchase-orders", "Purchase orders")}
+      {tab("jobs", "/expenses/jobs", "Jobs")}
+      {tab("mileage", "/expenses/mileage", "Mileage")}
     </nav>
   );
 }

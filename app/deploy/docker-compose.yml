@@ -1,0 +1,92 @@
+# Levelstone, self-hosted. From this folder:
+#   cp .env.example .env    (then fill it in, or run ./scripts/make-secrets.sh)
+#   docker compose up -d --build
+# Nothing is published to the internet directly: Cloudflare Tunnel (the `tunnel` service)
+# carries your domain to the app. See SELF-HOSTING.md.
+
+name: levelstone
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: levelstone
+      POSTGRES_DB: levelstone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U levelstone -d levelstone"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: levelstone:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://levelstone:${POSTGRES_PASSWORD}@db:5432/levelstone
+      FILES_DIR: /data/files
+      TRUST_PROXY: cloudflare
+      SELF_HOSTED: "1"
+    volumes:
+      - files:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    # Uncomment to also reach it on your network at http://<server-ip>:3000 (handy before the tunnel is set up).
+    # Sign-in cookies need HTTPS, so signing in only works through your Cloudflare domain.
+    # ports:
+    #   - "3000:3000"
+
+  # the daily job: reminders, recurring transactions, low stock, bank syncs, cleanup
+  cron:
+    image: alpine:3.21
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+      CRON_SCHEDULE: ${CRON_SCHEDULE:-17 9 * * *}
+    volumes:
+      - ./scripts/cron.sh:/cron.sh:ro
+    entrypoint: ["sh", "/cron.sh"]
+    depends_on:
+      - app
+
+  # nightly backups of the database and the uploaded files into ./backups
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: levelstone
+      PGDATABASE: levelstone
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-30 3 * * *}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - files:/data:ro
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "-c", "echo \"$$BACKUP_SCHEDULE sh /backup.sh >> /proc/1/fd/1 2>&1\" > /etc/crontabs/root && exec crond -f -l 8"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Cloudflare Tunnel: your domain → http://app:3000, with no open ports on your network
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - app
+
+volumes:
+  db-data:
+  files:

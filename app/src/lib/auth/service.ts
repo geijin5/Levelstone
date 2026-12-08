@@ -88,11 +88,31 @@ const link = (ctx: AuthCtx, path: string, token: string) => `${ctx.appUrl}${path
 // ---------------------------------------------------------------------------------------------
 // sign up and email verification
 
+/**
+ * SIGNUPS=invite-only (self-hosting): only the very first account, people with an open
+ * invitation, and SIGNUP_ALLOWED_EMAILS (addresses, or @domain) can make an account.
+ * Unset or "open": anyone can, as on the hosted service.
+ */
+export async function signUpAllowed(db: Queryable, email: string): Promise<boolean> {
+  if ((process.env.SIGNUPS ?? "open").trim().toLowerCase() !== "invite-only") return true;
+  const e = email.toLowerCase();
+  const allow = (process.env.SIGNUP_ALLOWED_EMAILS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (allow.some((a) => (a.startsWith("@") ? e.endsWith(a) : e === a))) return true;
+  const r = await db.query<{ first: boolean; invited: boolean }>(
+    `select not exists (select 1 from app_auth.users) as first,
+            exists (select 1 from invitations where lower(email) = $1 and accepted_at is null and expires_at > now()) as invited`, [e],
+  );
+  return r.rows[0].first || r.rows[0].invited;
+}
+
 export async function signUp(ctx: AuthCtx, input: { email: string; password: string }): Promise<void> {
   const email = emailSchema.parse(input.email);
   const password = passwordSchema.parse(input.password);
   await hit(ctx.db, LIMITS.signUpPerIp(ctx.ip));
   const existing = await findUser(ctx.db, email);
+  if (!existing && !(await signUpAllowed(ctx.db, email))) {
+    throw new UserError("New accounts on this server are by invitation. Ask the owner to invite you from Settings, Users, then sign up with that email.", "email");
+  }
   if (existing?.email_verified_at) {
     // tell the owner, not the person at the keyboard
     const signIn = await issueToken(ctx.db, existing.id, "sign_in");
@@ -273,7 +293,8 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
     // paths in this same snapshot, and remove them once the rows are gone for good (BUG-036)
     if (plan.erase.length) {
       files = (await tx.query<{ storage_path: string }>(
-        `select storage_path from attachments where company_id = any($1::uuid[])`,
+        `select storage_path from attachments where company_id = any($1::uuid[])
+         union all select logo_path from companies where id = any($1::uuid[]) and logo_path is not null`,
         [plan.erase.map((c) => c.id)],
       )).rows.map((r) => r.storage_path);
       // the same for bank connections: Plaid keeps reading the bank until the item is removed there

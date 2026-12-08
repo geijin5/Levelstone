@@ -12,8 +12,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
   const ran = await runReport(db, company, opts);
   if (!ran) return new Response("The start date is after the end date", { status: 400 });
   const period = opts.asOf ? `As of ${opts.to}` : `${opts.from} to ${opts.to}`;
-  const body = toCsv(`${company.name}: ${meta.title}`, period, ran);
-  const file = `${meta.title} ${opts.asOf ? opts.to : `${opts.from} to ${opts.to}`}.csv`.replace(/[^\w.-]+/g, "_");
+  const title = ran.kind === "statement" ? ran.report.title : meta.title;
+  const body = toCsv(`${company.name}: ${title}`, period, ran);
+  const file = `${title} ${opts.asOf ? opts.to : `${opts.from} to ${opts.to}`}.csv`.replace(/[^\w.-]+/g, "_");
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

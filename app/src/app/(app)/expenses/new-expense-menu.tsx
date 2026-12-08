@@ -11,6 +11,7 @@ export function NewExpenseMenu() {
         <Button>New<ChevronDown aria-hidden className="size-4" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild><Link href="/expenses/receipt">Snap a receipt</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/expenses/new">Expense or check</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/bills/new">Bill</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/pay-bills">Pay bills</Link></DropdownMenuItem>

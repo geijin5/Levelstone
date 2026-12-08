@@ -20,6 +20,16 @@ export const BRAND_COLORS = {
   border: "#e1e4e8",
 } as const;
 
+/** colours a business can pick for its invoices and receipts (Settings, Invoice style); any other hex works too */
+export const INVOICE_COLORS = [
+  { name: "Levelstone purple", hex: "#5b3a8f" },
+  { name: "Navy", hex: "#1f3a5f" },
+  { name: "Forest", hex: "#2f5d3a" },
+  { name: "Brick", hex: "#9a3b26" },
+  { name: "Propane orange", hex: "#c2570c" },
+  { name: "Charcoal", hex: "#33373d" },
+] as const;
+
 /**
  * Who runs the service, for the privacy policy and terms. Set these in the host's env vars; until
  * they are, the legal pages show a visible "to fill in" marker (and replica/deploy.md fails).

@@ -3,6 +3,7 @@ import type { Db, Queryable } from "@/lib/db/core";
 import { lineAmountCents, postInvoice, postPayment, invoiceStatus, type Entry } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
 import { UserError } from "./lists";
+import { addInventoryCost } from "./inventory";
 
 type Tx = Queryable;
 type DbWithTx = Pick<Db, "transaction">;
@@ -22,6 +23,8 @@ async function insertEntries(tx: Tx, companyId: string, txnId: string, txnDate: 
       [companyId, txnId, e.lineNo != null ? lineIds.get(e.lineNo) ?? null : null, e.accountId, txnDate, e.debitCents, e.creditCents, e.contactId ?? null, e.itemId ?? null, e.memo ?? null],
     );
   }
+  // inventory sold or returned: its cost moves between Inventory and Cost of goods sold
+  await addInventoryCost(tx, companyId, txnId, txnDate, lineIds);
 }
 
 /** recompute an invoice's open balance and status from its links (payments + credits applied) */

@@ -6,11 +6,15 @@ import { setupCompany, type SetupState } from "./actions";
 import { MONTHS } from "@/lib/util/calendar";
 import { CHART_KINDS, CHART_KIND_KEYS, type ChartKind } from "@/lib/starter-charts";
 import { useState } from "react";
+import { LOGO_ACCEPT, LOGO_HELP, logoProblem, useObjectUrl } from "@/components/app/logo-upload";
 
 export function SetupForm({ zones, defaultZone }: { zones: string[]; defaultZone: string }) {
   const [state, action, pending] = useActionState<SetupState, FormData>(setupCompany, {});
   const [chart, setChart] = useState<ChartKind>("general");
   const adds = CHART_KINDS[chart].accounts;
+  const [logo, setLogo] = useState<File | null>(null);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const preview = useObjectUrl(logo);
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <Stepper steps={["Your business", "Your books", "Done"]} current={0} />
@@ -29,6 +33,24 @@ export function SetupForm({ zones, defaultZone }: { zones: string[]; defaultZone
       </Field>
       <Field label="What kind of work do you do?" help="Optional. Shown in your company settings.">
         <Input name="industry" placeholder="For example: design studio, plumbing, bakery" maxLength={80} />
+      </Field>
+      <Field label="Logo" help={`Optional. It goes on your invoices, receipts and the page customers pay on. ${LOGO_HELP} You can add it later in Settings.`} error={logoError ?? state.errors?.logo}>
+        <div className="flex flex-col gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
+          {preview && <img src={preview} alt="The logo you chose" className="block h-auto max-h-16 w-auto max-w-[200px]" />}
+          <Input
+            name="logo"
+            type="file"
+            accept={LOGO_ACCEPT}
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              const problem = f ? logoProblem(f) : null;
+              setLogoError(problem);
+              if (problem) e.target.value = ""; // not sent with the form
+              setLogo(problem ? null : f);
+            }}
+          />
+        </div>
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Time zone" help="Decides what 'today' and 'overdue' mean" error={state.errors?.timezone}>

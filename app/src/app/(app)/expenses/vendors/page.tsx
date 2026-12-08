@@ -67,7 +67,7 @@ async function VendorList({ searchParams }: { searchParams: SP }) {
 export default function VendorsPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Vendors" description="Who you pay, and what you owe them" actions={<><Link href="/expenses/bills/new" className={buttonStyles({ variant: "secondary" })}>Enter a bill</Link><Link href="/expenses/vendors/new" className={buttonStyles()}>New vendor</Link></>} />
+      <PageHeader title="Vendors" description="Who you pay, and what you owe them" actions={<><Link href="/expenses/vendors/1099" className={buttonStyles({ variant: "ghost" })}>1099 summary</Link><Link href="/settings/import?kind=vendors" className={buttonStyles({ variant: "ghost" })}>Import</Link><Link href="/expenses/bills/new" className={buttonStyles({ variant: "secondary" })}>Enter a bill</Link><Link href="/expenses/vendors/new" className={buttonStyles()}>New vendor</Link></>} />
       <PageBody className="flex flex-col gap-4">
         <ExpensesTabs current="vendors" />
         <form role="search" className="flex flex-wrap items-center gap-4">

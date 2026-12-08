@@ -1,0 +1,197 @@
+# Self-hosting Levelstone on Proxmox, with your own domain through Cloudflare
+
+This setup runs five containers in one Proxmox VM (or LXC):
+
+| Container | What it does |
+|---|---|
+| `app` | Levelstone itself (Next.js), on port 3000 inside Docker only |
+| `db` | PostgreSQL 17, data in a Docker volume |
+| `cron` | Runs the daily job (reminders, recurring transactions, low stock, bank sync, cleanup) |
+| `backup` | Nightly database dump and copy of uploaded files into `deploy/backups` |
+| `tunnel` | Cloudflare Tunnel: carries `https://books.yourdomain.com` to the app |
+
+**No ports are opened on your router.** The tunnel makes an outgoing connection to Cloudflare,
+and Cloudflare provides the HTTPS certificate.
+
+You need:
+- A Proxmox VE server.
+- A domain whose DNS is on Cloudflare (a free plan is fine).
+- An email account or service that can send mail over SMTP: your own mail host, Google Workspace or Microsoft 365 with an app password, Brevo, Mailgun, Amazon SES, or similar. Postmark also works. Email is required: sign-ups are confirmed by email, and invoices go out by email.
+
+Plan about 30 to 45 minutes.
+
+---
+
+## 1. Make the VM in Proxmox
+
+A **VM is recommended**. An LXC also works; see the note at the end of this step.
+
+1. Download a Debian 12 or Ubuntu 24.04 server ISO to your Proxmox storage. Use **local → ISO Images → Download from URL**.
+2. Click **Create VM** and use these settings:
+   - **OS:** the ISO you downloaded.
+   - **System:** defaults. Tick **Qemu Agent**.
+   - **Disks:** 32 GB or more (the database, uploads and backups all live here).
+   - **CPU:** 2 cores.
+   - **Memory:** 4096 MB. Building the app needs about 3 GB; it runs in under 1 GB afterwards.
+   - **Network:** default bridge (`vmbr0`).
+3. Install the OS. Create a user, and enable the SSH server when the installer offers it.
+4. After the first boot, update the system and install the guest agent:
+   ```bash
+   sudo apt update && sudo apt -y upgrade
+   sudo apt -y install qemu-guest-agent curl openssl
+   sudo systemctl enable --now qemu-guest-agent
+   ```
+
+**Using an LXC instead:**
+- Create a Debian 12 container (unprivileged is fine) with the same disk and memory sizes.
+- Before starting it, open **Options → Features** and enable **nesting** and **keyctl**. Docker needs both.
+
+## 2. Install Docker
+
+On the VM:
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER   # then log out and back in
+docker compose version          # should print v2.x
+```
+
+## 3. Copy Levelstone to the server
+
+On your Windows PC, in PowerShell, from the app folder (`C:\Users\<you>\replica\app`):
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\scripts\package.ps1
+scp ..\levelstone.tgz <user>@<server-ip>:/tmp/
+```
+
+On the server:
+```bash
+sudo mkdir -p /opt && cd /opt
+sudo tar -xzf /tmp/levelstone.tgz        # makes /opt/app
+sudo mv app levelstone && sudo chown -R $USER: levelstone
+cd /opt/levelstone/deploy
+chmod +x scripts/*.sh
+```
+
+## 4. Create the Cloudflare Tunnel
+
+1. In the Cloudflare dashboard, go to **Zero Trust → Networks → Tunnels → Create a tunnel**.
+2. Choose **Cloudflared** and give the tunnel a name, such as `levelstone`.
+3. On the install screen, pick **Docker** and copy the long **token** from the command shown (the text after `--token`). Don't run that command: the `tunnel` container does it for you.
+4. Click **Next** and add a **Public hostname**:
+   - **Subdomain:** `books` (or whatever you like). **Domain:** your domain.
+   - **Service type:** `HTTP`. **URL:** `app:3000`.
+5. Save. Cloudflare creates the DNS record for you.
+
+Change these Cloudflare settings for your domain:
+- **SSL/TLS → Edge Certificates → Always Use HTTPS:** On.
+- **Scrape Shield → Email Address Obfuscation:** Off. It rewrites pages and breaks parts of the app.
+- **Speed → Optimization → Rocket Loader:** Off.
+- **Security → Bots → Bot Fight Mode:** Off, if you use card payments, bank feeds or email-in. It blocks the webhooks those services send.
+
+## 5. Fill in the settings
+
+On the server:
+```bash
+cd /opt/levelstone/deploy
+./scripts/make-secrets.sh      # makes .env and fills in random passwords and keys
+nano .env
+```
+
+Set at least these:
+- `APP_URL=https://books.yourdomain.com` (the exact address from step 4).
+- `CLOUDFLARE_TUNNEL_TOKEN=` the token from step 4.
+- `EMAIL_FROM="Your Business Books <books@yourdomain.com>"`
+- `SMTP_URL=smtp://username:password@smtp.yourprovider.com:587`
+  - Use `smtps://...:465` if your provider uses port 465.
+  - URL-encode special characters in the password: `@` becomes `%40`, `:` becomes `%3A`, and `/` becomes `%2F`.
+  - Gmail and Microsoft 365 need an *app password*, not your normal password.
+  - Your provider's setup guide tells you which SPF and DKIM DNS records to add so mail from `EMAIL_FROM` isn't marked as spam. Add them in Cloudflare DNS.
+- `SIGNUPS=invite-only` (the default). Only the first account, which will be yours, and people you invite can sign up.
+
+**Copy `DATA_ENCRYPTION_KEY` somewhere safe**, such as a password manager. It encrypts saved tax IDs. If you lose it, they can't be read, even from a backup.
+
+## 6. Start it
+
+```bash
+cd /opt/levelstone/deploy
+docker compose up -d --build     # the first build takes 3 to 10 minutes
+docker compose ps                # app should become "healthy"
+docker compose logs -f app       # Ctrl+C to stop watching
+```
+
+Open `https://books.yourdomain.com`, click **Sign up**, confirm the email, and set up your books.
+
+**Then follow the checklist in the app.** As the server's owner, your Home page shows *Finish setting up
+your server*, and **Settings → Server setup** lists every step with a live check: web address, Cloudflare
+and HTTPS, email (with a *Send a test email* button), encryption key, the daily job, backups, copying
+backups off the server, and who can sign up, plus the optional extras. Each step shows the exact
+commands to copy. It stays on Home until everything needed is done, or until you hide it.
+
+**No email set up yet?** Emails are written to the server's log instead, so you can still confirm your
+account: `docker compose logs app | grep -A20 'EMAIL to'` and open the link in it.
+That first account is the owner. Add other people from **Settings → Users**. With
+`SIGNUPS=invite-only`, an invitation is the only way for anyone else to get in.
+
+## 7. Optional extras
+
+- **Card payments on invoices (Stripe):**
+  - Set `STRIPE_SECRET_KEY` in `.env`.
+  - In Stripe, add a webhook to `https://books.yourdomain.com/api/webhooks/stripe` and copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+- **Bank feeds (Plaid):**
+  - Set the `PLAID_*` values.
+  - Set Plaid's webhook to `https://books.yourdomain.com/api/webhooks/plaid`.
+- **Email in (Expenses → Inbox):** needs a Postmark *inbound* server.
+  - Point an inbound domain's MX record at Postmark, for example `in.yourdomain.com`.
+  - Set its webhook to `https://inbound:<INBOUND_EMAIL_SECRET>@books.yourdomain.com/api/webhooks/inbound-email`.
+  - Set `INBOUND_EMAIL_DOMAIN=in.yourdomain.com`.
+- **Reaching it on your own network** without Cloudflare: uncomment the `ports` lines under `app` in `docker-compose.yml`. Signing in still needs HTTPS, so use the domain for that.
+
+After changing `.env`, run `docker compose up -d` to apply it.
+
+## Backups
+
+- **Nightly, automatic:** the `backup` container writes these files to `/opt/levelstone/deploy/backups`:
+  - `levelstone-db-<date>.dump`: the whole database.
+  - `levelstone-files-<date>.tar.gz`: receipts, logos and attachments.
+
+  It keeps 14 days of backups (`BACKUP_KEEP_DAYS`).
+- **Off the server:** copy that folder somewhere else regularly, for example with `rsync` to a NAS, or use Proxmox Backup Server.
+- **Whole VM:** in Proxmox, go to **Datacenter → Backup → Add** and schedule a nightly backup of the VM. This saves everything at once.
+- **Back up now:**
+  ```bash
+  docker compose exec backup sh /backup.sh
+  ```
+
+**Restoring** (onto a fresh install, or to roll back):
+```bash
+cd /opt/levelstone/deploy
+docker compose stop app cron
+docker compose exec -T db dropdb -U levelstone --if-exists levelstone
+docker compose exec -T db createdb -U levelstone levelstone
+docker compose exec -T db pg_restore -U levelstone -d levelstone --no-owner < backups/levelstone-db-YYYYMMDD-HHMM.dump
+docker run --rm -v levelstone_files:/data -v "$PWD/backups":/b alpine \
+  sh -c "rm -rf /data/* && tar -xzf /b/levelstone-files-YYYYMMDD-HHMM.tar.gz -C /data && chown -R 1001:1001 /data"
+docker compose up -d
+```
+Use the same `.env` you had before, especially `DATA_ENCRYPTION_KEY`.
+
+## Updating Levelstone
+
+Package and copy the new version as in step 3, then on the server:
+```bash
+cd /opt && tar -xzf /tmp/levelstone.tgz && cp -a app/. levelstone/ && rm -rf app   # your .env and backups aren't in the package, so they're kept
+cd /opt/levelstone/deploy
+docker compose exec backup sh /backup.sh     # a backup first, just in case
+docker compose up -d --build                 # database changes apply automatically at start
+docker compose pull db tunnel && docker compose up -d   # newer Postgres patch and tunnel
+```
+
+## Troubleshooting
+
+- **Cloudflare shows "Bad gateway" (502):** the app isn't up yet, or it crashed. Run `docker compose ps` and `docker compose logs app`.
+- **Cloudflare error 1033:** the tunnel isn't connected. Check `docker compose logs tunnel` and the token in `.env`.
+- **The sign-up confirmation email never arrives:** run `docker compose logs app | grep -i email`. Common causes are a wrong `SMTP_URL`, an unencoded password, or a missing app password. Also check your spam folder and the SPF/DKIM records.
+- **"New accounts on this server are by invitation":** that's `SIGNUPS=invite-only` working. Invite the person from **Settings → Users** first, or add them to `SIGNUP_ALLOWED_EMAILS`.
+- **Is the daily job running?** Run `docker compose logs cron`. It runs at 09:17 UTC (`CRON_SCHEDULE`).
+- **Saving a form says "Invalid Server Actions request", or nothing happens:** in the tunnel's Public hostname, open **Additional application settings → HTTP Settings** and set **HTTP Host Header** to your domain, e.g. `books.yourdomain.com`.
+- **Health check:** `https://books.yourdomain.com/api/health` returns `{"ok":true}` when the app and the database are both up.

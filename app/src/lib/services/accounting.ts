@@ -717,10 +717,11 @@ export type CompanySettings = {
   name: string; legal_name: string | null; ein: string | null; entity_type: keyof typeof ENTITY_TYPES | null; industry: string | null;
   address: Record<string, string>; settings: { email?: string; phone?: string };
   fiscal_year_start_month: number; accounting_method: "accrual" | "cash"; timezone: string; closing_date: string | null;
+  logo_path: string | null;
 };
 export async function getCompanySettings(db: Queryable, companyId: string): Promise<CompanySettings | null> {
   const r = await db.query<CompanySettings>(
-    `select name, legal_name, ein, entity_type, industry, address, settings, fiscal_year_start_month, accounting_method, timezone, closing_date::text as closing_date from companies where id = $1`,
+    `select name, legal_name, ein, entity_type, industry, address, settings, fiscal_year_start_month, accounting_method, timezone, closing_date::text as closing_date, logo_path from companies where id = $1`,
     [companyId],
   );
   return r.rows[0] ?? null;

@@ -34,6 +34,8 @@ export const asStaff = { storageState: USERS.staff.state };
 
 /** WCAG 2.1 A/AA scan of what's on screen now */
 export async function expectAccessible(page: Page) {
+  // after a client-side navigation the new page's <title> lands a moment after its content
+  await expect(page).toHaveTitle(/\S/);
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const summary = r.violations.map((v) => `${v.impact} ${v.id}: ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
   expect(summary, `axe on ${page.url()}`).toEqual([]);

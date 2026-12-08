@@ -14,6 +14,8 @@ import { BetaFullNotice } from "@/components/app/beta-full";
 import { Banner } from "@/components/ui/feedback";
 
 import { ZONES } from "@/lib/util/calendar";
+import { invitesFor, ROLE_INFO } from "@/lib/services/members";
+import { JoinButton } from "@/app/invite/join-button";
 
 export const metadata: Metadata = { title: "Set up your company" };
 
@@ -23,9 +25,21 @@ async function Gate() {
   const user = await requireUser();
   const base = await getBaseDb();
   if (await getCompany(userDb(base, user.id))) redirect("/");
-  const { full } = await betaPlaces(base);
+  const [{ full }, invites] = await Promise.all([betaPlaces(base), invitesFor(base, user.email)]);
   return (
     <>
+      {invites.length > 0 && (
+        <section aria-labelledby="invites-h" className="mb-8 flex flex-col gap-4 rounded-lg border border-accent bg-accent-subtle p-4">
+          <h2 id="invites-h" className="text-base font-semibold">You’ve been invited</h2>
+          {invites.map((i) => (
+            <div key={i.id} className="flex flex-col gap-2">
+              <p className="text-sm">{i.invited_by ?? "Someone"} invited you to <strong>{i.company}</strong> as {ROLE_INFO[i.role].label}.</p>
+              <JoinButton id={i.id} company={i.company} />
+            </div>
+          ))}
+          <p className="text-xs text-muted">Or set up books of your own below.</p>
+        </section>
+      )}
       {full ? (
         <Banner tone="info" title="The beta is full">
           <BetaFullNotice signedUp />

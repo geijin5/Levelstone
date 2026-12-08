@@ -34,10 +34,13 @@ export async function embedFonts(pdf: PDFDocument, text: string): Promise<Fonts>
   const chars = ASCII + [...new Set(Array.from(text.normalize("NFC")))].join("");
   const cut = (b: Buffer) => subsetFont(b, chars, { targetFormat: "truetype" });
   const [r, b, e] = await Promise.all([cut(f.regular), cut(f.bold), cut(f.emoji)]);
+  // no ligatures: fontkit would draw "fi" as one glyph the cut-down font doesn't size right,
+  // leaving a gap ("pro fit"), and measure() counts the letters one by one anyway
+  const features = { liga: false, clig: false };
   const [regular, bold, emoji] = await Promise.all([
-    pdf.embedFont(r, { subset: false }),
-    pdf.embedFont(b, { subset: false }),
-    pdf.embedFont(e, { subset: false }),
+    pdf.embedFont(r, { subset: false, features }),
+    pdf.embedFont(b, { subset: false, features }),
+    pdf.embedFont(e, { subset: false, features }),
   ]);
   return { regular, bold, emoji };
 }

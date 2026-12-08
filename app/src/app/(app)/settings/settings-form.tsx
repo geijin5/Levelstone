@@ -7,12 +7,13 @@ import {
 import type { CompanySettings } from "@/lib/services/accounting";
 import { MONTHS, ZONES } from "@/lib/util/calendar";
 import { saveAdvanced, saveClosing, saveCompanyInfo } from "../accounting/actions";
+import { LogoUpload } from "@/components/app/logo-upload";
 
-type Section = "company" | "contact" | "advanced" | "closing" | null;
+type Section = "company" | "logo" | "contact" | "advanced" | "closing" | null;
 type Err = { message: string; field?: string } | null;
 
 /** S43: read view per section with Edit; one section open at a time */
-export function SettingsForm({ s, entityTypes, hasPassword, canEdit }: { s: CompanySettings; entityTypes: Record<string, string>; hasPassword: boolean; canEdit: boolean }) {
+export function SettingsForm({ s, logoUrl, entityTypes, hasPassword, canEdit }: { s: CompanySettings; logoUrl: string | null; entityTypes: Record<string, string>; hasPassword: boolean; canEdit: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = React.useState<Section>(null);
@@ -90,6 +91,20 @@ export function SettingsForm({ s, entityTypes, hasPassword, canEdit }: { s: Comp
           <Field label="Industry" error={fe("industry")} className="sm:col-span-2"><Input value={industry} onChange={(e) => setIndustry(e.target.value)} maxLength={100} /></Field>
           <div className="sm:col-span-2">{actions(() => run(() => saveCompanyInfo(companyInfo()), "Company details saved"))}</div>
         </div>}
+      />
+
+      <SettingsSection
+        title="Logo"
+        editing={open === "logo"}
+        onEdit={edit("logo")}
+        read={logoUrl
+          ? <div className="flex flex-col gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL; nothing for the image optimizer to do */}
+              <img src={logoUrl} alt="Your logo" className="block h-auto max-h-16 w-auto max-w-[200px]" />
+              <p className="text-muted">On your invoice emails, PDFs and the page customers open to pay.</p>
+            </div>
+          : <p className="text-muted">None yet. Add one and it goes on your invoice emails, PDFs and the page customers open to pay.</p>}
+        edit={<LogoUpload logoUrl={logoUrl} onDone={() => setOpen(null)} onCancel={() => setOpen(null)} />}
       />
 
       <SettingsSection

@@ -73,7 +73,7 @@ export function VendorForm({ id, initial, terms, taxIdMasked, today = "" }: { id
         </Field>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <Checkbox checked={v.track1099} onCheckedChange={(c) => set("track1099", c === true)} className="mt-0.5" />
-          <span>Track payments for a 1099<span className="block text-xs text-muted">For contractors you pay $600 or more in a year</span></span>
+          <span>Track payments for a 1099<span className="block text-xs text-muted">For contractors you pay $2,000 or more in a year ($600 before 2026). See Vendors, 1099 summary.</span></span>
         </label>
         {v.track1099 && (
           <Field

@@ -1,0 +1,14 @@
+node_modules
+.next
+.data
+.env
+.env.*
+!.env.example
+deploy/.env
+deploy/backups
+e2e/.results
+e2e/.outbox
+test-results
+playwright-report
+tsconfig.tsbuildinfo
+*.log

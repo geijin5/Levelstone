@@ -4,6 +4,8 @@ import path from "node:path";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
+  // Docker (deploy/): a self-contained server in .next/standalone. Vercel and `next start` don't need it.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // bank statements (S07) are sent as text through a server action; they are capped at 3 MB in the service
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
@@ -24,7 +26,11 @@ const nextConfig: NextConfig = {
   // PGlite ships WASM + data files; load it with Node's require instead of bundling it
   serverExternalPackages: ["@electric-sql/pglite", "subset-font", "harfbuzzjs"],
   // the PDF fonts are read from disk at run time: ship them with the routes that render PDFs
-  outputFileTracingIncludes: { "/sales/**": ["./src/lib/pdf/fonts/*.ttf"], "/pay/**": ["./src/lib/pdf/fonts/*.ttf"] },
+  // (year-end packs: Settings → Taxes and the daily cron job)
+  outputFileTracingIncludes: {
+    "/sales/**": ["./src/lib/pdf/fonts/*.ttf"], "/pay/**": ["./src/lib/pdf/fonts/*.ttf"],
+    "/settings/**": ["./src/lib/pdf/fonts/*.ttf"], "/api/cron/**": ["./src/lib/pdf/fonts/*.ttf"],
+  },
   partialPrefetching: true,
   turbopack: {
     root: path.join(__dirname),

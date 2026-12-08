@@ -3,6 +3,8 @@ import type { BaseDb, Db, Queryable } from "@/lib/db/core";
 import { companyToday, systemAccountId } from "@/lib/services/company";
 import { createPayment } from "@/lib/services/transactions";
 import { recordAccount, stripeApi, type StripeApi } from "./connect";
+import { sendPaymentReceipt } from "@/lib/services/documents";
+import type { Transport } from "@/lib/email/transport";
 import { recordDispute, recordFee, recordPayout, recordPayoutFailure, recordRefund, type Dispute } from "./money-flow";
 
 /**
@@ -20,13 +22,15 @@ export type WebhookResult = { status: number; body: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function processStripeWebhook(db: BaseDb, rawBody: string, signature: string | null, secret: string, toleranceSec = 300, stripe: () => StripeApi = stripeApi): Promise<WebhookResult> {
+export async function processStripeWebhook(db: BaseDb, rawBody: string, signature: string | null, secret: string, toleranceSec = 300, stripe: () => StripeApi = stripeApi, mail: { transport?: Transport } = {}): Promise<WebhookResult> {
   let event: Stripe.Event;
   try {
     event = Stripe.webhooks.constructEvent(rawBody, signature ?? "", secret, toleranceSec);
   } catch {
     return { status: 400, body: "invalid signature" };
   }
+  // payments recorded by this event, to email their receipts once the transaction has committed
+  const paid: Paid[] = [];
   try {
     const outcome = await db.transaction(async (tx) => {
       await tx.query(
@@ -38,10 +42,17 @@ export async function processStripeWebhook(db: BaseDb, rawBody: string, signatur
         [event.id],
       )).rows[0];
       if (row.processed_at) return "duplicate";
-      const note = await handle(tx, event, stripe);
+      const note = await handle(tx, event, stripe, paid);
       await tx.query(`update webhook_events set processed_at = now(), error = null where id = $1`, [row.id]);
       return note;
     });
+    // After the commit, so a rollback can never leave a receipt for a payment that isn't in the
+    // books, and a Stripe retry (a duplicate) never sends a second one. A failed receipt is logged
+    // in email_messages and can be sent again from the payment's page; it doesn't fail the event.
+    for (const p of paid) {
+      const r = await sendPaymentReceipt(db, p.companyId, p.paymentId, { transport: mail.transport }).catch((e: Error) => ({ status: "failed" as const, error: e.message }));
+      if (r.status === "failed") console.error(`receipt for payment ${p.paymentId} not sent: ${r.error}`);
+    }
     return { status: 200, body: outcome };
   } catch (e) {
     const msg = String((e as Error).message ?? e).slice(0, 1000);
@@ -58,10 +69,12 @@ export async function processStripeWebhook(db: BaseDb, rawBody: string, signatur
 /** run a service that wants its own transaction inside the one we already hold */
 const inTx = (tx: Queryable): Db => ({ query: (s, p) => tx.query(s, p), transaction: (fn) => fn(tx) });
 
-async function handle(tx: Queryable, event: Stripe.Event, stripe: () => StripeApi): Promise<string> {
+type Paid = { companyId: string; paymentId: string };
+
+async function handle(tx: Queryable, event: Stripe.Event, stripe: () => StripeApi, paid: Paid[]): Promise<string> {
   switch (event.type) {
     case "payment_intent.succeeded":
-      return paymentSucceeded(tx, event.data.object, event.account, stripe);
+      return paymentSucceeded(tx, event.data.object, event.account, stripe, paid);
     case "charge.refunded": {
       const ch = event.data.object;
       const pi = typeof ch.payment_intent === "string" ? ch.payment_intent : ch.payment_intent?.id;
@@ -135,7 +148,7 @@ async function setStatus(tx: Queryable, pi: Stripe.PaymentIntent, account: strin
   return `payment ${status}`;
 }
 
-async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined, stripe: () => StripeApi): Promise<string> {
+async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account: string | undefined, stripe: () => StripeApi, paid: Paid[]): Promise<string> {
   const ref = await ours(tx, pi, account);
   if (!ref) return "ignored: not one of our invoices";
   const inv = (await tx.query<{ contact_id: string; balance_cents: number; home_currency: string; timezone: string; doc_number: string | null }>(
@@ -171,6 +184,7 @@ async function paymentSucceeded(tx: Queryable, pi: Stripe.PaymentIntent, account
      on conflict (stripe_payment_intent_id) do update set status = 'succeeded', amount_cents = excluded.amount_cents, payment_transaction_id = excluded.payment_transaction_id`,
     [ref.companyId, ref.invoiceId, pi.id, amount, paymentId, account],
   );
+  paid.push({ companyId: ref.companyId, paymentId });
   // Stripe's fee, booked against clearing so it empties to exactly what Stripe pays out
   const chargeId = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id ?? null;
   const fee = !chargeId ? 0 : await recordFee(tx, stripe(), { companyId: ref.companyId, account: account!, paymentIntentId: pi.id, chargeId, paidOn, label: `Invoice ${inv.doc_number ?? ""}`.trim() });

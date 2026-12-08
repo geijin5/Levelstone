@@ -23,6 +23,11 @@ const server = spawn(process.execPath, [path.join("node_modules", "next", "dist"
     OUTBOX_DIR: outbox,
     STRIPE_WEBHOOK_SECRET: "whsec_e2e_test_only",
     CRON_SECRET: "e2e-cron-secret",
+    INBOUND_EMAIL_SECRET: "e2e-inbound-secret",
+    INBOUND_EMAIL_DOMAIN: "in.example.test",
+    // the self-hosting checklist (Settings, Server setup), for the demo owner only
+    SELF_HOSTED: "1",
+    SERVER_ADMIN_EMAILS: "demo@example.test",
   },
   stdio: "inherit",
 });

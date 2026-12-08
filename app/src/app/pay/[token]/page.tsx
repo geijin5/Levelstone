@@ -6,6 +6,7 @@ import { getBaseDb } from "@/lib/db/client";
 import { currentUser } from "@/lib/auth/session";
 import { docByToken, fmtAddress, markViewed } from "@/lib/services/sales";
 import { payableAccount, pendingOnline } from "@/lib/payments/connect";
+import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { PayButton } from "./pay-button";
 import { Amount, Banner, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate, formatMoney } from "@/components/ui";
 
@@ -37,13 +38,13 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
   if (!isMember && !d.voided) await markViewed(base, d.id);
 
   const paid = d.balance_cents === 0 && d.total_cents > 0;
-  const [payable, onTheWay] = await Promise.all([payableAccount(base, d), pendingOnline(base, d.id)]);
+  const [payable, onTheWay, logo] = await Promise.all([payableAccount(base, d), pendingOnline(base, d.id), loadLogo(d.company_logo_path)]);
   const overdue = !d.voided && !paid && d.due_date != null && d.due_date < d.today; // "today" where the business is, from the database
   return (
     <article className="mx-auto flex max-w-3xl flex-col gap-6" aria-labelledby="inv-title">
       {isMember && <Banner tone="info" title="You're previewing this as the sender">Opening it while signed in to these books doesn’t mark it as viewed.</Banner>}
       {justPaid && !d.voided && (paid
-        ? <Banner tone="success" title="Thank you, it’s paid">{d.company} has your payment. Stripe emails you a receipt.</Banner>
+        ? <Banner tone="success" title="Thank you, it’s paid">{d.company} has your payment. A receipt is on its way to your email.</Banner>
         : <Banner tone="success" title="Thank you, your payment is going through">It can take a moment to show here, or a few business days for a bank payment. There’s no need to pay again.</Banner>)}
       {!justPaid && onTheWay > 0 && !paid && <Banner tone="info" title="A payment is on its way">A bank payment of {formatMoney(onTheWay)} is being processed. It can take a few business days to arrive.</Banner>}
       {d.voided && <Banner tone="warning" title="This invoice was cancelled">Nothing is owed on it. If that’s a surprise, contact {d.company}.</Banner>}
@@ -51,6 +52,8 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
       <section className="rounded-lg border border-border bg-bg p-6 shadow-card sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL of the business's own logo; nothing for the image optimizer to do */}
+            {logo && <img src={logoDataUrl(logo)} alt="" className="mb-3 block h-auto max-h-16 w-auto max-w-[200px]" />}
             <p className="wrap-anywhere text-base font-semibold">{d.company}</p>
             <address className="text-sm not-italic text-muted">
               {fmtAddress(d.company_address).map((l) => <span key={l} className="block">{l}</span>)}

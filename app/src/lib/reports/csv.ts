@@ -12,12 +12,16 @@ function cell(v: string): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** rows of cells as a CSV file, with the same quoting and BOM as the report exports */
+export const csvOf = (rows: string[][]) => String.fromCharCode(0xfeff) + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+
 export function toCsv(title: string, subtitle: string, r: Ran): string {
   const rows: string[][] = [[title], [subtitle], []];
   switch (r.kind) {
     case "statement":
       rows.push(["Account", "Amount"]);
       for (const x of r.report.rows) rows.push([`${"  ".repeat(x.depth)}${x.label}`, x.kind === "header" ? "" : m(x.cents)]);
+      if (r.report.notes) rows.push([], ...r.report.notes.map((n) => [n]));
       break;
     case "gl":
       rows.push(["Account", "Date", "Type", "No.", "Name", "Memo", "Debit", "Credit", "Balance"]);

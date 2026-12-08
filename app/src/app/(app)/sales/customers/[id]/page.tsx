@@ -12,6 +12,8 @@ import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-heade
 import { TYPE_LABEL, docStatus, txnHref } from "@/components/app/txn-view";
 import { ApplyCredits } from "@/components/app/apply-credits";
 import { CustomerMore, NewForCustomer } from "../customer-menus";
+import { CustomerReminders } from "@/components/app/reminder-controls";
+import { PortalPanel } from "@/components/app/portal-panel";
 
 export const metadata: Metadata = { title: "Customer" };
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> };
@@ -34,7 +36,7 @@ async function Detail({ params, searchParams }: Props) {
       <PageHeader
         title={c.display_name}
         description={sub || undefined}
-        actions={canWrite ? <><CustomerMore id={c.id} name={c.display_name} active={c.is_active} />{c.is_active && <NewForCustomer id={c.id} />}</> : undefined}
+        actions={<><Link href={`/sales/statements/new?customer=${c.id}`} className={buttonStyles({ variant: "secondary" })}>Statement</Link>{canWrite && <><CustomerMore id={c.id} name={c.display_name} active={c.is_active} />{c.is_active && <NewForCustomer id={c.id} />}</>}</>}
       />
       <PageBody className="flex max-w-6xl flex-col gap-6">
         {sp.saved === "1" && <Banner tone="success" title={`${c.display_name} saved`} />}
@@ -52,6 +54,7 @@ async function Detail({ params, searchParams }: Props) {
           </Card>
         </div>
 
+        <PortalPanel customerId={c.id} defaultTo={c.emails.join(", ")} />
         <Tabs defaultValue="txns">
           <TabsList aria-label="Customer sections">
             <TabsTrigger value="txns" count={txns.length}>Transactions</TabsTrigger>
@@ -104,6 +107,11 @@ async function Detail({ params, searchParams }: Props) {
               <dt className="text-muted">Terms</dt><dd>{c.terms ?? "Your default"}</dd>
               <dt className="text-muted">Sales tax</dt><dd className="wrap-anywhere">{c.taxable ? "Taxable" : exemptionText(c.tax_exemption_reason, c.tax_exemption_details)}</dd>
               <dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap wrap-anywhere">{c.notes || "—"}</dd>
+              <dt className="text-muted">Overdue reminders</dt>
+              <dd>
+                <CustomerReminders id={c.id} on={c.send_reminders} canWrite={canWrite} />
+                <span className="mt-1 block text-xs text-muted">Sent only when automatic reminders are on in <Link href="/settings/automation" className="text-accent underline underline-offset-2">Settings, Automatic emails</Link>.</span>
+              </dd>
             </dl>
             {canWrite && <Link href={`/sales/customers/${c.id}/edit`} className={`${buttonStyles({ variant: "secondary" })} mt-4`}>Edit details</Link>}
           </TabsContent>

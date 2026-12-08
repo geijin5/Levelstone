@@ -63,7 +63,7 @@ async function CustomerList({ searchParams }: { searchParams: SP }) {
 export default function CustomersPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Customers" description="Who owes you, and how much" actions={<><Link href="/sales/invoices/new" className={buttonStyles({ variant: "secondary" })}>New invoice</Link><Link href="/sales/customers/new" className={buttonStyles()}>New customer</Link></>} />
+      <PageHeader title="Customers" description="Who owes you, and how much" actions={<><Link href="/settings/import?kind=customers" className={buttonStyles({ variant: "ghost" })}>Import</Link><Link href="/sales/invoices/new" className={buttonStyles({ variant: "secondary" })}>New invoice</Link><Link href="/sales/customers/new" className={buttonStyles()}>New customer</Link></>} />
       <PageBody className="flex flex-col gap-4">
         <form role="search" className="flex flex-wrap items-center gap-4">
           <label htmlFor="cq" className="sr-only">Search customers</label>

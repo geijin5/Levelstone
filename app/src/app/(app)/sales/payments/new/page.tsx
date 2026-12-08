@@ -30,6 +30,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
       presetCustomerId={preset}
       presetInvoiceId={open.some((i) => i.id === sp.invoice) ? sp.invoice! : null}
       presetOpen={open}
+      customerEmails={Object.fromEntries(customers.map((c) => [c.id, c.emails ?? []]))}
     />
   );
 }

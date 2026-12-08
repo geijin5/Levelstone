@@ -1,4 +1,5 @@
 "use server";
+import { adjustInventory } from "@/lib/services/inventory";
 import { linkFormFiles } from "@/lib/actions/form-files";
 import { updatePayment, updateDeposit, type depositEdit } from "@/lib/services/payment-edit";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -14,7 +15,7 @@ import { hit, LIMITS } from "@/lib/auth/rate-limit";
 import {
   applyOpenCredits, closingOverride, createCreditMemo, createDeposit, createSalesReceipt, saveCustomer, saveItem, setCustomerActive, setItemActive,
   updateInvoice, type CustomerInput, type ItemInput, updateCreditMemo, updateSalesReceipt } from "@/lib/services/sales";
-import { sendInvoice } from "@/lib/services/documents";
+import { sendInvoice, sendPaymentReceipt, type ReceiptResult } from "@/lib/services/documents";
 import { customerOpeningBalance, type OpeningInput } from "@/lib/services/opening-balances";
 import type { z } from "zod";
 import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
@@ -88,15 +89,44 @@ export async function loadOpenInvoices(customerId: string): Promise<OpenInvoice[
   return openInvoices(db, companyId, customerId);
 }
 
-export async function savePayment(input: PaymentInput): Promise<ActionResult> {
+/**
+ * Saves a payment, then (when asked) emails the customer a receipt. The payment is saved either
+ * way: a receipt that can't go out is reported on the payment's page, which can send it again.
+ */
+export async function savePayment(input: PaymentInput, opts: { emailReceipt?: boolean } = {}): Promise<ActionResult> {
   let id: string;
+  let receipt: ReceiptResult["status"] | null = null;
   try {
-    const { db, companyId } = await ctx();
+    const { db, companyId, user } = await ctx();
     id = await createPayment(db, companyId, input);
+    if (opts.emailReceipt) {
+      try {
+        await hit(await getBaseDb(), LIMITS.invoiceEmailPerCompany(companyId));
+        receipt = (await sendPaymentReceipt(db, companyId, id, { replyTo: user.email })).status;
+      } catch (e) {
+        console.error("payment receipt failed", e);
+        receipt = "failed";
+      }
+    }
   } catch (e) {
     return toResult(e);
   }
-  redirect(`/sales/payments/${id}?saved=1`);
+  redirect(`/sales/payments/${id}?saved=1${receipt ? `&receipt=${receipt}` : ""}`);
+}
+
+/** emails a receipt for a saved payment again, from its page */
+export async function emailReceipt(id: string): Promise<ActionResult<{ to: string[]; failed: string[] }>> {
+  try {
+    const { db, companyId, user } = await ctx();
+    await hit(await getBaseDb(), LIMITS.invoiceEmailPerCompany(companyId));
+    const r = await sendPaymentReceipt(db, companyId, id, { again: true, replyTo: user.email });
+    revalidatePath(`/sales/payments/${id}`);
+    if (r.status === "no_email") return { ok: false, message: "This customer has no email address. Add one to the customer, then send the receipt." };
+    if (r.status !== "sent") return { ok: false, message: "The receipt couldn't be sent. Try again in a minute." };
+    return { ok: true, data: { to: r.to, failed: r.failed } };
+  } catch (e) {
+    return toResult(e);
+  }
 }
 
 /** the write context plus the closing-password override (checked with the owner connection) */
@@ -157,6 +187,18 @@ export async function saveItemForm(id: string | null, input: ItemInput): Promise
     return toResult(e);
   }
   redirect(`/sales/products?saved=${saved}`);
+}
+
+export async function adjustStock(itemId: string, input: { date: string; newQty: string; memo?: string }): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await adjustInventory(db, companyId, itemId, input);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath(`/sales/products/${itemId}/edit`);
+  revalidatePath("/sales/products");
+  return { ok: true };
 }
 
 export async function changeItemActive(id: string, active: boolean): Promise<ActionResult> {

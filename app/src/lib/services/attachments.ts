@@ -27,7 +27,7 @@ export type AttachmentRow = {
   links: { transaction_id: string; txn_type: string; doc_number: string | null; txn_date: string }[];
 };
 
-export async function saveAttachment(db: Pick<Db, "transaction" | "query">, companyId: string, file: { name: string; bytes: Buffer }, transactionId: string | null): Promise<string> {
+export async function saveAttachment(db: Pick<Db, "transaction" | "query">, companyId: string, file: { name: string; bytes: Buffer }, transactionId: string | null, source: "upload" | "email" | "mobile" = "upload"): Promise<string> {
   if (file.bytes.length === 0) throw new UserError("That file is empty");
   if (file.bytes.length > MAX_BYTES) throw new UserError("That file is larger than 25 MB");
   const mime = sniff(file.name, file.bytes);
@@ -42,8 +42,8 @@ export async function saveAttachment(db: Pick<Db, "transaction" | "query">, comp
   try {
     await db.transaction(async (tx) => {
       await tx.query(
-        `insert into attachments (id, company_id, storage_path, file_name, mime_type, size_bytes, source, uploaded_by) values ($1,$2,$3,$4,$5,$6,'upload',app_auth.uid())`,
-        [id, companyId, storagePath, cleanName(file.name), mime, file.bytes.length],
+        `insert into attachments (id, company_id, storage_path, file_name, mime_type, size_bytes, source, uploaded_by) values ($1,$2,$3,$4,$5,$6,$7,app_auth.uid())`,
+        [id, companyId, storagePath, cleanName(file.name), mime, file.bytes.length, source],
       );
       if (transactionId) await tx.query(`insert into attachment_links (company_id, attachment_id, transaction_id) values ($1,$2,$3)`, [companyId, id, transactionId]);
     });

@@ -9,23 +9,77 @@ import { rangeFor } from "@/lib/util/periods";
 import { Card, Skeleton, Stat, buttonStyles } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { MoneyBarLinks } from "@/components/app/money-bar-links";
+import { can } from "@/lib/auth/permissions";
+import { cashForecast } from "@/lib/services/cashflow";
+import { homeTodos, topCustomers } from "@/lib/services/dashboard";
+import { AlertTriangle, ArrowRight, Info, Server } from "lucide-react";
+import { serverSetupFor } from "@/lib/services/server-request";
+import { progress } from "@/lib/services/server-setup";
+import { Amount, cn, formatDate } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Home" };
+
+/** self-hosting: the server's owner sees what's left to set up until it's all done (or they hide it) */
+async function ServerSetupCard() {
+  const { user } = await appContext();
+  const setup = await serverSetupFor(user);
+  if (!setup || setup.dismissed) return null;
+  const p = progress(setup.steps);
+  if (p.done === p.total) return null;
+  return (
+    <Card title={`Finish setting up your server: ${p.done} of ${p.total} done`} className="mb-6"
+      action={<Link href="/settings/server" className={buttonStyles({ size: "sm" })}>Open setup</Link>}>
+      <ul className="grid gap-2 sm:grid-cols-2" aria-label="Server setup steps left">
+        {p.left.map((s) => (
+          <li key={s.key}>
+            <Link href="/settings/server" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface">
+              {s.state === "warning" ? <AlertTriangle aria-hidden className="size-4 shrink-0 text-warning" /> : <Server aria-hidden className="size-4 shrink-0 text-info" />}
+              <span className="flex-1">{s.title}</span><ArrowRight aria-hidden className="size-4 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 async function Dashboard() {
   const { db, company, today } = await appContext();
   const month = rangeFor("this-month", today, company.fiscal_year_start_month);
-  const [accounts, bar, pl] = await Promise.all([
+  const prev = rangeFor("last-month", today, company.fiscal_year_start_month);
+  // last month up to the same day, so the comparison is like for like
+  const prevTo = (() => { const d = `${prev.from.slice(0, 8)}${today.slice(8, 10)}`; return d > prev.to ? prev.to : d; })();
+  const [accounts, bar, pl, plPrev, forecast, top, todos] = await Promise.all([
     listAccounts(db, company.id),
     salesMoneyBar(db, company.id, today),
     profitAndLoss(db, company.id, month.from, month.to),
+    profitAndLoss(db, company.id, prev.from, prevTo),
+    cashForecast(db, company.id, today, 90),
+    topCustomers(db, company.id, today),
+    homeTodos(db, company.id, today, { canWrite: can(company.role, "write") }),
   ]);
+  const delta = pl.netIncome - plPrev.netIncome;
+  const cashNow = accounts.filter((a) => a.account_type === "bank").reduce((s, a) => s + a.balance_cents, 0);
   const banks = accounts.filter((a) => a.account_type === "bank");
   const holding = accounts.find((a) => a.system_role === "undeposited_funds");
   const income = pl.rows.find((r) => r.kind === "total" && r.label === "Total income");
   const expenses = pl.rows.find((r) => r.kind === "total" && r.label === "Total expenses");
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {todos.length > 0 && (
+        <Card title="Needs attention" className="lg:col-span-3">
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {todos.map((t) => (
+              <li key={t.key}>
+                <Link href={t.href} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface">
+                  {t.tone === "warning" ? <AlertTriangle aria-hidden className="size-4 shrink-0 text-warning" /> : <Info aria-hidden className="size-4 shrink-0 text-info" />}
+                  <span className="flex-1">{t.text}</span><ArrowRight aria-hidden className="size-4 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card title="Money owed to you" className="lg:col-span-3" action={<Link href="/sales/invoices/new" className={buttonStyles({ size: "sm" })}>New invoice</Link>}>
         <MoneyBarLinks
           base="/sales"
@@ -47,12 +101,35 @@ async function Dashboard() {
       </Card>
       <Card title="This month" action={<Link href="/reports/profit-and-loss?preset=this-month" className="text-sm text-accent hover:underline">Profit and loss</Link>}>
         <div className="flex flex-col gap-4">
-          <Stat label="Net income" cents={pl.netIncome} size="lg" />
+          <Stat label="Net income" cents={pl.netIncome} size="lg"
+            hint={<span className={cn(delta > 0 && "text-success", delta < 0 && "text-danger")}>{delta === 0 ? "Same as" : delta > 0 ? <><Amount cents={delta} /> more than</> : <><Amount cents={-delta} /> less than</>} last month by this date</span>} />
           <div className="flex gap-8">
             <Stat label="Income" cents={income?.kind === "total" ? income.cents : 0} />
             <Stat label="Expenses" cents={expenses?.kind === "total" ? expenses.cents : 0} />
           </div>
         </div>
+      </Card>
+      <Card title="Cash, next 90 days" action={<Link href="/reports/cash-flow-forecast" className="text-sm text-accent hover:underline">Forecast</Link>}>
+        <div className="flex flex-col gap-4">
+          <Stat label="In the bank now" cents={cashNow} size="lg" />
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-muted">Lowest point</span>
+            <span className={cn("num text-lg font-bold", forecast.low.cents < 0 ? "text-danger" : "text-fg")}><Amount cents={forecast.low.cents} /></span>
+            <span className="text-xs text-muted">{forecast.low.cents < cashNow ? `around ${formatDate(forecast.low.date)}` : "Your balance stays above today’s"}</span>
+          </div>
+        </div>
+      </Card>
+      <Card title="Top customers, last 90 days" action={<Link href="/sales/customers" className="text-sm text-accent hover:underline">Customers</Link>}>
+        {top.length === 0 ? <p className="text-sm text-muted">No sales in the last 90 days.</p> : (
+          <ol className="flex flex-col gap-2 text-sm">
+            {top.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3">
+                <Link href={`/sales/customers/${c.id}`} className="min-w-0 truncate text-accent hover:underline">{c.name}</Link>
+                <Amount cents={c.cents} />
+              </li>
+            ))}
+          </ol>
+        )}
       </Card>
       <Card title="Get things done">
         <ul className="flex flex-col gap-2 text-sm">
@@ -78,7 +155,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }

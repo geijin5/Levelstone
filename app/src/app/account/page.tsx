@@ -8,17 +8,42 @@ import { deletionPlan } from "@/lib/auth/service";
 import { Banner, Button, Card } from "@/components/ui";
 import { ChangePasswordForm, DeleteAccountForm } from "@/app/(auth)/forms";
 import { signOutEverywhereAction } from "@/app/(auth)/actions";
+import { userDb } from "@/lib/db/core";
+import { getCompany } from "@/lib/services/company";
+import { getCompanySettings } from "@/lib/services/accounting";
+import { can } from "@/lib/auth/permissions";
+import { loadLogo, logoDataUrl } from "@/lib/services/logo";
+import { LogoUpload } from "@/components/app/logo-upload";
 
 export const metadata: Metadata = { title: "Your account" };
 
 async function Body() {
   await connection();
   const user = await requireUser();
-  const plan = await deletionPlan(await getBaseDb(), user.id);
+  const base = await getBaseDb();
+  const [plan, company] = await Promise.all([deletionPlan(base, user.id), getCompany(userDb(base, user.id))]);
+  const logo = company ? await loadLogo((await getCompanySettings(userDb(base, user.id), company.id))?.logo_path) : null;
+  const logoUrl = logo ? logoDataUrl(logo) : null;
   return (
     <div className="flex flex-col gap-6">
       <Card title="Signed in as">
         <p className="text-sm">{user.email}</p>
+      </Card>
+      <Card title="Business logo">
+        {!company ? (
+          <p className="text-sm text-muted">Set up your books first, then add your logo here or in Settings.</p>
+        ) : can(company.role, "manage_company") ? (
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-muted">{company.name}’s logo goes on its invoice emails, receipts, PDFs and the page customers open to pay.</p>
+            <LogoUpload logoUrl={logoUrl} />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 text-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL; nothing for the image optimizer to do */}
+            {logoUrl && <img src={logoUrl} alt={`${company.name} logo`} className="block h-auto max-h-16 w-auto max-w-[200px]" />}
+            <p className="text-muted">{logoUrl ? "" : `${company.name} has no logo yet. `}Only an admin of {company.name} can change its logo.</p>
+          </div>
+        )}
       </Card>
       <Card title="Password"><ChangePasswordForm /></Card>
       <Card title="Devices">
@@ -56,7 +81,7 @@ export default function AccountPage() {
       </header>
       <main id="main" className="mx-auto max-w-3xl px-4 py-8">
         <h1 className="text-xl font-semibold">Your account</h1>
-        <p className="mt-1 mb-6 text-sm text-muted">Login, password and devices</p>
+        <p className="mt-1 mb-6 text-sm text-muted">Login, business logo, password and devices</p>
         <Suspense fallback={<div className="h-96 animate-pulse rounded-lg bg-bg" />}><Body /></Suspense>
       </main>
     </div>

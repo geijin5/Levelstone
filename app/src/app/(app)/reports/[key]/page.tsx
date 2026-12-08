@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Download, Hammer } from "lucide-react";
+import { Download, Hammer, SlidersHorizontal } from "lucide-react";
+import { can } from "@/lib/auth/permissions";
+import { getPlLayout } from "@/lib/services/pl-layout";
+import { isStandard } from "@/lib/reports/pl-layout";
 import { Missing } from "@/components/app/missing";
 import { appContext } from "@/lib/context";
 import { listAccounts } from "@/lib/services/lists";
@@ -47,7 +50,10 @@ async function ReportBody({ params, searchParams }: { params: Params; searchPara
   ]);
   const period = opts.asOf ? `As of ${formatDate(opts.to)}` : `${formatDate(opts.from)} to ${formatDate(opts.to)}`;
   const account = accounts.find((a) => a.id === opts.accountId);
-  const title = account ? `Transaction detail: ${account.name}` : meta.title;
+  const title = account ? `Transaction detail: ${account.name}` : ran?.kind === "statement" ? ran.report.title : meta.title;
+  const isPl = key === "profit-and-loss";
+  const layout = isPl ? await getPlLayout(db, company.id) : null;
+  const customized = layout != null && !isStandard(layout);
   const subtitle = `${company.name} · ${period}${key === "profit-and-loss" ? ` · ${opts.basis === "cash" ? "Cash" : "Accrual"} basis` : ""}`;
   const fyStart = fiscalYearStart(opts.to, company.fiscal_year_start_month);
 
@@ -57,6 +63,7 @@ async function ReportBody({ params, searchParams }: { params: Params; searchPara
         actions={
           <>
             {ran && <a href={`/reports/${key}/export?${queryOf(opts)}`} className={buttonStyles({ variant: "secondary", className: "print:hidden" })} download><Download aria-hidden className="size-4" />Export CSV</a>}
+            {isPl && can(company.role, "write") && <Link href="/reports/profit-and-loss/customize" className={buttonStyles({ variant: "secondary", className: "print:hidden" })}><SlidersHorizontal aria-hidden className="size-4" />Customize</Link>}
             <PrintButton label="Print or PDF" />
             <Link href="/reports" className={buttonStyles({ variant: "secondary", className: "print:hidden" })}>All reports</Link>
           </>
@@ -91,7 +98,14 @@ async function ReportBody({ params, searchParams }: { params: Params; searchPara
             )}
             <Button type="submit" variant="secondary">Run report</Button>
           </div>
+          {opts.standard && <input type="hidden" name="layout" value="standard" />}
           <p className="text-xs text-muted">Choose Custom to use the {opts.asOf ? "date" : "dates"} you type.</p>
+          {customized && (
+            <p className="text-xs text-muted">
+              {opts.standard ? "Showing the standard layout. " : "Showing your layout. "}
+              <Link className="text-accent underline underline-offset-2" href={`/reports/${key}?${queryOf({ ...opts, standard: !opts.standard })}`}>{opts.standard ? "Show your layout" : "Show the standard layout"}</Link>
+            </p>
+          )}
         </form>
         {opts.badRange && <Banner tone="warning" title="The start date is after the end date">Swap them and run the report again.</Banner>}
         {ran?.kind === "statement" && ran.report.checks?.filter((c) => !c.ok).map((c) => (

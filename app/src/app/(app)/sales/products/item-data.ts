@@ -8,5 +8,6 @@ export async function itemAccounts(db: Queryable, companyId: string, keep: strin
   return {
     incomeAccounts: accts.filter((a) => a.account_type === "income" || a.account_type === "other_income" || a.id === keep).sort((a, b) => Number(!!a.system_role) - Number(!!b.system_role)).map((a) => ({ id: a.id, name: a.name })),
     expenseAccounts: accts.filter((a) => ["expense", "other_expense", "cost_of_goods_sold"].includes(a.account_type)).map((a) => ({ id: a.id, name: a.name })),
+    cogsAccountId: accts.find((a) => a.system_role === "cost_of_goods_sold")?.id,
   };
 }

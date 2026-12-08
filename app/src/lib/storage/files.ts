@@ -55,6 +55,20 @@ export async function readFile(p: string): Promise<{ redirect: string } | { byte
   return { bytes: await fs.readFile(path.join(/* turbopackIgnore: true */ localDir(), safe(p))) };
 }
 
+/** a stored file's bytes, read on the server (for small files the server itself uses, like a logo) */
+export async function readBytes(p: string): Promise<Buffer> {
+  const s = supa();
+  if (s) {
+    const r = await fetch(`${s.url}/storage/v1/object/authenticated/${s.bucket}/${safe(p)}`, {
+      headers: { Authorization: `Bearer ${s.key}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) throw new Error(`storage read failed: ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+  return fs.readFile(path.join(/* turbopackIgnore: true */ localDir(), safe(p)));
+}
+
 export async function removeFile(p: string): Promise<void> {
   const s = supa();
   if (s) {

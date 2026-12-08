@@ -8,6 +8,7 @@ import { PageBody, PageHeader } from "./page-header";
 import { TxnActions } from "./txn-actions";
 import { LinkList, TYPE_LABEL } from "./txn-view";
 import { ApplyVendorCredit } from "./apply-vendor-credit";
+import { JobPicker } from "./job-picker";
 import { Attachments } from "./attachments";
 import { ReconciledNotice } from "./reconciled-notice";
 
@@ -71,6 +72,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
         actions={
           <>
             {canWrite && <TxnActions id={t.id} label={title} voided={voided} afterDelete="/expenses" />}
+            {canWrite && !voided && ["expense", "check", "cc_charge", "bill"].includes(t.txn_type) && <Link href={`/settings/recurring/new?from=${t.id}`} className={buttonStyles({ variant: "ghost" })}>Make recurring</Link>}
             {canWrite && !voided && EDIT[t.txn_type] && <Link href={`/expenses/${EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: "secondary" })}>Edit</Link>}
             {isBill && t.balance_cents > 0 && !voided && canWrite ? (
               <Link href={`/expenses/pay-bills?vendor=${t.contact.id}`} className={buttonStyles()}>Pay this bill</Link>
@@ -139,6 +141,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
           <dl className="text-sm"><dt className="text-xs text-muted">Memo</dt><dd className="whitespace-pre-wrap wrap-anywhere">{t.private_note}</dd></dl>
         )}
 
+        {!voided && t.txn_type !== "bill_payment" && <JobPicker transactionId={t.id} canWrite={canWrite} />}
         <Attachments transactionId={t.id} canWrite={canWrite && !voided} dropLabel="Drop a receipt or bill here, or browse" />
       </PageBody>
     </>

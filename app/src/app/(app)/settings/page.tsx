@@ -7,7 +7,9 @@ import { getBaseDb } from "@/lib/db/client";
 import { ENTITY_TYPES, getCompanySettings, hasClosingPassword } from "@/lib/services/accounting";
 import { buttonStyles } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
+import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { SettingsForm } from "./settings-form";
+import { serverSetupFor } from "@/lib/services/server-request";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -15,13 +17,22 @@ async function Loaded() {
   const { db, company } = await appContext();
   const [s, hasPassword] = await Promise.all([getCompanySettings(db, company.id), hasClosingPassword(await getBaseDb(), company.id)]);
   if (!s) return null;
-  return <SettingsForm s={s} entityTypes={ENTITY_TYPES} hasPassword={hasPassword} canEdit={can(company.role, "manage_company")} />;
+  const logo = await loadLogo(s.logo_path);
+  return <SettingsForm s={s} logoUrl={logo ? logoDataUrl(logo) : null} entityTypes={ENTITY_TYPES} hasPassword={hasPassword} canEdit={can(company.role, "manage_company")} />;
 }
 
 async function AuditLink() {
-  const { company } = await appContext();
+  const { company, user } = await appContext();
+  const server = await serverSetupFor(user);
   return (
     <>
+      {server && <Link href="/settings/server" className={buttonStyles({ variant: "secondary" })}>Server setup</Link>}
+      <Link href="/settings/invoice-style" className={buttonStyles({ variant: "secondary" })}>Invoice style</Link>
+      <Link href="/settings/users" className={buttonStyles({ variant: "secondary" })}>Users</Link>
+      <Link href="/settings/automation" className={buttonStyles({ variant: "secondary" })}>Automatic emails</Link>
+      <Link href="/settings/recurring" className={buttonStyles({ variant: "secondary" })}>Recurring</Link>
+      <Link href="/settings/import" className={buttonStyles({ variant: "secondary" })}>Import</Link>
+      <Link href="/settings/taxes" className={buttonStyles({ variant: "secondary" })}>Taxes</Link>
       <Link href="/settings/payments" className={buttonStyles({ variant: "secondary" })}>Card payments</Link>
       {can(company.role, "read_audit") && <Link href="/settings/audit-log" className={buttonStyles({ variant: "secondary" })}>Audit log</Link>}
     </>

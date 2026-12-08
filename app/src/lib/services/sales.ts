@@ -8,6 +8,7 @@ import { assertBalanced, autoApply, postInvoice, type Entry } from "@/lib/ledger
 import { systemAccountId } from "./company";
 import { UserError } from "./lists";
 import { closingOverride, type Override } from "./accounting";
+import { adjustInventory, onHand } from "./inventory";
 import { friendlyDbError, insertEntries, refreshInvoiceBalance, resolveSalesLines, salesLineInput, type ResolvedLine } from "./transactions";
 
 export { closingOverride };
@@ -20,7 +21,7 @@ const address = z.object({
   line1: z.string().trim().max(200).optional(), line2: z.string().trim().max(200).optional(), city: z.string().trim().max(100).optional(),
   region: z.string().trim().max(100).optional(), postal: z.string().trim().max(20).optional(), country: z.string().trim().max(60).optional(),
 }).optional().default({});
-const emailList = z.string().max(1000).optional().transform((v, ctx) => {
+export const emailList = z.string().max(1000).optional().transform((v, ctx) => {
   const list = (v ?? "").split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
   for (const e of list) if (!z.string().email().safeParse(e).success) { ctx.addIssue({ code: "custom", message: `${e} isn't a valid email` }); return z.NEVER; }
   if (list.length > 5) { ctx.addIssue({ code: "custom", message: "Up to 5 emails" }); return z.NEVER; }
@@ -104,14 +105,14 @@ export type CustomerDetail = {
   id: string; display_name: string; company_name: string | null; given_name: string | null; family_name: string | null; emails: string[]; phone: string | null;
   billing_address: Record<string, string>; shipping_address: Record<string, string>; terms_id: string | null; terms: string | null;
   payment_method_id: string | null; notes: string | null; is_active: boolean;
-  taxable: boolean; tax_exemption_reason: ExemptionReason | null; tax_exemption_details: string | null;
+  taxable: boolean; tax_exemption_reason: ExemptionReason | null; tax_exemption_details: string | null; send_reminders: boolean;
   open_cents: number; overdue_cents: number; credit_cents: number;
 };
 
 export async function getCustomer(db: Queryable, companyId: string, id: string, today: string): Promise<CustomerDetail | null> {
   const r = await db.query<CustomerDetail>(
     `select c.id, c.display_name, c.company_name, c.given_name, c.family_name, c.emails, c.phone, c.billing_address, c.shipping_address,
-            c.terms_id, te.name as terms, c.payment_method_id, c.notes, c.is_active, c.taxable, c.tax_exemption_reason, c.tax_exemption_details,
+            c.terms_id, te.name as terms, c.payment_method_id, c.notes, c.is_active, c.taxable, c.tax_exemption_reason, c.tax_exemption_details, c.send_reminders,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null), 0)::bigint as open_cents,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type = 'invoice' and t.voided_at is null and t.due_date < $3::date), 0)::bigint as overdue_cents,
             coalesce((select sum(balance_cents) from transactions t where t.contact_id = c.id and t.txn_type in ('payment','credit_memo') and t.voided_at is null), 0)::bigint as credit_cents
@@ -147,7 +148,7 @@ const cents4 = z.union([z.string(), z.number()]).nullable().optional().transform
   return s;
 });
 export const itemInput = z.object({
-  itemType: z.enum(["service", "non_inventory"], { message: "Choose a type" }),
+  itemType: z.enum(["service", "non_inventory", "inventory"], { message: "Choose a type" }),
   name: z.string().trim().min(1, "Enter a name").max(100, "Keep it under 100 characters"),
   sku: optText(100),
   salesDescription: optText(4000),
@@ -156,11 +157,31 @@ export const itemInput = z.object({
   purchaseDescription: optText(4000),
   purchaseCostCents: cents4,
   expenseAccountId: uuid.nullable().optional().transform((v) => v ?? null),
+  /** a new inventory item: how many you have now, and on what date */
+  startQty: z.coerce.number().min(0, "Enter zero or more").max(1e9).nullable().optional().transform((v) => v ?? null),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date").nullable().optional().transform((v) => v ?? null),
+  /** inventory: warn when on hand falls to this, and how many you usually order */
+  reorderPoint: z.coerce.number().min(0, "Enter zero or more").max(1e9).nullable().optional().transform((v) => v ?? null),
+  reorderQty: z.coerce.number().positive("Enter a quantity above zero").max(1e9).nullable().optional().transform((v) => v ?? null),
 });
 export type ItemInput = z.input<typeof itemInput>;
 
-export async function saveItem(db: Queryable, companyId: string, id: string | null, raw: ItemInput): Promise<string> {
+export async function saveItem(db: Db, companyId: string, id: string | null, raw: ItemInput): Promise<string> {
   const i = itemInput.parse(raw);
+  const stocked = i.itemType === "inventory";
+  if (stocked) {
+    if (!i.incomeAccountId) throw new UserError("Choose the income account its sales go to", "incomeAccountId");
+    if (!i.expenseAccountId) throw new UserError("Choose the account its cost goes to when it's sold", "expenseAccountId");
+    if (i.startQty && !i.startDate) throw new UserError("Enter the date you had that many", "startDate");
+  }
+  if (id) {
+    // stock still on hand has to be counted to zero before it stops being inventory
+    const was = (await db.query<{ item_type: string }>(`select item_type from items where id = $1 and company_id = $2`, [id, companyId])).rows[0]?.item_type;
+    if (was === "inventory" && !stocked && ((await onHand(db, companyId, { itemIds: [id] })).get(id) ?? 0) !== 0) {
+      throw new UserError("You still have some on hand. Adjust the quantity to zero first.", "itemType");
+    }
+  }
+  const asset = stocked ? await systemAccountId(db, companyId, "inventory_asset") : null;
   if (!i.incomeAccountId && !i.expenseAccountId) throw new UserError("Choose an income account (to sell it) or an expense account (to buy it)", "incomeAccountId");
   const accts = await db.query<{ id: string; account_type: string }>(`select id, account_type from accounts where company_id = $1 and id = any($2::uuid[]) and is_active`, [companyId, [i.incomeAccountId, i.expenseAccountId].filter(Boolean)]);
   const type = (x: string | null) => accts.rows.find((a) => a.id === x)?.account_type;
@@ -169,20 +190,32 @@ export async function saveItem(db: Queryable, companyId: string, id: string | nu
   const kept = id ? (await db.query<{ income_account_id: string | null }>(`select income_account_id from items where id = $1 and company_id = $2`, [id, companyId])).rows[0]?.income_account_id : null;
   if (i.incomeAccountId && i.incomeAccountId !== kept && !["income", "other_income"].includes(type(i.incomeAccountId) ?? "")) throw new UserError("Choose an income account", "incomeAccountId");
   if (i.expenseAccountId && !["expense", "other_expense", "cost_of_goods_sold"].includes(type(i.expenseAccountId) ?? "")) throw new UserError("Choose an expense or cost of goods sold account", "expenseAccountId");
-  const params = [companyId, i.itemType, i.name, i.sku, i.salesDescription, i.unitPriceCents, i.incomeAccountId, i.purchaseDescription, i.purchaseCostCents, i.expenseAccountId];
+  const params = [companyId, i.itemType, i.name, i.sku, i.salesDescription, i.unitPriceCents, i.incomeAccountId, i.purchaseDescription, i.purchaseCostCents, i.expenseAccountId, asset,
+    stocked ? i.reorderPoint : null, stocked ? i.reorderQty : null];
   try {
     if (!id) {
       const r = await db.query<{ id: string }>(
-        `insert into items (company_id, item_type, name, sku, sales_description, unit_price_cents, income_account_id, purchase_description, purchase_cost_cents, expense_account_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+        `insert into items (company_id, item_type, name, sku, sales_description, unit_price_cents, income_account_id, purchase_description, purchase_cost_cents, expense_account_id, asset_account_id, reorder_point, reorder_qty)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
         params,
       );
-      return r.rows[0].id;
+      const newId = r.rows[0].id;
+      if (stocked && i.startQty) {
+        try {
+          await adjustInventory(db, companyId, newId, { date: i.startDate!, newQty: i.startQty, unitCostCents: i.purchaseCostCents ? Math.round(Number(i.purchaseCostCents)) : 0 }, { opening: true });
+        } catch (e) {
+          // don't leave the item half made
+          await db.query(`delete from items where id = $1`, [newId]);
+          throw e;
+        }
+      }
+      return newId;
     }
     const r = await db.query<{ id: string }>(
       `update items set item_type = $2, name = $3, sku = $4, sales_description = $5, unit_price_cents = $6, income_account_id = $7,
-              purchase_description = $8, purchase_cost_cents = $9, expense_account_id = $10
-        where id = $11 and company_id = $1 and item_type in ('service','non_inventory') returning id`,
+              purchase_description = $8, purchase_cost_cents = $9, expense_account_id = $10, asset_account_id = coalesce($11, asset_account_id),
+              reorder_point = $12, reorder_qty = $13, low_stock_alerted_at = case when reorder_point is distinct from $12 then null else low_stock_alerted_at end
+        where id = $14 and company_id = $1 and item_type in ('service','non_inventory','inventory') returning id`,
       [...params, id],
     );
     if (r.rows.length === 0) throw new UserError("That product or service no longer exists");
@@ -202,12 +235,13 @@ export async function setItemActive(db: Queryable, companyId: string, id: string
 export type ItemFull = {
   id: string; item_type: string; name: string; sku: string | null; sales_description: string | null; unit_price_cents: string | null;
   income_account_id: string | null; income_account: string | null; purchase_description: string | null; purchase_cost_cents: string | null;
-  expense_account_id: string | null; expense_account: string | null; is_active: boolean;
+  expense_account_id: string | null; expense_account: string | null; is_active: boolean; reorder_point: string | null; reorder_qty: string | null;
 };
 export async function listItemsFull(db: Queryable, companyId: string, opts: { includeInactive?: boolean; q?: string } = {}): Promise<ItemFull[]> {
   const r = await db.query<ItemFull>(
     `select i.id, i.item_type, i.name, i.sku, i.sales_description, i.unit_price_cents::text as unit_price_cents, i.income_account_id, ia.name as income_account,
-            i.purchase_description, i.purchase_cost_cents::text as purchase_cost_cents, i.expense_account_id, ea.name as expense_account, i.is_active
+            i.purchase_description, i.purchase_cost_cents::text as purchase_cost_cents, i.expense_account_id, ea.name as expense_account, i.is_active,
+            i.reorder_point::text as reorder_point, i.reorder_qty::text as reorder_qty
        from items i left join accounts ia on ia.id = i.income_account_id left join accounts ea on ea.id = i.expense_account_id
       where i.company_id = $1 and ($2 or i.is_active) and i.item_type <> 'category'
         and ($3::text is null or i.name ilike '%' || $3 || '%' or i.sku ilike '%' || $3 || '%')
@@ -541,7 +575,7 @@ export const sendInput = z.object({
 export type PublicDoc = {
   id: string; company_id: string; txn_type: string; doc_number: string | null; txn_date: string; due_date: string | null; terms: string | null;
   total_cents: number; balance_cents: number; status: string; voided: boolean; customer_memo: string | null;
-  customer: string; customer_address: Record<string, string>; company: string; company_address: Record<string, string>; company_email: string | null; company_phone: string | null;
+  customer: string; customer_address: Record<string, string>; company: string; company_address: Record<string, string>; company_email: string | null; company_phone: string | null; company_logo_path: string | null;
   lines: { description: string | null; item: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
   paid_cents: number; timezone: string; today: string;
 };
@@ -553,10 +587,10 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
     `select t.id, t.company_id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, te.name as terms,
             t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, t.customer_memo,
             c.display_name as customer, c.billing_address as customer_address, co.name as company, co.address as company_address,
-            co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.timezone,
+            co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.logo_path as company_logo_path, co.timezone,
             (now() at time zone co.timezone)::date::text as today
        from transactions t join contacts c on c.id = t.contact_id join companies co on co.id = t.company_id left join terms te on te.id = t.terms_id
-      where t.public_token_hash = $1 and t.txn_type = 'invoice' and t.status <> 'draft'`,
+      where (t.public_token_hash = $1 or t.id = (select k.transaction_id from invoice_link_tokens k where k.token_hash = $1)) and t.txn_type = 'invoice' and t.status <> 'draft'`,
     [hashToken(token)],
   );
   const d = r.rows[0];

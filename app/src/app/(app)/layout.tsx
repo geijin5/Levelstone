@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { AccountMenu } from "@/components/app/account-menu";
 import { appContext } from "@/lib/context";
+import { getBaseDb } from "@/lib/db/client";
+import { companiesOf } from "@/lib/services/members";
 import { Toaster } from "@/components/ui";
 
 async function CompanyName() {
@@ -10,8 +12,9 @@ async function CompanyName() {
 }
 
 async function Account() {
-  const { user } = await appContext();
-  return <AccountMenu email={user.email} />;
+  const { user, company } = await appContext();
+  const companies = await companiesOf(await getBaseDb(), user.id);
+  return <AccountMenu email={user.email} companies={companies.map((c) => ({ id: c.id, name: c.name }))} current={company.id} />;
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

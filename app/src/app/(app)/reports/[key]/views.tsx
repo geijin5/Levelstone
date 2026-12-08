@@ -40,6 +40,7 @@ export function StatementView({ report, subtitle, opts, fyStart }: { report: Rep
           ))}
         </TBody>
       </Table>
+      {report.notes && <ul className="flex flex-col gap-1 border-t border-border px-4 py-3 text-xs text-muted">{report.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </Frame>
   );
 }

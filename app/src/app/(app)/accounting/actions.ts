@@ -12,6 +12,7 @@ import {
   type AccountInput, type JournalInput, type TransferInput,
 } from "@/lib/services/accounting";
 import { saveRegisterRow, type RowInput } from "@/lib/services/register-edit";
+import { LOGO_MAX_BYTES, removeCompanyLogo, saveCompanyLogo } from "@/lib/services/logo";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
 
@@ -144,6 +145,32 @@ export async function saveCompanyInfo(input: Parameters<typeof updateCompanyInfo
     return toResult(e);
   }
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** the logo on invoice emails, PDFs and the customer's invoice page; the file comes as form data */
+export async function saveLogo(form: FormData): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    const file = form.get("logo");
+    if (!(file instanceof File) || file.size === 0) throw new UserError("Choose an image", "logo");
+    if (file.size > LOGO_MAX_BYTES) throw new UserError("The logo must be 500 KB or smaller. Try a smaller PNG or JPEG.", "logo");
+    await saveCompanyLogo(db, companyId, { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name });
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+export async function deleteLogo(): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    await removeCompanyLogo(db, companyId);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath("/settings");
   return { ok: true };
 }
 

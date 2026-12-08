@@ -27,6 +27,7 @@ export function PaymentForm({
   presetInvoiceId,
   presetOpen,
   initial,
+  customerEmails = {},
 }: {
   customers: ComboOption[];
   methods: { id: string; name: string }[];
@@ -37,6 +38,8 @@ export function PaymentForm({
   presetInvoiceId: string | null;
   presetOpen: OpenInvoice[];
   initial?: PaymentInitial;
+  /** each customer's email addresses, so the receipt box knows whether it can be ticked */
+  customerEmails?: Record<string, string[]>;
 }) {
   const ini = initial;
   const locked = !!ini?.lockedReason;
@@ -58,6 +61,9 @@ export function PaymentForm({
   const [pending, startTransition] = React.useTransition();
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [password, setPassword] = React.useState("");
+  // a new payment emails the customer a receipt unless unticked; ticked by default when they have an email
+  const hasEmail = (id: string | null) => !!id && (customerEmails[id]?.length ?? 0) > 0;
+  const [emailReceipt, setEmailReceipt] = React.useState(hasEmail(ini?.customerId ?? presetCustomerId));
 
   const appliedTotal = Object.values(applied).reduce((s, v) => s + v, 0);
   const amount = locked ? ini!.amountCents : receivedTouched ? received ?? 0 : appliedTotal;
@@ -66,6 +72,7 @@ export function PaymentForm({
   function chooseCustomer(id: string) {
     setCustomerId(id);
     setError(null);
+    setEmailReceipt(hasEmail(id));
     if (ini && id === ini.customerId) {
       // back to the payment's own customer: its own applications come back too
       setOpen(ini.open);
@@ -100,7 +107,7 @@ export function PaymentForm({
     const over = open.find((i) => (applied[i.id] ?? 0) > i.balance_cents);
     if (over) return setError({ message: `Invoice ${over.doc_number} only has ${formatMoney(over.balance_cents)} left to pay` });
     startTransition(async () => {
-      const r = await (ini ? (p: Parameters<typeof savePayment>[0]) => savePaymentEdit(ini.id, p, needsPassword ? password : null, ini.version) : savePayment)({
+      const r = await (ini ? (p: Parameters<typeof savePayment>[0]) => savePaymentEdit(ini.id, p, needsPassword ? password : null, ini.version) : (p: Parameters<typeof savePayment>[0]) => savePayment(p, { emailReceipt }))({
         customerId,
         txnDate,
         paymentMethodId: methodId || null,
@@ -215,6 +222,16 @@ export function PaymentForm({
           <Field label="Memo" className="max-w-xl">
             <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={4000} rows={2} />
           </Field>
+          {!ini && (
+            <div className="flex flex-col gap-1 text-sm">
+              <Checkbox label="Email the customer a receipt" checked={emailReceipt} onCheckedChange={(c) => setEmailReceipt(c === true)} disabled={!customerId} />
+              <p className="pl-6 text-xs text-muted">
+                {!customerId ? "Choose a customer first."
+                  : hasEmail(customerId) ? <>Goes to the address their invoice was sent to, or else {customerEmails[customerId]!.join(", ")}. Untick it for an old payment you’re only catching up on.</>
+                  : "This customer has no email address on file. Add one to the customer to send receipts."}
+              </p>
+            </div>
+          )}
           {needsPassword && (
             <Field label="Closing password" error={fieldError("closingPassword")} className="max-w-xs" help="The date is on or before your closing date">
               <Input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />

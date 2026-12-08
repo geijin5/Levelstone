@@ -15,11 +15,13 @@ export type Company = {
 };
 
 /** the signed-in user's company (one per user for now; a company switcher comes with S45). Needs userDb(). */
-export async function getCompany(db: Queryable): Promise<Company | null> {
+/** the company to open: `preferred` (the one picked in the switcher) if they still belong to it, else their first */
+export async function getCompany(db: Queryable, preferred?: string | null): Promise<Company | null> {
   const r = await db.query<Company>(
     `select c.id, c.name, c.timezone, c.fiscal_year_start_month, c.accounting_method, c.home_currency, c.closing_date, c.industry, m.role
        from companies c join company_members m on m.company_id = c.id
-      where m.user_id = app_auth.uid() and m.status = 'active' order by c.created_at limit 1`,
+      where m.user_id = app_auth.uid() and m.status = 'active' order by c.id = $1::uuid desc nulls last, c.created_at limit 1`,
+    [preferred && /^[0-9a-f-]{36}$/i.test(preferred) ? preferred : null],
   );
   return r.rows[0] ?? null;
 }
@@ -62,6 +64,7 @@ export const STARTER_ACCOUNTS: SeedAccount[] = [
   { name: "Insurance", type: "expense", detail: "insurance", number: "6030" },
   { name: "Meals", type: "expense", detail: "entertainment_meals", number: "6040" },
   { name: "Office supplies", type: "expense", detail: "office_general_admin", number: "6050" },
+  { name: "Product orders", type: "expense", detail: "other_miscellaneous_service_cost", number: "6055" },
   { name: "Rent", type: "expense", detail: "rent_or_lease_of_buildings", number: "6060" },
   { name: "Software and subscriptions", type: "expense", detail: "office_general_admin", number: "6070" },
   { name: "Travel", type: "expense", detail: "travel", number: "6080" },

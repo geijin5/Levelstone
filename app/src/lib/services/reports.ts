@@ -14,11 +14,11 @@ export type ReportRow =
   | { kind: "account"; label: string; accountId: string; depth: number; cents: number; hasChildren: boolean; ownCents: number }
   | { kind: "total"; label: string; depth: number; cents: number; strong?: boolean };
 
-type Bal = { id: string; name: string; number: string | null; account_type: AccountType; parent_id: string | null; net_debit: number };
+type Bal = { id: string; name: string; number: string | null; account_type: AccountType; parent_id: string | null; net_debit: number; is_active?: boolean };
 
 async function balances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[]): Promise<Bal[]> {
   const r = await db.query<Bal>(
-    `select a.id, a.name, a.number, a.account_type, a.parent_id,
+    `select a.id, a.name, a.number, a.account_type, a.parent_id, a.is_active,
             coalesce(sum(l.debit_cents - l.credit_cents), 0)::bigint as net_debit
        from accounts a
        left join ledger_entries l on l.account_id = a.id
@@ -52,7 +52,7 @@ async function cashBalances(db: Queryable, companyId: string, from: string | nul
        select l.account_id, (l.debit_cents - l.credit_cents)::numeric * paid.amt / nullif(t.total_cents, 0)
          from paid join transactions t on t.id = paid.doc join ledger_entries l on l.transaction_id = t.id
         where t.voided_at is null)
-     select a.id, a.name, a.number, a.account_type, a.parent_id, coalesce(round(sum(m.n)), 0)::bigint as net_debit
+     select a.id, a.name, a.number, a.account_type, a.parent_id, a.is_active, coalesce(round(sum(m.n)), 0)::bigint as net_debit
        from accounts a left join moves m on m.account_id = a.id
       where a.company_id = $1 and a.account_type = any($4)
       group by a.id`,
@@ -64,8 +64,9 @@ async function cashBalances(db: Queryable, companyId: string, from: string | nul
 /** sign so the section total reads naturally: income and liabilities positive when credit */
 const natural = (b: Bal) => (DEBIT_NORMAL.has(b.account_type) ? b.net_debit : -b.net_debit);
 
-/** account rows for one section with sub-account roll-up; hides accounts with no activity anywhere in their subtree */
-function sectionRows(bals: Bal[], depth: number): { rows: ReportRow[]; total: number } {
+/** account rows for one section with sub-account roll-up; hides accounts with no activity anywhere in their
+ *  subtree, unless `keepEmpty` (then active accounts show at zero); `labels` renames rows by account id */
+function sectionRows(bals: Bal[], depth: number, o: { keepEmpty?: boolean; pinned?: Set<string>; labels?: Record<string, string> } = {}): { rows: ReportRow[]; total: number } {
   const sorted = sortAccountTree(bals);
   const own = new Map(sorted.map((b) => [b.id, natural(b)]));
   const children = new Map<string, string[]>();
@@ -82,16 +83,32 @@ function sectionRows(bals: Bal[], depth: number): { rows: ReportRow[]; total: nu
   for (const b of sorted) {
     const cents = roll(b.id);
     const hasActivity = cents !== 0 || (own.get(b.id) ?? 0) !== 0 || (children.get(b.id) ?? []).some((c) => roll(c) !== 0);
-    if (!hasActivity) continue;
-    rows.push({ kind: "account", label: b.number ? `${b.number} ${b.name}` : b.name, accountId: b.id, depth: depth + b.depth, cents, ownCents: own.get(b.id) ?? 0, hasChildren: (children.get(b.id) ?? []).length > 0 });
+    if (!hasActivity && !((o.keepEmpty || o.pinned?.has(b.id)) && b.is_active !== false)) continue;
+    rows.push({ kind: "account", label: o.labels?.[b.id] || (b.number ? `${b.number} ${b.name}` : b.name), accountId: b.id, depth: depth + b.depth, cents, ownCents: own.get(b.id) ?? 0, hasChildren: (children.get(b.id) ?? []).length > 0 });
     if (b.depth === 0) total += cents;
   }
   return { rows, total };
 }
 
-export type Report = { title: string; subtitle: string; rows: ReportRow[]; checks?: { label: string; ok: boolean }[] };
+export type Report = { title: string; subtitle: string; rows: ReportRow[]; checks?: { label: string; ok: boolean }[]; notes?: string[] };
 
-export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string, basis: Basis = "accrual"): Promise<Report & { netIncome: number }> {
+/** a profit and loss layout to apply (services/pl-layout.ts builds it from the saved one) */
+export type PlCustom = {
+  title?: string | null;
+  /** left out, with their sub-accounts, from the rows and the totals */
+  hidden?: string[];
+  labels?: Record<string, string>;
+  /** active accounts with no activity show at zero */
+  showZero?: boolean;
+  /** these accounts show at zero even without showZero */
+  pinned?: string[];
+  /** extra lines at the end of Expenses that aren't in the books (the mileage line) */
+  extraExpenses?: { key: string; label: string; cents: number; note: string }[];
+};
+
+const money = (c: number) => (c < 0 ? "-" : "") + (Math.abs(c) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string, basis: Basis = "accrual", custom?: PlCustom): Promise<Report & { netIncome: number }> {
   const groups: { label: string; types: AccountType[] }[] = [
     { label: "Income", types: ["income"] },
     { label: "Cost of goods sold", types: ["cost_of_goods_sold"] },
@@ -99,8 +116,34 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
     { label: "Other income", types: ["other_income"] },
     { label: "Other expenses", types: ["other_expense"] },
   ];
-  const all = await (basis === "cash" ? cashBalances : balances)(db, companyId, from, to, groups.flatMap((g) => g.types));
-  const sec = Object.fromEntries(groups.map((g) => [g.label, sectionRows(all.filter((b) => g.types.includes(b.account_type)), 1)]));
+  const fetched = await (basis === "cash" ? cashBalances : balances)(db, companyId, from, to, groups.flatMap((g) => g.types));
+  // leave out the hidden accounts and everything under them
+  const hidden = new Set(custom?.hidden ?? []);
+  const parent = new Map(fetched.map((b) => [b.id, b.parent_id]));
+  const isHidden = (id: string | null): boolean => {
+    for (let x = id, n = 0; x && n < 50; x = parent.get(x) ?? null, n++) if (hidden.has(x)) return true;
+    return false;
+  };
+  const all = hidden.size ? fetched.filter((b) => !isHidden(b.id)) : fetched;
+  const notes: string[] = [];
+  if (hidden.size) {
+    // what each left-out account (with its sub-accounts) would have shown
+    for (const g of groups) {
+      const full = sectionRows(fetched.filter((b) => g.types.includes(b.account_type)), 0);
+      for (const r of full.rows) {
+        if (r.kind === "account" && hidden.has(r.accountId) && !isHidden(parent.get(r.accountId) ?? null) && r.cents) {
+          notes.push(`Left out: ${r.label} (${g.label.toLowerCase()}), ${money(r.cents)}.`);
+        }
+      }
+    }
+  }
+  const opt = { keepEmpty: custom?.showZero, pinned: new Set(custom?.pinned ?? []), labels: custom?.labels };
+  const sec = Object.fromEntries(groups.map((g) => [g.label, sectionRows(all.filter((b) => g.types.includes(b.account_type)), 1, opt)]));
+  for (const x of custom?.extraExpenses ?? []) {
+    sec["Expenses"].rows.push({ kind: "account", label: x.label, accountId: "", depth: 1, cents: x.cents, ownCents: x.cents, hasChildren: false });
+    sec["Expenses"].total += x.cents;
+    notes.push(x.note);
+  }
   const rows: ReportRow[] = [];
   const push = (label: string) => {
     rows.push({ kind: "header", label, depth: 0 }, ...sec[label].rows, { kind: "total", label: `Total ${label.toLowerCase()}`, depth: 0, cents: sec[label].total });
@@ -116,7 +159,7 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
   if (sec["Other expenses"].rows.length) push("Other expenses");
   const net = operating + sec["Other income"].total - sec["Other expenses"].total;
   rows.push({ kind: "total", label: "Net income", depth: 0, cents: net, strong: true });
-  return { title: "Profit and loss", subtitle: `${from} to ${to} · ${basis === "cash" ? "Cash" : "Accrual"} basis`, rows, netIncome: net };
+  return { title: custom?.title || "Profit and loss", subtitle: `${from} to ${to} · ${basis === "cash" ? "Cash" : "Accrual"} basis`, rows, netIncome: net, ...(notes.length ? { notes } : {}) };
 }
 
 /** first day of the fiscal year containing `date` */

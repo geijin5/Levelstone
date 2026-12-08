@@ -191,7 +191,7 @@ export async function resolvePurchaseLines(tx: Queryable, companyId: string, raw
     (await tx.query<{ id: string; account_type: string; is_active: boolean; name: string }>(`select id, account_type, is_active, name from accounts where company_id = $1`, [companyId])).rows.map((a) => [a.id, a]),
   );
   const items = new Map(
-    (await tx.query<{ id: string; name: string; expense_account_id: string | null }>(`select id, name, expense_account_id from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
+    (await tx.query<{ id: string; name: string; expense_account_id: string | null; item_type: string; asset_account_id: string | null }>(`select id, name, expense_account_id, item_type, asset_account_id from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
   );
   const used = raw.filter((l) => (l.kind === "category" ? l.accountId || l.amountCents : l.itemId) || l.description?.trim());
   const lines = used.map((l, i): PurchaseLine => {
@@ -213,7 +213,9 @@ export async function resolvePurchaseLines(tx: Queryable, companyId: string, raw
     const amountCents = lineAmountCents(qty, rate);
     if (!Number.isSafeInteger(amountCents) || Math.abs(amountCents) > MAX_CENTS) throw new UserError(`Line ${n}: that amount is too large`, "lines");
     if (amountCents === 0) throw new UserError(`Line ${n}: enter a quantity and rate`, "lines");
-    return { lineNo: n, kind: "item", accountId: it.expense_account_id, itemId: it.id, description: l.description?.trim() || null, qty, rate, amountCents };
+    // stock you buy is an asset until it's sold (services/inventory.ts)
+    const account = it.item_type === "inventory" && it.asset_account_id ? it.asset_account_id : it.expense_account_id;
+    return { lineNo: n, kind: "item", accountId: account, itemId: it.id, description: l.description?.trim() || null, qty, rate, amountCents };
   });
   if (lines.length === 0) throw new UserError("Add at least one line: a category and amount, or a product", "lines");
   const total = lines.reduce((s, l) => s + l.amountCents, 0);
