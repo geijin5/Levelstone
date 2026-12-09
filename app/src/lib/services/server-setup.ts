@@ -211,6 +211,11 @@ export function serverSteps(status: Awaited<ReturnType<typeof readStatus>>, req:
     how: [{ text: "Set PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV, and in Plaid set the webhook to:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/webhooks/plaid` }, editEnv, apply],
   });
   steps.push({
+    key: "square", title: "Square sales feed", required: false, state: env.SQUARE_APPLICATION_ID && env.SQUARE_APPLICATION_SECRET ? "done" : "optional",
+    found: env.SQUARE_APPLICATION_ID ? `Set up (${env.SQUARE_ENV || "production"}). Connect it in Banking, Connections.` : "Not set up. Connects your Square account directly, without Plaid.",
+    how: [{ text: "Create an application at developer.squareup.com, set SQUARE_APPLICATION_ID and SQUARE_APPLICATION_SECRET, and in its OAuth settings set the Redirect URL to:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/square/callback` }, editEnv, apply],
+  });
+  steps.push({
     key: "inbound", title: "Email in (receipts by email)", required: false, state: env.INBOUND_EMAIL_DOMAIN && env.INBOUND_EMAIL_SECRET ? "done" : "optional",
     found: env.INBOUND_EMAIL_DOMAIN ? `Receipts sent to @${env.INBOUND_EMAIL_DOMAIN} land in Expenses, Inbox.` : "Not set up. You can still upload receipts.",
     how: [{ text: "Make a Postmark inbound server, point an MX record (e.g. for in.yourdomain.com) at it, and set its webhook to:" },

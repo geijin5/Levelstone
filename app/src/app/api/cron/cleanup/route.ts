@@ -4,6 +4,7 @@ import { cleanupAuth } from "@/lib/auth/service";
 import { sweepPendingUploads } from "@/lib/services/attachments";
 import { plaidConfigured } from "@/lib/banking/plaid";
 import { staleConnections, syncConnection } from "@/lib/services/bank-connections";
+import { squareConfigured } from "@/lib/banking/square";
 import { runYearEnd } from "@/lib/services/year-end";
 import { runOverdueReminders } from "@/lib/services/reminders";
 import { runEstimatedTax } from "@/lib/services/estimated-tax";
@@ -30,8 +31,9 @@ export async function GET(req: Request) {
   const base = await getBaseDb();
   const cleaned = { ...(await cleanupAuth(base)), pendingUploads: await sweepPendingUploads(base) };
   let bankSyncs = 0, bankFailures = 0;
-  if (plaidConfigured()) {
-    for (const id of await staleConnections(base)) {
+  const feeds = [...(plaidConfigured() ? ["plaid"] : []), ...(squareConfigured() ? ["square"] : [])];
+  if (feeds.length) {
+    for (const id of await staleConnections(base, feeds)) {
       try {
         const r = await syncConnection(base, id);
         if ("added" in r) bankSyncs++;

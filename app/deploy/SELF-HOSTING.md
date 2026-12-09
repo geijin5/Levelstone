@@ -160,6 +160,10 @@ That first account is the owner. Add other people from **Settings → Users**. W
 - **Bank feeds (Plaid):**
   - Set the `PLAID_*` values.
   - Set Plaid's webhook to `https://books.yourdomain.com/api/webhooks/plaid`.
+- **Square (no Plaid needed):**
+  - At [developer.squareup.com](https://developer.squareup.com/apps), create an application. Under **OAuth** (Production), set the **Redirect URL** to `https://books.yourdomain.com/api/square/callback`.
+  - Copy its **Application ID** and **Application secret** into `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET`.
+  - Then, in Levelstone, go to **Banking → Connections → Connect Square** and sign in on Square's page. Sales, fees, refunds and payouts come in to review, and update every day or when you press **Refresh**.
 - **Email in (Expenses → Inbox):** needs a Postmark *inbound* server.
   - Point an inbound domain's MX record at Postmark, for example `in.yourdomain.com`.
   - Set its webhook to `https://inbound:<INBOUND_EMAIL_SECRET>@books.yourdomain.com/api/webhooks/inbound-email`.

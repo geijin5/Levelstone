@@ -164,7 +164,7 @@ export function MapAccounts({ linked, accounts, today, onClose, onDone }: { link
 }
 
 /** the buttons on one connection: refresh, sign in again, disconnect */
-export function ConnectionActions({ id, name, status, canWrite, canDisconnect }: { id: string; name: string; status: string; canWrite: boolean; canDisconnect: boolean }) {
+export function ConnectionActions({ id, name, status, canWrite, canDisconnect, signInAgain }: { id: string; name: string; status: string; canWrite: boolean; canDisconnect: boolean; signInAgain?: React.ReactNode }) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = React.useState<null | "refresh" | "reauth" | "disconnect">(null);
@@ -202,7 +202,8 @@ export function ConnectionActions({ id, name, status, canWrite, canDisconnect }:
   return (
     <div className="flex flex-wrap gap-2">
       {canWrite && status === "ok" && <Button size="sm" variant="secondary" loading={busy === "refresh"} onClick={refresh} aria-label={`Refresh ${name}`}>Refresh</Button>}
-      {canWrite && (status === "needs_reauth" || status === "error") && <Button size="sm" loading={busy === "reauth"} onClick={reauth} aria-label={`Sign in to ${name} again`}>Sign in again</Button>}
+      {signInAgain}
+      {!signInAgain && canWrite && (status === "needs_reauth" || status === "error") && <Button size="sm" loading={busy === "reauth"} onClick={reauth} aria-label={`Sign in to ${name} again`}>Sign in again</Button>}
       {canDisconnect && <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label={`Disconnect ${name}`}>Disconnect</Button>}
       <ConfirmDialog
         open={confirm}

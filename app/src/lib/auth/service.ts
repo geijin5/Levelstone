@@ -10,6 +10,8 @@ import { hit, LIMITS } from "./rate-limit";
 import { removeFile } from "@/lib/storage/files";
 import { plaid, type PlaidApi } from "@/lib/banking/plaid";
 import { tokensOf } from "@/lib/services/bank-connections";
+import { squareTokensOf } from "@/lib/services/square-feed";
+import { square } from "@/lib/banking/square";
 
 /**
  * Accounts and sessions. Every function takes the owner connection (these tables have no RLS
@@ -287,7 +289,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
     throw new UserError(`You're the only admin of ${plan.blocked.map((c) => c.name).join(", ")}. Make someone else an admin there first.`);
   }
   let files: string[] = [];
-  let bankTokens: string[] = [];
+  let bankTokens: string[] = [], squareTokens: string[] = [];
   await ctx.db.transaction(async (tx) => {
     // the uploaded files live outside the database, so the cascade can't reach them: note their
     // paths in this same snapshot, and remove them once the rows are gone for good (BUG-036)
@@ -299,6 +301,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
       )).rows.map((r) => r.storage_path);
       // the same for bank connections: Plaid keeps reading the bank until the item is removed there
       bankTokens = await tokensOf(tx, plan.erase.map((c) => c.id));
+      squareTokens = await squareTokensOf(tx, plan.erase.map((c) => c.id));
     }
     for (const c of plan.erase) {
       // let the cascade through the ledger's guards, for this company only, for this DB transaction only
@@ -317,6 +320,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
   if (failed) console.error(`account deletion: ${failed} of ${files.length} files could not be removed from storage`);
   const unlinked = (await Promise.all(bankTokens.map((t) => bank.removeItem(t).then(() => 0, () => 1)))).reduce<number>((n, x) => n + x, 0);
   if (unlinked) console.error(`account deletion: ${unlinked} of ${bankTokens.length} bank connections could not be removed at Plaid`);
+  await Promise.all(squareTokens.map((t) => square.revoke(t).catch(() => console.error("account deletion: a Square connection could not be revoked"))));
   await sendAuthEmail(ctx.db, { userId: null, to: user.email, template: "account_deleted", vars: {} }, ctx.transport).catch(() => {});
 }
 

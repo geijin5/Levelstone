@@ -1,0 +1,128 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { BaseDb, Db } from "@/lib/db/core";
+import { asUser, freshDb, makeUser } from "./helpers";
+import { createCompany } from "@/lib/services/company";
+import { connectSquare, syncSquare, squareTokensOf } from "@/lib/services/square-feed";
+import { disconnectBank, listConnections, staleConnections, syncConnection } from "@/lib/services/bank-connections";
+import { SquareError, type SquareApi, type SquarePayment, type SquarePayout, type SquareRefund } from "@/lib/banking/square";
+
+const usd = (amount: number) => ({ amount, currency: "USD" });
+
+function fakeSquare(merchantId = "M1") {
+  const data = { payments: [] as SquarePayment[], refunds: [] as SquareRefund[], payouts: [] as SquarePayout[] };
+  const calls = { revoked: [] as string[], refreshed: 0, ranges: [] as string[] };
+  const api: SquareApi & { data: typeof data; calls: typeof calls; failNext?: Error; expiresAt: string } = {
+    data, calls, expiresAt: "2099-01-01T00:00:00Z",
+    authorizeUrl: (s) => `https://square.test/authorize?state=${s}`,
+    async exchange(code) {
+      if (code === "bad") throw new SquareError("INVALID_CODE", "bad code", 400);
+      return { access: `tok-${code}`, refresh: "ref-1", expiresAt: api.expiresAt, merchantId };
+    },
+    async refresh() { calls.refreshed++; return { access: "tok-refreshed", refresh: "ref-2", expiresAt: "2099-01-01T00:00:00Z" }; },
+    async revoke(t) { calls.revoked.push(t); },
+    async merchant() { return { id: merchantId, name: "Corner Cafe", currency: "USD" }; },
+    async locations() {
+      if (api.failNext) { const e = api.failNext; api.failNext = undefined; throw e; }
+      return ["L1"];
+    },
+    async payments(_t, _l, begin, end) { calls.ranges.push(`${begin}..${end}`); return data.payments; },
+    async refunds() { return data.refunds; },
+    async payouts() { return data.payouts; },
+  };
+  return api;
+}
+
+let base: BaseDb, db: Db, co: string;
+
+beforeAll(async () => {
+  base = await freshDb();
+  const u = await makeUser(base);
+  db = asUser(base, u);
+  co = await createCompany(db, { name: "Cafe Books", timezone: "America/New_York" });
+});
+
+const lines = async (connectionId: string) =>
+  (await base.query<{ external_id: string; posted_date: string; amount_cents: string; description: string }>(
+    `select f.external_id, f.posted_date::text, f.amount_cents::text, f.description from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id
+      where b.connection_id = $1 order by f.external_id`, [connectionId],
+  )).rows;
+
+describe("a Square feed", () => {
+  let id: string;
+  const api = fakeSquare();
+
+  it("connects through Square's sign-in, keeps the tokens encrypted, and makes a Square account", async () => {
+    id = await connectSquare(base, db, co, "code-1", { startDate: "2026-11-01", target: "new", connectionId: null }, api);
+    const enc = (await base.query<{ access_token_enc: string }>(`select access_token_enc from bank_connection_secrets where connection_id = $1`, [id])).rows[0].access_token_enc;
+    expect(enc).toMatch(/^v1:/);
+    expect(enc).not.toContain("tok-code-1");
+    const c = await listConnections(db, co);
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ provider: "square", institution_name: "Square: Corner Cafe" });
+    expect(c[0].accounts[0].name).toBe("Square");
+  });
+
+  it("won't connect the same Square account twice", async () => {
+    await expect(connectSquare(base, db, co, "code-2", { startDate: "2026-11-01", target: "new", connectionId: null }, api)).rejects.toThrow(/already connected/);
+    expect(api.calls.revoked).toContain("tok-code-2");
+  });
+
+  it("brings in card sales, fees, refunds and payouts, skips cash, and doesn't repeat them", async () => {
+    api.data.payments = [
+      // 23:30 in New York on Nov 20 is Nov 21 in UTC: the date is where the business is
+      { id: "p1", created_at: "2026-11-21T04:30:00Z", status: "COMPLETED", source_type: "CARD", total_money: usd(2150), processing_fee: [{ amount_money: usd(65) }], receipt_number: "ab12", card_details: { card: { card_brand: "VISA", last_4: "1111" } } },
+      { id: "p2", created_at: "2026-11-22T15:00:00Z", status: "COMPLETED", source_type: "CASH", total_money: usd(900) },
+      { id: "p3", created_at: "2026-11-22T16:00:00Z", status: "FAILED", source_type: "CARD", total_money: usd(500) },
+      { id: "p4", created_at: "2026-10-15T16:00:00Z", status: "COMPLETED", source_type: "CARD", total_money: usd(700) }, // before the start date
+    ];
+    api.data.refunds = [{ id: "r1", created_at: "2026-11-23T15:00:00Z", status: "COMPLETED", payment_id: "p1", amount_money: usd(1000), processing_fee: [{ amount_money: usd(-30) }] }];
+    api.data.payouts = [{ id: "po1", created_at: "2026-11-24T10:00:00Z", arrival_date: "2026-11-25", status: "PAID", amount_money: usd(1085) }];
+    const r = await syncSquare(base, id, api, new Date("2026-12-01T12:00:00Z"));
+    expect(r).toMatchObject({ added: 5 });
+    expect(await lines(id)).toEqual([
+      { external_id: "square:fee:p1", posted_date: "2026-11-20", amount_cents: "-65", description: "Square processing fee on sale #ab12" },
+      { external_id: "square:pay:p1", posted_date: "2026-11-20", amount_cents: "2150", description: "Square sale #ab12 · Visa ··1111" },
+      { external_id: "square:po:po1", posted_date: "2026-11-25", amount_cents: "-1085", description: "Square payout to your bank" },
+      { external_id: "square:ref:r1", posted_date: "2026-11-23", amount_cents: "-1000", description: "Square refund to a customer" },
+      { external_id: "square:reffee:r1", posted_date: "2026-11-23", amount_cents: "30", description: "Square fee returned on a refund" },
+    ]);
+    // the second sync reads a week back for late fees, but adds nothing twice
+    const again = await syncConnection(base, id, undefined, api);
+    expect(again).toMatchObject({ added: 0 });
+    expect(api.calls.ranges.at(-1)!.startsWith("2026-11-24T12:00:00.000Z")).toBe(true);
+  });
+
+  it("refreshes an access token that's about to run out", async () => {
+    const other = fakeSquare("M2");
+    other.expiresAt = new Date(Date.now() + 3600_000).toISOString();
+    const co2 = await createCompany(db, { name: "Second Books", timezone: "America/New_York" });
+    const id2 = await connectSquare(base, db, co2, "c", { startDate: "2026-11-01", target: "new", connectionId: null }, other);
+    await syncSquare(base, id2, other);
+    expect(other.calls.refreshed).toBe(1);
+    expect(await squareTokensOf(base, [co2])).toEqual(["tok-refreshed"]);
+  });
+
+  it("marks the connection for signing in again when Square refuses the token, and syncs it daily", async () => {
+    expect(await staleConnections(base, ["square"])).not.toContain(id);
+    api.failNext = new SquareError("UNAUTHORIZED", "revoked", 401);
+    expect(await syncSquare(base, id, api)).toEqual({ skipped: "needs_reauth" });
+    expect((await listConnections(db, co))[0].status).toBe("needs_reauth");
+    // signing in again with the same Square account fixes it
+    await connectSquare(base, db, co, "code-3", { startDate: "2026-11-01", target: "new", connectionId: id }, api);
+    expect((await listConnections(db, co))[0].status).toBe("ok");
+    expect(await staleConnections(base, ["plaid"])).not.toContain(id);
+  });
+
+  it("disconnects at Square and keeps every line already brought in", async () => {
+    const before = (await lines(id)).length;
+    await disconnectBank(base, co, id, undefined, api);
+    expect(api.calls.revoked).toContain("tok-code-3");
+    expect(await listConnections(db, co)).toHaveLength(0);
+    expect((await base.query(`select 1 from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id join accounts a on a.id = b.account_id where a.company_id = $1 and f.external_id like 'square:%'`, [co])).rows).toHaveLength(before);
+  });
+
+  it("refuses a bad code without saving anything", async () => {
+    await expect(connectSquare(base, db, co, "bad", { startDate: "2026-11-01", target: "new", connectionId: null }, fakeSquare("M9"))).rejects.toThrow(/didn’t finish/);
+    expect(await listConnections(db, co)).toHaveLength(0);
+  });
+});

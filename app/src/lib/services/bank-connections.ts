@@ -7,6 +7,8 @@ import { plaid as livePlaid, PlaidError, type PlaidAccount, type PlaidApi, type 
 import { createAccount } from "./accounting";
 import { suggestNewLines } from "./banking";
 import { UserError } from "./lists";
+import { disconnectSquare, syncSquare } from "./square-feed";
+import type { SquareApi } from "@/lib/banking/square";
 
 /**
  * Bank feeds through Plaid (S06, F01).
@@ -26,7 +28,7 @@ const uuid = z.string().uuid();
 const within = (tx: Queryable): Pick<Db, "transaction"> => ({ transaction: (fn) => fn(tx) });
 
 export type ConnectionRow = {
-  id: string; institution_name: string; status: "ok" | "needs_reauth" | "error" | "disconnected"; error_code: string | null;
+  id: string; provider: "plaid" | "square"; institution_name: string; status: "ok" | "needs_reauth" | "error" | "disconnected"; error_code: string | null;
   last_synced_at: string | null; created_at: string;
   accounts: { account_id: string; name: string; mask: string | null }[];
 };
@@ -34,7 +36,7 @@ export type ConnectionRow = {
 /** connections with their accounts. Any member can read; works with userDb (RLS) */
 export async function listConnections(db: Queryable, companyId: string): Promise<ConnectionRow[]> {
   const r = await db.query<Omit<ConnectionRow, "accounts">>(
-    `select id, institution_name, status, error_code, last_synced_at::text, created_at::text from bank_connections where company_id = $1 order by institution_name, created_at`,
+    `select id, provider, institution_name, status, error_code, last_synced_at::text, created_at::text from bank_connections where company_id = $1 order by institution_name, created_at`,
     [companyId],
   );
   if (!r.rows.length) return [];
@@ -190,13 +192,15 @@ const REAUTH = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DI
 const cents = (amount: number) => -Math.round(amount * 100); // Plaid: + is money out. Ours: + is money in, on bank and card alike
 
 /** pull what's new for one connection. Server only (base): runs from webhooks and cron too */
-export async function syncConnection(base: BaseDb, connectionId: string, api: PlaidApi = livePlaid): Promise<SyncResult> {
+export async function syncConnection(base: BaseDb, connectionId: string, api: PlaidApi = livePlaid, squareApi?: SquareApi): Promise<SyncResult> {
+  const provider = (await base.query<{ provider: string }>(`select provider from bank_connections where id = $1`, [connectionId])).rows[0]?.provider;
+  if (provider === "square") return syncSquare(base, connectionId, squareApi);
   return base.transaction(async (tx) => {
     // one sync per connection at a time; a second one just steps aside
     const c = (await tx.query<{ id: string; company_id: string; status: string; sync_cursor: string | null; access_token_enc: string | null; home_currency: string }>(
       `select c.id, c.company_id, c.status, c.sync_cursor, s.access_token_enc, co.home_currency
          from bank_connections c join companies co on co.id = c.company_id left join bank_connection_secrets s on s.connection_id = c.id
-        where c.id = $1 for update of c skip locked`,
+        where c.id = $1 and c.provider = 'plaid' for update of c skip locked`,
       [connectionId],
     )).rows[0];
     if (!c) return { skipped: "busy" as const };
@@ -311,7 +315,9 @@ export async function reconnected(base: Queryable, companyId: string, connection
  * Stop the feed: remove the item at Plaid (so it stops reading the bank), forget the token, and
  * keep every line already brought in. The accounts stay, and can take statement uploads again.
  */
-export async function disconnectBank(base: BaseDb, companyId: string, connectionId: string, api: PlaidApi = livePlaid) {
+export async function disconnectBank(base: BaseDb, companyId: string, connectionId: string, api: PlaidApi = livePlaid, squareApi?: SquareApi) {
+  const provider = (await base.query<{ provider: string }>(`select provider from bank_connections where id = $1 and company_id = $2`, [connectionId, companyId])).rows[0]?.provider;
+  if (provider === "square") return disconnectSquare(base, companyId, connectionId, squareApi);
   const token = await tokenFor(base, companyId, connectionId).catch(() => null);
   if (token) {
     try {
@@ -330,16 +336,17 @@ export async function disconnectBank(base: BaseDb, companyId: string, connection
 /** for account deletion: every Plaid token of these companies, to remove at Plaid after the rows go */
 export async function tokensOf(tx: Queryable, companyIds: string[]): Promise<string[]> {
   const r = await tx.query<{ access_token_enc: string }>(
-    `select s.access_token_enc from bank_connection_secrets s join bank_connections c on c.id = s.connection_id where c.company_id = any($1::uuid[])`,
+    `select s.access_token_enc from bank_connection_secrets s join bank_connections c on c.id = s.connection_id where c.provider = 'plaid' and c.company_id = any($1::uuid[])`,
     [companyIds],
   );
   return r.rows.map((x) => decryptField(x.access_token_enc)).filter((t): t is string => !!t);
 }
 
 /** connections the daily job should sync: working ones not synced in the last 12 hours */
-export async function staleConnections(base: Queryable): Promise<string[]> {
+export async function staleConnections(base: Queryable, providers: string[] = ["plaid", "square"]): Promise<string[]> {
   const r = await base.query<{ id: string }>(
-    `select id from bank_connections where status = 'ok' and (last_synced_at is null or last_synced_at < now() - interval '12 hours') order by last_synced_at nulls first limit 200`,
+    `select id from bank_connections where status = 'ok' and provider = any($1::text[]) and (last_synced_at is null or last_synced_at < now() - interval '12 hours') order by last_synced_at nulls first limit 200`,
+    [providers],
   );
   return r.rows.map((x) => x.id);
 }

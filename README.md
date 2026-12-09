@@ -168,7 +168,7 @@ cd app/deploy && docker compose up -d --build                             # data
 | `POSTGRES_PASSWORD`, `CRON_SECRET`, `DATA_ENCRYPTION_KEY` | Secrets; `make-secrets.sh` fills them |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Your Cloudflare Tunnel |
 | `EMAIL_FROM`, `SMTP_URL` / `POSTMARK_SERVER_TOKEN` | Sending email |
-| `STRIPE_*`, `PLAID_*` | Optional: card payments on invoices and bank feeds |
+| `STRIPE_*`, `PLAID_*`, `SQUARE_*` | Optional: card payments on invoices, bank feeds, and a direct Square feed |
 | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | Optional: receipts by email (Postmark inbound) |
 | `COMPOSE_FILE`, `NAS_*` | Optional: copy backups to a NAS |
 | `CRON_SCHEDULE`, `BACKUP_SCHEDULE`, `BACKUP_KEEP_DAYS`, `NAS_KEEP_DAYS` | When jobs run and how long backups are kept |
