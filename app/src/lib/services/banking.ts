@@ -269,9 +269,14 @@ export async function saveRule(db: DbWithTx, companyId: string, id: string | nul
           [companyId, r.name, p.rows[0].p, r.direction, r.bankAccountIds, r.matchMode, JSON.stringify(r.conditions), JSON.stringify(actions), r.autoConfirm],
         )).rows[0].id;
       }
-      const waiting = await tx.query<{ id: string }>(`select id from bank_feed_txns where company_id = $1 and status = 'for_review'`, [companyId]);
+      // only the lines this rule can change: ones it fits now, and ones it was suggested for before an
+      // edit. Every other line keeps its suggestion, so a big feed (a year of Square sales) saves in seconds
+      const saved = (await listRules(tx, companyId)).find((x) => x.id === ruleId)!;
+      const waiting = await tx.query<{ id: string; rule_id: string | null }>(`select id, rule_id from bank_feed_txns where company_id = $1 and status = 'for_review'`, [companyId]);
+      const hadRule = new Set(waiting.rows.filter((x) => x.rule_id === ruleId).map((x) => x.id));
+      const affected = (await loadLines(tx, companyId, waiting.rows.map((x) => x.id))).filter((l) => hadRule.has(l.id) || ruleFits(saved, l)).map((l) => l.id);
       const before = (await tx.query<{ n: number }>(`select count(*)::int n from bank_feed_txns where company_id = $1 and status = 'for_review' and suggestion->>'ruleId' = $2::text`, [companyId, ruleId])).rows[0].n;
-      const autoAdded = await suggestLines(tx, companyId, waiting.rows.map((x) => x.id));
+      const autoAdded = await suggestLines(tx, companyId, affected);
       const after = (await tx.query<{ n: number }>(`select count(*)::int n from bank_feed_txns where company_id = $1 and (status = 'for_review' and suggestion->>'ruleId' = $2::text or rule_id = $2::uuid)`, [companyId, ruleId])).rows[0].n;
       return { id: ruleId!, applied: Math.max(0, after - (id ? 0 : before)), autoAdded };
     } catch (e) {
