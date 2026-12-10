@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Link2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Copy, Link2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Amount, Banner, Button, Checkbox, Combobox, Field, IconButton, Input, MoneyInput, cn, formatDate, formatMoney, useToast } from "@/components/ui";
 import { TYPE_LABEL, txnHref } from "@/lib/util/txn-labels";
 import type { FeedRow, FeedTab, Suggestion } from "@/lib/services/banking";
@@ -22,6 +22,7 @@ function suggestionText(s: Suggestion | null, categories: Cat[]): { icon: React.
     case "open_doc": return { icon: <Link2 aria-hidden className="size-3.5" />, text: `Pays ${s.label}`, action: "Match" };
     case "transfer": return { icon: <ArrowLeftRight aria-hidden className="size-3.5" />, text: s.label, action: "Add" };
     case "categorize": return { icon: <Sparkles aria-hidden className="size-3.5" />, text: `${s.label} (like last time)`, action: "Add" };
+    case "duplicate": return { icon: <Copy aria-hidden className="size-3.5" />, text: `Possible duplicate of ${s.label}`, action: "Review" };
   }
 }
 
@@ -223,6 +224,11 @@ function LineEditor({ row, isCard, categories, payees, onDone, onExclude }: { ro
 
   return (
     <div className="flex flex-col gap-4">
+      {s?.kind === "duplicate" && (
+        <Banner tone="warning" title="This looks like money already in this account">
+          It matches {s.label}. If it’s the same money, exclude this copy. If it really happened twice, add it as usual.
+        </Banner>
+      )}
       <div role="group" aria-label="How to file this line" className="inline-flex w-fit gap-1 rounded-md bg-surface-sunken p-1">
         {tabBtn("add", out ? (isCard ? "Add as a charge" : "Add as an expense") : isCard ? "Add as a credit" : "Add as a deposit")}
         {tabBtn("match", "Find a match")}

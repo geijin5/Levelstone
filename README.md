@@ -49,6 +49,8 @@ reconciliation, reports and taxes, in a web app you can host yourself on your ow
 
 ## Self-hosting
 
+**New here? Start with [GUIDE.md](GUIDE.md)**: the complete setup, from installing the server to a month of clean books.
+
 Levelstone runs in Docker on any Linux server. The full step-by-step guide, written for a
 **Proxmox** VM or LXC with your own domain through **Cloudflare Tunnel**, is
 [app/deploy/SELF-HOSTING.md](app/deploy/SELF-HOSTING.md).

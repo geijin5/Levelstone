@@ -263,3 +263,9 @@ Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`,
 | screen | date | status | missing | harder than expected |
 | --- | --- | --- | --- | --- |
 | Write off after a lost card dispute (invoice banner, Settings → Card payments, credit memo view) | 2026-12-05 | done | choosing a date other than today (void and redo, or record a credit memo by hand) | the write-off posts to an account, not an item, so the item-based credit memo editor had to refuse it rather than silently rewrite it |
+
+## Bank clean-up: duplicates, misplaced statements, transfers filed twice (2026-12-09)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| Banking → Clean up (`/banking/cleanup`), "Possible duplicate" suggestion on import | 2026-12-09 | done | moving single lines (today: a whole file at a time from the page; the service takes line ids); undoing a move in one step | found on real books: two Square statements (Square balance and Square Checking) uploaded into one account alongside the Square feed, so payout batches ("6 Activities") repeated the feed's sales and money moving between the two accounts was filed as owner draws and owner investment. The import's exact date+amount+text check can't see any of it. Same day and same text has to stay "not a duplicate", or a real second coffee from a later file gets flagged |

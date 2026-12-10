@@ -66,7 +66,7 @@ export async function bankAccounts(db: Queryable, companyId: string): Promise<Ba
   }));
 }
 
-async function ensureBankAccount(tx: Queryable, companyId: string, accountId: string): Promise<{ id: string; account_type: string }> {
+export async function ensureBankAccount(tx: Queryable, companyId: string, accountId: string): Promise<{ id: string; account_type: string }> {
   const a = (await tx.query<{ name: string; account_type: string }>(`select name, account_type from accounts where id = $1 and company_id = $2 and is_active`, [accountId, companyId])).rows[0];
   if (!a || !["bank", "credit_card"].includes(a.account_type)) throw new UserError("Choose a bank account or credit card", "accountId");
   const r = await tx.query<{ id: string }>(
@@ -311,7 +311,10 @@ export async function moveRule(db: DbWithTx, companyId: string, id: string, dir:
   });
 }
 
-type Line = { id: string; bank_account_id: string; account_id: string; account_type: string; posted_date: string; amount_cents: number; description: string; bank_memo: string | null; payee_guess: string | null };
+type Line = { id: string; bank_account_id: string; account_id: string; account_type: string; posted_date: string; amount_cents: number; description: string; bank_memo: string | null; payee_guess: string | null; external_id: string; import_job_id: string | null };
+
+/** "6 Activities": how Square's statement shows a group of card sales paid into the balance */
+export const PAYOUT_BATCH = /^\d+ activit(y|ies)$/i;
 
 export function ruleFits(rule: Pick<RuleRow, "direction" | "bank_account_ids" | "match_mode" | "conditions" | "is_active">, line: Pick<Line, "amount_cents" | "description" | "bank_memo" | "account_id">): boolean {
   if (!rule.is_active) return false;
@@ -350,12 +353,14 @@ export type Suggestion =
   | { kind: "match"; transactionIds: string[]; label: string }
   | { kind: "open_doc"; docId: string; docType: "invoice" | "bill"; label: string }
   | { kind: "transfer"; accountId: string; label: string }
-  | { kind: "categorize"; accountId: string; contactId: string | null; label: string };
+  | { kind: "categorize"; accountId: string; contactId: string | null; label: string }
+  /** the same money is already here, from another file or a feed; accepting excludes this copy */
+  | { kind: "duplicate"; lineId: string | null; label: string };
 
 async function loadLines(tx: Queryable, companyId: string, ids: string[]): Promise<Line[]> {
   if (!ids.length) return [];
   const r = await tx.query<Line>(
-    `select f.id, f.bank_account_id, b.account_id, a.account_type, f.posted_date::text as posted_date, f.amount_cents, f.description, f.bank_memo, f.payee_guess
+    `select f.id, f.bank_account_id, b.account_id, a.account_type, f.posted_date::text as posted_date, f.amount_cents, f.description, f.bank_memo, f.payee_guess, f.external_id, f.import_job_id
        from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id join accounts a on a.id = b.account_id
       where f.company_id = $1 and f.id = any($2::uuid[])`,
     [companyId, ids],
@@ -398,6 +403,52 @@ const TYPE_WORD: Record<string, string> = {
   invoice: "Invoice", payment: "Payment", sales_receipt: "Sales receipt", deposit: "Deposit", bill_payment: "Bill payment", expense: "Expense",
   check: "Check", cc_charge: "Card charge", cc_credit: "Card credit", transfer: "Transfer", journal_entry: "Journal entry", bill: "Bill", credit_memo: "Credit memo",
 };
+/**
+ * Is this line money the account already has from another source? A Square statement's payout batch
+ * when the Square feed has each sale, or a line from another file or feed with the same amount within
+ * 3 days and similar text (a CSV and an OFX of the same month describe things differently).
+ */
+async function duplicateOf(tx: Queryable, companyId: string, line: Line): Promise<Suggestion | null> {
+  if (line.import_job_id && PAYOUT_BATCH.test(line.description.trim())) {
+    const feed = await tx.query(`select 1 from bank_feed_txns where bank_account_id = $1 and external_id like 'square:pay:%' and posted_date <= $2::date limit 1`, [line.bank_account_id, line.posted_date]);
+    if (feed.rows.length) return { kind: "duplicate", lineId: null, label: "sales the Square feed already has, one by one" };
+  }
+  if (/^square:(pay|fee|ref|reffee):/.test(line.external_id)) return null;
+  const r = await tx.query<{ id: string; description: string; posted_date: string; source: string }>(
+    `select o.id, o.description, o.posted_date::text as posted_date, coalesce(j.file_name, case when o.external_id like 'plaid:%' then 'the bank feed' else 'another import' end) as source
+       from bank_feed_txns o left join import_jobs j on j.id = o.import_job_id
+      where o.company_id = $1 and o.bank_account_id = $2 and o.id <> $3 and o.amount_cents = $4 and abs(o.posted_date - $5::date) <= 3
+        and o.status in ('for_review','categorized') and o.import_job_id is distinct from $6::uuid
+        and ($6::uuid is not null or o.import_job_id is not null)
+        and similarity(o.description, $7) >= 0.4
+        -- an earlier upload of the same statement: its copies were already skipped exactly, so a look-alike is real
+        and not coalesce(o.import_job_id is not null and j.file_name = (select file_name from import_jobs where id = $6::uuid), false)
+        -- same day and same text was already counted by the import (a second identical coffee is real)
+        and not (o.posted_date = $5::date and upper(regexp_replace(trim(o.description), '\s+', ' ', 'g')) = $8)
+        and not exists (select 1 from bank_feed_txns d where d.suggestion->>'lineId' = o.id::text and d.status = 'for_review')
+      order by similarity(o.description, $7) desc, abs(o.posted_date - $5::date) limit 1`,
+    [companyId, line.bank_account_id, line.id, line.amount_cents, line.posted_date, line.import_job_id, line.description, normalizeText(line.description)],
+  );
+  const o = r.rows[0];
+  return o ? { kind: "duplicate", lineId: o.id, label: `${o.description} on ${o.posted_date}, from ${o.source}` } : null;
+}
+
+/**
+ * A Square payout ("6 Activities") into an account the Square feed doesn't fill is sales the feed
+ * already counted, arriving from the feed's account: a transfer from it, never income.
+ */
+async function payoutFromFeed(tx: Queryable, companyId: string, line: Line): Promise<Suggestion | null> {
+  if (!line.import_job_id || line.amount_cents <= 0 || !PAYOUT_BATCH.test(line.description.trim())) return null;
+  const feed = await tx.query<{ account_id: string; name: string }>(
+    `select b.account_id, a.name from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id join accounts a on a.id = b.account_id
+      where f.company_id = $1 and f.external_id like 'square:pay:%' and f.bank_account_id <> $2 and a.is_active
+      group by b.account_id, a.name order by count(*) desc limit 1`,
+    [companyId, line.bank_account_id],
+  );
+  const f = feed.rows[0];
+  return f ? { kind: "transfer", accountId: f.account_id, label: `Square payout: transfer from ${f.name}` } : null;
+}
+
 const fmt = (c: number) => `$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** work out a suggestion for each line; lines a rule auto-confirms are added. Returns how many were added. */
@@ -407,8 +458,10 @@ export async function suggestLines(tx: Queryable, companyId: string, ids: string
   const rules = (await listRules(tx, companyId)).filter((r) => r.is_active);
   let autoAdded = 0;
   for (const line of lines) {
-    let s: Suggestion | null = null;
-    const rule = rules.find((r) => ruleFits(r, line));
+    // a copy of money already here is never filed by a rule: a person decides
+    // nor is a Square payout, which is a transfer from the feed's account, whatever a rule says
+    let s: Suggestion | null = (await duplicateOf(tx, companyId, line)) ?? (await payoutFromFeed(tx, companyId, line));
+    const rule = s ? null : rules.find((r) => ruleFits(r, line));
     if (rule) {
       s = { kind: "rule", ruleId: rule.id, ruleName: rule.name, action: rule.actions.action, splits: splitCents(Math.abs(line.amount_cents), rule.actions.splits), contactId: rule.actions.contactId, memo: rule.actions.memo };
     }
@@ -670,7 +723,7 @@ export async function acceptSuggestions(db: DbWithTx, companyId: string, ids: st
     try {
       if (g.kind === "match") await matchFromFeed(db, companyId, id, { transactionIds: g.transactionIds }, override);
       else if (g.kind === "open_doc") await matchFromFeed(db, companyId, id, { openDocId: g.docId }, override);
-      else if (g.kind === "rule" && g.action === "exclude") await db.transaction((tx) => excludeLines(tx, companyId, [id]));
+      else if ((g.kind === "rule" && g.action === "exclude") || g.kind === "duplicate") await db.transaction((tx) => excludeLines(tx, companyId, [id]));
       else if (g.kind === "rule") await addFromFeed(db, companyId, id, { contactId: g.contactId, memo: g.memo, splits: g.splits }, override);
       else {
         const amount = await db.transaction((tx) => tx.query<{ a: number }>(`select abs(amount_cents)::bigint a from bank_feed_txns where id = $1`, [id]));

@@ -1,0 +1,354 @@
+# Levelstone: the complete setup guide
+
+This guide takes you from nothing to books you can trust: the server, your business, your bank and
+card accounts, Square and Stripe, and the monthly routine. Follow the parts in order the first time.
+
+- **Part 1–2** happen once, on the server.
+- **Part 3–6** set up your business in the app.
+- **Part 7** covers situations that trip people up (several Square locations, Square Loans, your own
+  money moving in and out, invoices paid somewhere else).
+- **Part 8–9** are the routine and the upkeep.
+
+Paths in this guide assume you installed with the one-command installer or `git clone` into
+`/opt/levelstone`, so the deploy folder is **`/opt/levelstone/app/deploy`**. Every `docker compose`
+command below runs from that folder.
+
+---
+
+## Part 1. Install the server
+
+You need:
+- A **Proxmox** server (or any Linux machine with Docker).
+- A **domain on Cloudflare** (the free plan is fine), for `https://books.yourdomain.com`.
+- An **email account that can send over SMTP** (Google Workspace or Microsoft 365 with an app
+  password, Brevo, Mailgun, Amazon SES, your own mail host). Sign-ups are confirmed by email and
+  invoices go out by email, so this isn't optional.
+
+### 1.1 Create the Cloudflare tunnel first
+
+The installer asks for its token.
+
+1. Cloudflare dashboard → **Zero Trust → Networks → Tunnels → Create a tunnel** → **Cloudflared**.
+   Name it `levelstone`.
+2. On the install screen choose **Docker** and copy the long token after `--token`. Don't run the
+   command shown; Levelstone's `tunnel` container does that.
+3. **Next → Public hostname:** subdomain `books`, your domain, service **HTTP**, URL **`app:3000`**.
+   Under **Additional application settings → HTTP Settings**, set **HTTP Host Header** to
+   `books.yourdomain.com`.
+4. For your domain, set **Always Use HTTPS: On**, **Email Address Obfuscation: Off**,
+   **Rocket Loader: Off**, and **Bot Fight Mode: Off** if you'll use Stripe, Square or Plaid (it
+   blocks their webhooks).
+
+### 1.2 Run the installer
+
+In the Proxmox web UI, open **your node → Shell** and run:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/geijin5/Levelstone/master/app/deploy/proxmox-install.sh)"
+```
+
+Answer its questions: container ID, storage, your web address (`https://books.yourdomain.com`),
+the tunnel token, and your email settings. It creates a Debian container with Docker, downloads
+Levelstone, writes the settings with fresh random passwords and keys, and starts it. Nothing is
+installed on the Proxmox host itself.
+
+Not on Proxmox, or prefer doing it by hand? Follow
+[app/deploy/SELF-HOSTING.md](app/deploy/SELF-HOSTING.md) or the Quick start in the
+[README](README.md#quick-start-any-linux-server).
+
+### 1.3 Save the encryption key
+
+Get into the container from the Proxmox shell with `pct enter <container-id>`, then:
+
+```bash
+grep DATA_ENCRYPTION_KEY /opt/levelstone/app/deploy/.env
+```
+
+Put that value in a password manager. It encrypts saved tax IDs; without it they can't be read,
+even from a backup. **Never put `.env` in Git, a chat, or a screenshot.** It holds every password
+and key of your installation.
+
+---
+
+## Part 2. First sign-in and the server checklist
+
+1. Open `https://books.yourdomain.com` and click **Sign up**. **The first account becomes the
+   server's owner.** Use your own email.
+2. Confirm the email. If email isn't working yet, the message is in the log instead:
+   ```bash
+   docker compose logs app | grep -A20 'EMAIL to'
+   ```
+3. Your Home page shows **Finish setting up your server**. Open **Settings → Server setup** and
+   work down the list. Each step has a live check and the exact commands to copy:
+   web address, Cloudflare and HTTPS, email (**Send a test email**), encryption key, the daily job,
+   backups, copying backups off the server (a NAS), and who can sign up.
+4. Leave **`SIGNUPS=invite-only`** (the default). Nobody else can make an account unless you invite
+   them from **Settings → Users**.
+
+---
+
+## Part 3. Set up your business
+
+The first time you sign in, Levelstone asks for your business's name, time zone and industry, and
+creates a starter **chart of accounts** for that industry.
+
+Then go through **Settings**:
+- **Company details:** legal name, address, email and phone. They appear on invoices.
+- **Fiscal year start** and **accounting method**.
+- **Taxes:** your sales tax rates, if you charge any.
+- **Invoice style:** logo, colours and the message on invoices.
+- **Lists:** payment methods and terms.
+- **Import from a spreadsheet:** bring customers, vendors and products from your old software as
+  CSV files.
+
+### Invite the people who help you
+
+**Settings → Users → Invite.** Give each person the smallest role that does the job (for example,
+view-only for your accountant until they need more).
+
+---
+
+## Part 4. Make one account for every real bank, card and payment account
+
+Your books need **one account for each place money actually sits**, named so you'll recognise it.
+This is the most important step: almost every bookkeeping mess starts with two real accounts
+sharing one account in the books.
+
+Go to **Chart of accounts → New account**:
+
+| Real thing | Account type | Example name |
+|---|---|---|
+| A business checking or savings account | **Bank** | `Main Checking` |
+| Each **Square bank account / location** (Square Checking, one per location) | **Bank** | `Downtown`, `Food Truck` |
+| **Square itself** (the balance Square holds before paying out) | **Bank** | `Square` |
+| A business credit card | **Credit card** | `Business Visa` |
+| PayPal, Venmo Business, Cash App Business | **Bank** | `PayPal` |
+| Cash in the till | **Bank** | `Cash drawer` |
+
+For each one, fill in **Opening balance**: the balance on the day before the first transaction
+you'll bring in, taken from that day's statement. It's balanced against *Opening balance equity*
+automatically. If a statement file has a **Balance** column, the oldest row's balance minus its
+amount is that number.
+
+**The starter accounts you don't use** (Checking, Savings, Business credit card): open the ⋯ menu in
+**Chart of accounts** and choose **Make inactive**. Accounts are never deleted, so history stays
+intact, but inactive ones disappear from Banking, pickers and reports. An account must be at $0.00
+to be made inactive.
+
+**Personal accounts don't get an account in the books.** Money moving between your personal accounts
+and the business is recorded as *Owner investment* (in) or *Owner draws* (out); see Part 7.3.
+
+---
+
+## Part 5. Get your transactions in
+
+There are three ways. Use whichever each account supports; you can mix them.
+
+### 5.1 Square: connect it directly
+
+Needs `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET` in `.env` (see
+[SELF-HOSTING.md, step 7](app/deploy/SELF-HOSTING.md#7-optional-extras)).
+
+1. **Banking → Bank connections → Connect Square**, sign in on Square's page.
+2. Choose the **`Square`** account from Part 4 as where it goes.
+3. Every card sale, Square fee and refund comes in to review, and updates daily (or press
+   **Refresh**).
+
+**Don't also upload Square's "transactions" export into the `Square` account.** The feed already
+has those sales; a file of the same sales doubles them.
+
+### 5.2 Upload statements (any bank, Square Checking, cards)
+
+1. Download a **CSV, OFX, QFX or QBO** file from your bank's website. For Square Checking, that's the
+   **all-activity** export of that location's account.
+2. **Banking → Upload transactions**, choose the file and **the matching account**: Downtown's
+   statement into `Downtown`, never into `Square` or another location.
+3. Check the column mapping in the preview and import.
+
+Upload the same file again later and only the new lines come in; ones already imported are skipped.
+Overlapping date ranges are fine.
+
+### 5.3 Connect a bank through Plaid
+
+Needs the `PLAID_*` settings and a Plaid account. **Banking → Bank connections → Connect a bank**,
+sign in to your bank in Plaid's window, and pick which of its accounts goes to which account in your
+books. New lines arrive daily.
+
+---
+
+## Part 6. Review what came in
+
+Everything lands in **Banking → For review**, with a suggestion for each line. You can accept many at
+once. Suggestions, strongest first:
+
+| Suggestion | What it means | What to do |
+|---|---|---|
+| **Possible duplicate of …** | The same money already came in from another file or the feed | Usually **Exclude** |
+| **Match: Invoice / Payment / Transfer …** | It's a payment or transfer already in your books | **Match**, so it isn't counted again |
+| **Square payout: transfer from Square** | An "N Activities" deposit: Square paying out sales the feed already counted | Accept. Never file it as sales |
+| **Transfer from/to …** | Money moving between two of your own accounts | Accept |
+| **Rule: …** | One of your bank rules | Accept |
+| A category | Levelstone's best guess from past lines | Check it, then accept |
+
+### Bank rules
+
+**Banking → Rules** files repeat lines for you: "money in containing STRIPE → Product sales",
+"money out containing ADOBE → Software and subscriptions". Tick **Add matching lines to my books automatically, without review** only for rules
+you're sure of; otherwise they just suggest.
+
+### Clean up
+
+**Banking → Clean up** fixes the common messes in one place:
+- **Duplicates:** the same money brought in twice (a file and the feed, or two exports). Strong
+  matches are ticked for you.
+- **Move lines:** a statement uploaded into the wrong account. Pick the file and the right account;
+  lines filed already are moved with how they were filed.
+- **Transfers:** a line out of one account and the same amount into another, filed as an expense and
+  income. Recording them as transfers takes both out of profit and loss.
+
+---
+
+## Part 7. Situations to get right
+
+### 7.1 Square with more than one location
+
+Square holds sales, then pays them out to each location's Square Checking account in batches that
+show on the statement as **"N Activities"**. So the same sale appears twice: once in the Square feed
+(the sale) and once on the location's statement (the payout).
+
+Set it up like this, and it's counted once:
+- `Square` (Bank): the Square feed only. Sales and fees go here.
+- One Bank account per location (`Downtown`, `Food Truck`): that location's statement uploads only.
+- Each **"N Activities"** line is a **transfer from Square** into the location. Levelstone suggests
+  it, and rules can't file it as sales.
+
+Afterwards, `Square`'s balance should sit near $0.00, because every sale eventually goes out to a
+location.
+
+### 7.2 Square Loans (Square Capital)
+
+The loan arrives as a "Square Loan" deposit. Square then repays it by keeping a share of each day's
+card sales, so **repayments never appear on any statement**. They show up as money left behind in
+the `Square` account.
+
+- File the loan deposit to a **liability** account (`Square Loan`, type *Other current liability*),
+  not income. Borrowed money isn't income.
+- Record what Square kept as repayments: a journal entry from `Square` to `Square Loan`, plus the
+  loan's fee (usually 10–16% of the loan) to an expense, `Square Loan fees`.
+
+The clean-up script does all of this from your own data (Part 10, `--square-loans`).
+
+### 7.3 Your own money moving in and out
+
+| What happened | Record it as |
+|---|---|
+| You move personal money into the business (Venmo, a personal card, cash) | **Owner investment** (equity), never income |
+| You take business money for yourself | **Owner draws** (equity), never an expense |
+| A customer paid the business, but the money went to your personal account | Record the payment on the invoice into **Payments to deposit**, then a journal entry: *Owner draws* debit, *Payments to deposit* credit |
+
+A bank rule ("money in containing Venmo → Owner investment") keeps these right going forward.
+
+### 7.4 Card payments: Stripe
+
+**Invoices paid online through Levelstone** (the **Pay now** button). Needs `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET` (see SELF-HOSTING.md, step 7), then **Settings → Card payments → Get paid by
+card**.
+- Set **"Stripe pays out to"** to the account the payouts really land in. If you leave it, it uses
+  the first active bank account, which may be the wrong one.
+- Each payment marks its invoice paid and goes into *Card processor clearing*; Stripe's fee is
+  recorded for you. Each payout becomes a transfer into your bank account. When that bank line comes
+  in, **Match** it to the transfer.
+
+**Stripe used outside Levelstone** (an online shop, payment links): Levelstone has no other record of
+those sales, so file the bank deposit as sales. A rule for "STRIPE" does it.
+
+### 7.5 Invoices from your old software
+
+If you recreate an old invoice in Levelstone and the customer pays it, record the payment on the
+Levelstone invoice. Then **Match** the bank line to that payment instead of filing it as a new sale,
+or it's counted twice.
+
+---
+
+## Part 8. The monthly routine
+
+1. **Bring everything in:** upload last month's statements for accounts without a live connection.
+2. **Clear For review** in **Banking**, and check **Banking → Clean up** for anything it finds.
+3. **Reconcile** each bank and card account against its statement: **Reconcile → the account**, enter
+   the statement's ending balance, and tick lines until the difference is $0.00.
+4. **Look at the reports:** **Reports → Profit and loss** and **Balance sheet**. Sanity checks:
+   - `Square` near $0.00.
+   - Each bank account matches its statement.
+   - Nothing large in *Uncategorized income* or *Uncategorized expense*.
+5. **Close the month:** **Close the month** locks it so nothing changes by accident. Changing a
+   closed month later needs the closing password.
+
+---
+
+## Part 9. Keep it safe and up to date
+
+### Backups
+
+Nightly, automatic, kept 14 days in `/opt/levelstone/app/deploy/backups`. Copy them off the server
+too: connect a NAS (**Settings → Server setup** walks you through it, details in
+[SELF-HOSTING.md](app/deploy/SELF-HOSTING.md#connect-a-nas)) or schedule a Proxmox backup of the
+container. Make one any time:
+
+```bash
+docker compose exec backup sh /backup.sh
+```
+
+Restoring is in [SELF-HOSTING.md → Backups](app/deploy/SELF-HOSTING.md#backups).
+
+### Updating
+
+```bash
+cd /opt/levelstone/app/deploy
+docker compose exec backup sh /backup.sh      # a backup first
+cd /opt/levelstone && git pull
+cd app/deploy && docker compose up -d --build  # database updates run automatically at start
+```
+
+---
+
+## Part 10. The clean-up script (for big fixes)
+
+For fixes across hundreds of lines at once, the server has a script. **It always does a dry run
+first**: it prints exactly what it would change, and how each account's total and your net profit
+would move, without saving anything. Add `--apply` to the same command to make the changes.
+
+Always make a backup before `--apply`. Run it from `/opt/levelstone/app/deploy`:
+
+```bash
+docker compose exec app node scripts/bank-cleanup.js <mode> [--apply]
+```
+
+| Mode | What it fixes |
+|---|---|
+| `--account "Square" --move-file "<file>.csv" --to "Downtown"` | A location's statement uploaded into the Square account: moves it, removes the duplicates, pairs transfers, and turns its payouts into transfers from Square. Add `--rename "Old=New"` to rename an account first, and `--restore-excluded` to bring back lines excluded by mistake |
+| `--payouts-in "Downtown" --from "Square"` | "N Activities" payouts filed as sales: records them as transfers from Square |
+| `--fix-balance "Downtown" --from-file "<file>.csv"` | An account that doesn't match its statement: restores lines wrongly excluded and enters the opening balance from the file's Balance column |
+| `--square-loans "Square"` | Square Loans: re-files the loans as borrowed money and records repayments and the fee (Part 7.2). Check the fee it reports is 10–16% before applying |
+| `--refile "Downtown" --matching "Venmo" --to "Owner investment"` | Money in that was filed wrong (Part 7.3): re-files every line mentioning the text, and saves a rule for new ones |
+
+Options:
+- `--company "<name>"` when the server has more than one business.
+- `--closing-password "<password>"` when any of the dates are in a closed month.
+
+If the dry run shows something you don't expect, don't apply it.
+
+---
+
+## Troubleshooting
+
+- **A balance in the books doesn't match the bank.** Reconcile it (Part 8). Usual causes: a missing
+  opening balance, a line excluded as a duplicate that wasn't one (**Banking → the account → Excluded
+  → Restore**), or a statement uploaded into the wrong account (**Clean up → Move lines**).
+- **Sales look too high.** Look for the same money counted twice: Square payouts filed as sales
+  (Part 7.1), your own transfers filed as income (Part 7.3), loans filed as income (Part 7.2), or a
+  payment that wasn't matched (Part 7.5).
+- **`Square` isn't near $0.00.** Something Square kept or paid out isn't recorded: payouts from a
+  location you haven't uploaded, loan repayments (Part 7.2), or a payment recorded into Square that
+  really went somewhere else.
+- **Server problems** (502, tunnel, email, forms not saving): see
+  [SELF-HOSTING.md → Troubleshooting](app/deploy/SELF-HOSTING.md#troubleshooting).

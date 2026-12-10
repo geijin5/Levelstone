@@ -132,7 +132,7 @@ export default function BankingPage({ searchParams }: { searchParams: SP }) {
       <PageHeader
         title="Banking"
         description="Bring in your bank's transactions and file each one in your books"
-        actions={<><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Bank connections</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
+        actions={<><Link href="/banking/cleanup" className={buttonStyles({ variant: "secondary" })}>Clean up</Link><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Bank connections</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
       />
       <PageBody><Suspense fallback={<TableSkeleton />}><Loaded searchParams={searchParams} /></Suspense></PageBody>
     </>

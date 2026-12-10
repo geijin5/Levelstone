@@ -17,6 +17,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # public/ can be empty, and git doesn't keep empty folders: make sure it's there for the copy below
 RUN mkdir -p public && npm run build
+# maintenance scripts, bundled so they run in the slim image: docker compose exec app node scripts/<name>.js
+RUN npx esbuild scripts/bank-cleanup.ts --bundle --platform=node --target=node22 --outfile=.next/standalone/scripts/bank-cleanup.js       --alias:server-only=./test/server-only-stub.ts --external:pg-native --log-level=warning
 
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
