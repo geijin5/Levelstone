@@ -12,6 +12,8 @@ export function MileageRate({ rates, today, canManage }: { rates: MileageRate[];
   const newest = rates[rates.length - 1];
   const [value, setValue] = React.useState(String(newest.cents));
   const [from, setFrom] = React.useState("");
+  /** the first rate of a year starts January 1, a mid-year change July 1 */
+  const year = today.slice(0, 4);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
   const save = (e: React.FormEvent) => {
@@ -20,7 +22,7 @@ export function MileageRate({ rates, today, canManage }: { rates: MileageRate[];
     start(async () => {
       const r = await saveMileageRate(Number(value), from || null);
       if (!r.ok) { setError({ message: r.message, field: r.field }); return; }
-      toast({ tone: "success", title: from ? `${rateText(Number(value))} from ${formatDate(from)}` : `Mileage rate saved: ${rateText(Number(value))}` });
+      toast({ tone: "success", title: from ? `${rateText(Number(value))} ${rateFromText({ from }, "from")}` : `Mileage rate saved: ${rateText(Number(value))}` });
       setFrom("");
       router.refresh();
     });
@@ -28,7 +30,7 @@ export function MileageRate({ rates, today, canManage }: { rates: MileageRate[];
   const remove = (r: MileageRate) => start(async () => {
     const x = await deleteMileageRate(r.from);
     if (!x.ok) { toast({ tone: "danger", title: x.message }); return; }
-    toast({ tone: "success", title: `Removed ${rateText(r.cents)} ${rateFromText(r).toLowerCase()}` });
+    toast({ tone: "success", title: `Removed ${rateText(r.cents)} ${rateFromText(r, "from")}` });
     router.refresh();
   });
   return (
@@ -38,7 +40,7 @@ export function MileageRate({ rates, today, canManage }: { rates: MileageRate[];
           {rates.map((r) => (
             <li key={r.from ?? "start"} className="flex items-center justify-between gap-2">
               <span><span className="text-muted">{rateFromText(r)}:</span> <span className="font-semibold num">{rateText(r.cents)}</span></span>
-              {canManage && rates.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => remove(r)} disabled={pending}>Remove<span className="sr-only"> {rateText(r.cents)} {rateFromText(r).toLowerCase()}</span></Button>}
+              {canManage && rates.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => remove(r)} disabled={pending}>Remove<span className="sr-only"> {rateText(r.cents)} {rateFromText(r, "from")}</span></Button>}
             </li>
           ))}
         </ul>
@@ -51,6 +53,12 @@ export function MileageRate({ rates, today, canManage }: { rates: MileageRate[];
               <Input type="date" value={from} max={`${Number(today.slice(0, 4)) + 1}-12-31`} onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Button type="submit" variant="secondary" loading={pending}>{from ? "Add rate" : "Save rate"}</Button>
+            <div className="flex w-full flex-wrap items-center gap-2 text-xs text-muted" role="group" aria-label="Start the rate on">
+              Start it on:
+              {[`${year}-01-01`, `${year}-07-01`].map((d) => (
+                <Button key={d} type="button" variant="ghost" size="sm" aria-pressed={from === d} onClick={() => setFrom(d)}>{formatDate(d)}</Button>
+              ))}
+            </div>
           </form>
         )}
         <p className="text-xs text-muted">

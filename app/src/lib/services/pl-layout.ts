@@ -1,7 +1,7 @@
 import type { Queryable } from "@/lib/db/core";
 import { MILEAGE_KEY, STANDARD_LAYOUT, isStandard, parseLayout, plLayoutSchema, type PlLayout } from "@/lib/reports/pl-layout";
 import { UserError } from "./lists";
-import { centsFor, mileageSummary, milesText, rateText, ratesText } from "./mileage";
+import { centsFor, mileageSummary, milesText, rangeText, rateText, ratesText } from "./mileage";
 import type { PlCustom } from "./reports";
 
 /** the one saved_reports row that holds the company's profit and loss layout */
@@ -51,7 +51,7 @@ export async function plCustomFor(db: Queryable, companyId: string, from: string
     const how = m.used.length > 1 ? `${milesText(m.miles)} of business trips in the mileage log: ${ratesText(m)}, each trip at the rate on its date` : `${milesText(m.miles)} of business trips in the mileage log, at ${ratesText(m)}`;
     const note = `${name}: ${how}. It's worked out from the log, not posted in your books, so it's in this report's totals but not the balance sheet's.`;
     custom.extraExpenses = l.mileageByRate && m.used.length
-      ? m.used.map((u, i) => ({ key: `${MILEAGE_KEY}:${u.cents}`, label: `${name}: ${milesText(u.miles)} at ${rateText(u.cents)}`, cents: centsFor(u.miles, u.cents), note: i === 0 ? note : "" }))
+      ? m.used.map((u, i) => ({ key: `${MILEAGE_KEY}:${u.cents}`, label: `${name}: ${milesText(u.miles)} at ${rateText(u.cents)}, ${rangeText(u.from, u.to)}`, cents: centsFor(u.miles, u.cents), note: i === 0 ? note : "" }))
       : [{ key: MILEAGE_KEY, label: name, cents: m.cents, note }];
   }
   return custom;

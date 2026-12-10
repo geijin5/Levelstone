@@ -35,11 +35,16 @@ export function ratesOf(settings: Record<string, unknown> | null | undefined): M
   return [{ from: null, cents: settings?.mileage_rate_cents != null && okRate(legacy) ? legacy : DEFAULT_RATE_CENTS }];
 }
 
+/** which of the rates is in force on a date (the earliest also covers anything before it) */
+function rateIndexOn(rates: MileageRate[], date: string): number {
+  let i = 0;
+  rates.forEach((x, j) => { if (x.from == null || x.from <= date) i = j; });
+  return i;
+}
+
 /** the rate in force on a date */
 export function rateOn(rates: MileageRate[], date: string): number {
-  let r = rates[0];
-  for (const x of rates) if (x.from == null || x.from <= date) r = x;
-  return r?.cents ?? DEFAULT_RATE_CENTS;
+  return rates[rateIndexOn(rates, date)]?.cents ?? DEFAULT_RATE_CENTS;
 }
 
 /** the newest rate (cents a mile, tenths allowed, e.g. 72.5) */
@@ -51,12 +56,14 @@ export function rateOf(settings: Record<string, unknown> | null | undefined): nu
 export const centsFor = (miles: number, rateCents: number) => Math.round(miles * rateCents);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** miles grouped by the rate they're worth, and the total: each group rounded once, like one line per rate */
+/** miles grouped by the rate (by its place in the schedule) they're worth, and the total: each group rounded once, like one line per rate */
 function valueOf(rates: MileageRate[], trips: { date: string; miles: number }[]): { cents: number; byRate: Map<number, number> } {
   const byRate = new Map<number, number>();
-  for (const t of trips) { const r = rateOn(rates, t.date); byRate.set(r, round2((byRate.get(r) ?? 0) + t.miles)); }
-  return { cents: [...byRate].reduce((s, [r, m]) => s + centsFor(m, r), 0), byRate };
+  for (const t of trips) { const i = rateIndexOn(rates, t.date); byRate.set(i, round2((byRate.get(i) ?? 0) + t.miles)); }
+  return { cents: [...byRate].reduce((s, [i, m]) => s + centsFor(m, rates[i].cents), 0), byRate: new Map([...byRate].sort((a, b) => a[0] - b[0])) };
 }
+
+const dayBefore = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters`).optional().transform((v) => v || null);
 export const tripInput = z.object({
@@ -103,8 +110,8 @@ export type MileageSummary = {
   miles: number; trips: number; cents: number;
   /** the newest rate in use in the period (the only one, unless the rate changed during it) */
   rateCents: number;
-  /** each rate the period's trips used, oldest first, with its miles */
-  used: { cents: number; miles: number }[];
+  /** each rate the period's trips used, oldest first, with its miles and the dates it covered within the period */
+  used: { cents: number; miles: number; from: string; to: string }[];
   /** every rate the company has */
   schedule: MileageRate[];
 };
@@ -120,7 +127,11 @@ export async function mileageSummary(db: Queryable, companyId: string, from: str
   )).rows;
   const schedule = ratesOf(settings);
   const { cents, byRate } = valueOf(schedule, days.map((d) => ({ date: d.d, miles: Number(d.miles) })));
-  const used = [...byRate].map(([c, miles]) => ({ cents: c, miles }));
+  const used = [...byRate].map(([i, miles]) => {
+    const start = schedule[i].from && schedule[i].from! > from ? schedule[i].from! : from;
+    const next = schedule[i + 1]?.from;
+    return { cents: schedule[i].cents, miles, from: start, to: next && dayBefore(next) < to ? dayBefore(next) : to };
+  });
   return {
     miles: round2(days.reduce((s, d) => s + Number(d.miles), 0)), trips: days.reduce((s, d) => s + d.n, 0), cents,
     rateCents: used.length ? used[used.length - 1].cents : rateOn(schedule, to), used, schedule,
@@ -165,14 +176,21 @@ export async function removeMileageRate(db: Queryable, companyId: string, from: 
 export const rateText = (c: number) => `${Number.isInteger(c) ? c : c.toFixed(1)}¢ a mile`;
 const dayText = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-/** "70¢ a mile", or, when the rate changed in the period, "1,200 miles at 70¢ a mile and 800 miles at 72.5¢ a mile" */
+/** "Jan 1 to Jun 30, 2026" (the year once when both dates share it) */
+export function rangeText(from: string, to: string): string {
+  if (from.slice(0, 4) !== to.slice(0, 4)) return `${dayText(from)} to ${dayText(to)}`;
+  const short = new Date(`${from}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${short} to ${dayText(to)}`;
+}
+
+/** "70¢ a mile", or, when the rate changed in the period, "1,200 miles at 70¢ a mile (Jan 1 to Jun 30, 2026) and 800 miles at 72.5¢ a mile (Jul 1 to Dec 31, 2026)" */
 export function ratesText(s: Pick<MileageSummary, "rateCents" | "used">): string {
   if (s.used.length < 2) return rateText(s.rateCents);
-  return s.used.map((u) => `${milesText(u.miles)} at ${rateText(u.cents)}`).join(" and ");
+  return s.used.map((u) => `${milesText(u.miles)} at ${rateText(u.cents)} (${rangeText(u.from, u.to)})`).join(" and ");
 }
 
 /** "From the start" or "From Jul 1, 2026" */
-export const rateFromText = (r: MileageRate) => (r.from ? `From ${dayText(r.from)}` : "From the start");
+export const rateFromText = (r: Pick<MileageRate, "from">, start = "From") => (r.from ? `${start} ${dayText(r.from)}` : `${start} the start`);
 export const milesText = (m: number) => `${m.toLocaleString("en-US", { maximumFractionDigits: 2 })} mile${m === 1 ? "" : "s"}`;
 
 // ---------------------------------------------------------------------------

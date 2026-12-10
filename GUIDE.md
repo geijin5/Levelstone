@@ -275,13 +275,15 @@ the trip's date**.
 
 - **Setting the rate:** in the **Rate** card, enter the cents a mile and leave **Starting** empty to
   use one rate for every trip.
-- **When the rate changes during the year** (the IRS has done this mid-year before): enter the new
-  rate with the **Starting** date it takes effect, and choose **Add rate**. Trips before that date
-  keep the old rate. **Remove** takes a dated rate away again.
+- **When the rate changes during the year** (the IRS has done this mid-year before): enter the
+  year's first rate starting **January 1** and the new rate starting **July 1**. The two buttons under
+  the form fill in those dates for the current year. Choose **Add rate** for each. Each trip is valued
+  at the rate on its date. **Remove** takes a dated rate away again.
 - **On the profit and loss:** in **Reports → Profit and loss → Customize → Mileage**, tick **Add a
   mileage line**. Also tick **Show the miles and rate on the line** to get one line per rate, each
-  with its miles and rate, such as "Mileage: 1,200 miles at 70¢ a mile" and "Mileage: 800 miles at
-  72.5¢ a mile". That's the split your tax preparer needs.
+  with its miles, rate and dates, such as "Mileage: 1,200 miles at 70¢ a mile, Jan 1 to Jun 30, 2026"
+  and "Mileage: 800 miles at 72.5¢ a mile, Jul 1 to Dec 31, 2026". That's the split your tax
+  preparer needs.
 - **Download the log (CSV)** on the mileage page lists every trip with its rate and value.
 
 ---

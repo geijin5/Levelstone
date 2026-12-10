@@ -211,6 +211,31 @@ test.describe("import and mileage", () => {
     await expect(page.getByRole("button", { name: /^Import 0 / })).toBeDisabled();
   });
 
+  test("MILE-2 a rate from January 1 and another from July 1; each trip at the rate on its date", async ({ page }) => {
+    await page.goto("/expenses/mileage");
+    const card = page.getByRole("main");
+    const rates = card.getByRole("list", { name: "Mileage rates" });
+    const picks = card.getByRole("group", { name: "Start the rate on" }).getByRole("button");
+    await card.getByRole("spinbutton", { name: "Cents a mile" }).fill("70");
+    await picks.first().click();
+    await expect(picks.first()).toHaveAttribute("aria-pressed", "true");
+    await card.getByRole("button", { name: "Add rate" }).click();
+    await expect(seen(page, /^70¢ a mile from Jan/)).toBeVisible();
+    await card.getByRole("spinbutton", { name: "Cents a mile" }).fill("72.5");
+    await picks.nth(1).click();
+    await card.getByRole("button", { name: "Add rate" }).click();
+    await expect(seen(page, /^72\.5¢ a mile from Jul/)).toBeVisible();
+    await expect(rates.getByRole("listitem").filter({ hasText: /From Jan.*70¢ a mile/ })).toBeVisible();
+    await expect(rates.getByRole("listitem").filter({ hasText: /From Jul.*72\.5¢ a mile/ })).toBeVisible();
+    await expectAccessible(page);
+
+    // put the demo back: take both dated rates away again
+    for (const name of [/^Remove 72\.5¢ a mile from Jul/, /^Remove 70¢ a mile from Jan/]) {
+      await rates.getByRole("button", { name }).click();
+      await expect(rates.getByRole("button", { name })).toHaveCount(0);
+    }
+  });
+
   test("MILE-1 faster mileage: a usual trip, round trip, log again today, monthly report", async ({ page }) => {
     const place = `Job ${uniq()}`;
     await page.goto("/expenses/mileage");

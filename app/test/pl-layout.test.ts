@@ -115,22 +115,22 @@ describe("a customized profit and loss", () => {
   it("a rate that changes during the year: each trip at the rate on its date, and the P&L can show a line per rate", async () => {
     await setMileageRate(db, co, 80, "2026-02-02");
     const sum = await mileageSummary(db, co, FY.start, FY.end);
-    expect(sum).toMatchObject({ miles: 150.5, trips: 2, cents: 7250 + 4040, rateCents: 80, used: [{ cents: 72.5, miles: 100 }, { cents: 80, miles: 50.5 }] });
+    expect(sum).toMatchObject({ miles: 150.5, trips: 2, cents: 7250 + 4040, rateCents: 80, used: [{ cents: 72.5, miles: 100, from: FY.start, to: "2026-02-01" }, { cents: 80, miles: 50.5, from: "2026-02-02", to: FY.end }] });
     expect(sum.schedule).toEqual([{ from: null, cents: 72.5 }, { from: "2026-02-02", cents: 80 }]);
 
     const one = await pl();
     expect(row(one.rows, "Truck mileage")?.cents).toBe(11290);
-    expect(one.notes?.[1]).toMatch(/^Truck mileage: 150\.5 miles of business trips in the mileage log: 100 miles at 72\.5¢ a mile and 50\.5 miles at 80¢ a mile, each trip at the rate on its date\./);
+    expect(one.notes?.[1]).toMatch(/^Truck mileage: 150\.5 miles of business trips in the mileage log: 100 miles at 72\.5¢ a mile \(Jan 1 to Feb 1, 2026\) and 50\.5 miles at 80¢ a mile \(Feb 2 to Dec 31, 2026\), each trip at the rate on its date\./);
 
     await savePlLayout(db, co, owner, { ...(await getPlLayout(db, co)), mileageByRate: true });
     const split = await pl();
-    expect(row(split.rows, "Truck mileage: 100 miles at 72.5¢ a mile")?.cents).toBe(7250);
-    expect(row(split.rows, "Truck mileage: 50.5 miles at 80¢ a mile")?.cents).toBe(4040);
+    expect(row(split.rows, "Truck mileage: 100 miles at 72.5¢ a mile, Jan 1 to Feb 1, 2026")?.cents).toBe(7250);
+    expect(row(split.rows, "Truck mileage: 50.5 miles at 80¢ a mile, Feb 2 to Dec 31, 2026")?.cents).toBe(4040);
     expect(row(split.rows, "Total expenses")?.cents).toBe(40000 + 11290);
     expect(split.notes?.filter((n) => n.startsWith("Truck mileage")).length).toBe(1);
     const csv = (await yearEndPack(db, co, FY)).csvs.find((c) => c.name === "profit-and-loss.csv")!.content;
-    expect(csv).toContain("Truck mileage: 100 miles at 72.5¢ a mile,72.50");
-    expect(csv).toContain("Truck mileage: 50.5 miles at 80¢ a mile,40.40");
+    expect(csv).toContain(`"  Truck mileage: 100 miles at 72.5¢ a mile, Jan 1 to Feb 1, 2026",72.50`);
+    expect(csv).toContain(`"  Truck mileage: 50.5 miles at 80¢ a mile, Feb 2 to Dec 31, 2026",40.40`);
 
     const trips = await listTrips(db, co, FY.start, FY.end);
     expect(milesByMonth(trips, sum.schedule)).toEqual([{ month: "2026-02", trips: 3, business: 150.5, personal: 30, cents: 11290 }]);
