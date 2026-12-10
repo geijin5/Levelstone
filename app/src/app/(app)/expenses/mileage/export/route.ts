@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const from = u.get("from") ?? "", to = u.get("to") ?? "";
   if (!iso.test(from) || !iso.test(to) || from > to) return new Response("Choose a period", { status: 400 });
   const [trips, sum] = await Promise.all([listTrips(db, company.id, from, to), mileageSummary(db, company.id, from, to)]);
-  const csv = mileageCsv(trips, sum.rateCents, `${company.name} mileage log, ${from} to ${to}`);
+  const csv = mileageCsv(trips, sum.schedule, `${company.name} mileage log, ${from} to ${to}`);
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="Mileage-${from}-to-${to}.csv"`,

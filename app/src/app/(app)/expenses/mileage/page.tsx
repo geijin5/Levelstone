@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
-import { listTrips, mileageSummary, milesByMonth, milesText, rateText, usualTrips } from "@/lib/services/mileage";
+import { listTrips, mileageSummary, milesByMonth, milesText, ratesText, usualTrips } from "@/lib/services/mileage";
 import { fiscalYearOf } from "@/lib/services/year-end";
 import { Download } from "lucide-react";
 import { Amount, Card, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, cn, formatDate } from "@/components/ui";
@@ -21,7 +21,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const last = fiscalYearOf(new Date(Date.parse(`${current.start}T00:00:00Z`) - 86400000).toISOString().slice(0, 10), company.fiscal_year_start_month);
   const fy = sp.year === "last" ? last : current;
   const [trips, sum, usual] = await Promise.all([listTrips(db, company.id, fy.start, fy.end), mileageSummary(db, company.id, fy.start, fy.end), usualTrips(db, company.id)]);
-  const months = milesByMonth(trips, sum.rateCents);
+  const months = milesByMonth(trips, sum.schedule);
   const monthName = (m: string) => new Date(`${m}-15T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const personal = trips.filter((t) => t.purpose === "personal").reduce((s, t) => s + t.distance_miles, 0);
   const tab = (key: "current" | "last", label: string) => (
@@ -34,12 +34,12 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <Card title="Business miles">
           <div className="flex flex-col gap-1 text-sm">
             <p className="text-2xl font-semibold num">{milesText(sum.miles)}</p>
-            <p className="text-muted">{formatDate(fy.start)} to {formatDate(fy.end)}, {sum.trips} trip{sum.trips === 1 ? "" : "s"}. At {rateText(sum.rateCents)}: <Amount cents={sum.cents} />.</p>
+            <p className="text-muted">{formatDate(fy.start)} to {formatDate(fy.end)}, {sum.trips} trip{sum.trips === 1 ? "" : "s"}. At {ratesText(sum)}: <Amount cents={sum.cents} />.</p>
             {personal > 0 && <p className="text-xs text-muted">Plus {milesText(personal)} personal, which don’t count.</p>}
             <p className="text-xs text-muted">To show this on your profit and loss, turn on the mileage line in <Link className="text-accent underline underline-offset-2" href="/reports/profit-and-loss/customize">Customize profit and loss</Link>.</p>
           </div>
         </Card>
-        <MileageRate rateCents={sum.rateCents} canManage={can(company.role, "manage_company")} />
+        <MileageRate rates={sum.schedule} today={today} canManage={can(company.role, "manage_company")} />
       </div>
       {can(company.role, "write") && <NewTrip today={today} usual={usual} />}
       {months.length > 0 && (

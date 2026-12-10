@@ -7,7 +7,7 @@ import { renderPackPdf, type PdfRow, type PdfTable } from "@/lib/pdf/tables";
 import { csvOf } from "@/lib/reports/csv";
 import { balanceSheet, profitAndLoss, type Basis, type ReportRow } from "./reports";
 import { getPlLayout, plCustomFor } from "./pl-layout";
-import { mileageSummary, milesText, rateText, type MileageSummary } from "./mileage";
+import { mileageSummary, milesText, ratesText, type MileageSummary } from "./mileage";
 import { trialBalance } from "./report-detail";
 import { companyToday } from "./company";
 import { loadLogo } from "./logo";
@@ -199,7 +199,7 @@ export async function taxWorksheet(db: Queryable, companyId: string, fy: FiscalY
   if (mileage?.cents) {
     // the mileage line from the P&L layout: standard mileage goes on the car and truck line
     const line = lines.get(f.map.car_truck ?? f.other)!;
-    line.accounts.push({ id: "mileage", label: `Standard mileage: ${milesText(mileage.miles)} at ${rateText(mileage.rateCents)}`, cents: mileage.cents, chosen: true });
+    line.accounts.push({ id: "mileage", label: `Standard mileage: ${mileage.used.length > 1 ? ratesText(mileage) : `${milesText(mileage.miles)} at ${ratesText(mileage)}`}`, cents: mileage.cents, chosen: true });
     line.cents += mileage.cents;
     line.note = [line.note, "Standard mileage comes from the mileage log. You can't also deduct actual costs (fuel, repairs) for the same vehicle; your tax preparer picks one method."].filter(Boolean).join(" ");
   }

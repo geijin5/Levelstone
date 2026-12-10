@@ -1,7 +1,7 @@
 import type { Queryable } from "@/lib/db/core";
 import { MILEAGE_KEY, STANDARD_LAYOUT, isStandard, parseLayout, plLayoutSchema, type PlLayout } from "@/lib/reports/pl-layout";
 import { UserError } from "./lists";
-import { mileageSummary, milesText, rateText } from "./mileage";
+import { centsFor, mileageSummary, milesText, rateText, ratesText } from "./mileage";
 import type { PlCustom } from "./reports";
 
 /** the one saved_reports row that holds the company's profit and loss layout */
@@ -47,12 +47,12 @@ export async function plCustomFor(db: Queryable, companyId: string, from: string
   const custom: PlCustom = { title: l.title, hidden: l.hidden, pinned: l.pinned, labels: l.labels, showZero: l.showZero };
   if (l.mileage) {
     const m = await mileageSummary(db, companyId, from, to);
-    custom.extraExpenses = [{
-      key: MILEAGE_KEY,
-      label: l.labels[MILEAGE_KEY] || "Mileage",
-      cents: m.cents,
-      note: `${l.labels[MILEAGE_KEY] || "Mileage"}: ${milesText(m.miles)} of business trips in the mileage log, at ${rateText(m.rateCents)}. It's worked out from the log, not posted in your books, so it's in this report's totals but not the balance sheet's.`,
-    }];
+    const name = l.labels[MILEAGE_KEY] || "Mileage";
+    const how = m.used.length > 1 ? `${milesText(m.miles)} of business trips in the mileage log: ${ratesText(m)}, each trip at the rate on its date` : `${milesText(m.miles)} of business trips in the mileage log, at ${ratesText(m)}`;
+    const note = `${name}: ${how}. It's worked out from the log, not posted in your books, so it's in this report's totals but not the balance sheet's.`;
+    custom.extraExpenses = l.mileageByRate && m.used.length
+      ? m.used.map((u, i) => ({ key: `${MILEAGE_KEY}:${u.cents}`, label: `${name}: ${milesText(u.miles)} at ${rateText(u.cents)}`, cents: centsFor(u.miles, u.cents), note: i === 0 ? note : "" }))
+      : [{ key: MILEAGE_KEY, label: name, cents: m.cents, note }];
   }
   return custom;
 }

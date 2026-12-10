@@ -3,39 +3,62 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Repeat, Trash2 } from "lucide-react";
 import { Banner, Button, Card, Checkbox, EmptyState, Field, Input, Select, Table, TBody, Td, Th, THead, Tr, formatDate, useToast } from "@/components/ui";
-import { DEFAULT_RATE_CENTS, milesText, rateText, type Trip, type UsualTrip } from "@/lib/services/mileage";
-import { removeTrip, saveMileageRate, saveTrip, tripAgain } from "./actions";
+import { DEFAULT_RATE_CENTS, milesText, rateFromText, rateText, type MileageRate, type Trip, type UsualTrip } from "@/lib/services/mileage";
+import { deleteMileageRate, removeTrip, saveMileageRate, saveTrip, tripAgain } from "./actions";
 
-export function MileageRate({ rateCents, canManage }: { rateCents: number; canManage: boolean }) {
+export function MileageRate({ rates, today, canManage }: { rates: MileageRate[]; today: string; canManage: boolean }) {
   const router = useRouter();
   const toast = useToast();
-  const [value, setValue] = React.useState(String(rateCents));
-  const [error, setError] = React.useState<string | null>(null);
+  const newest = rates[rates.length - 1];
+  const [value, setValue] = React.useState(String(newest.cents));
+  const [from, setFrom] = React.useState("");
+  const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await saveMileageRate(Number(value));
-      if (!r.ok) { setError(r.message); return; }
-      toast({ tone: "success", title: `Mileage rate saved: ${rateText(Number(value))}` });
+      const r = await saveMileageRate(Number(value), from || null);
+      if (!r.ok) { setError({ message: r.message, field: r.field }); return; }
+      toast({ tone: "success", title: from ? `${rateText(Number(value))} from ${formatDate(from)}` : `Mileage rate saved: ${rateText(Number(value))}` });
+      setFrom("");
       router.refresh();
     });
   };
+  const remove = (r: MileageRate) => start(async () => {
+    const x = await deleteMileageRate(r.from);
+    if (!x.ok) { toast({ tone: "danger", title: x.message }); return; }
+    toast({ tone: "success", title: `Removed ${rateText(r.cents)} ${rateFromText(r).toLowerCase()}` });
+    router.refresh();
+  });
   return (
     <Card title="Rate">
-      <form onSubmit={save} className="flex flex-col gap-3 text-sm">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Cents a mile" error={error ?? undefined} className="w-40">
-            <Input type="number" inputMode="decimal" min={0} max={500} step={0.1} value={value} onChange={(e) => setValue(e.target.value)} disabled={!canManage} className="num" />
-          </Field>
-          {canManage && <Button type="submit" variant="secondary" loading={pending} disabled={Number(value) === rateCents}>Save rate</Button>}
-        </div>
+      <div className="flex flex-col gap-3 text-sm">
+        <ul className="flex flex-col gap-1" aria-label="Mileage rates">
+          {rates.map((r) => (
+            <li key={r.from ?? "start"} className="flex items-center justify-between gap-2">
+              <span><span className="text-muted">{rateFromText(r)}:</span> <span className="font-semibold num">{rateText(r.cents)}</span></span>
+              {canManage && rates.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => remove(r)} disabled={pending}>Remove<span className="sr-only"> {rateText(r.cents)} {rateFromText(r).toLowerCase()}</span></Button>}
+            </li>
+          ))}
+        </ul>
+        {canManage && (
+          <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+            <Field label="Cents a mile" error={error?.field !== "from" ? error?.message : undefined} className="w-32">
+              <Input type="number" inputMode="decimal" min={0} max={500} step={0.1} value={value} onChange={(e) => setValue(e.target.value)} className="num" />
+            </Field>
+            <Field label="Starting" help="Empty: every trip" error={error?.field === "from" ? error.message : undefined} className="w-44">
+              <Input type="date" value={from} max={`${Number(today.slice(0, 4)) + 1}-12-31`} onChange={(e) => setFrom(e.target.value)} />
+            </Field>
+            <Button type="submit" variant="secondary" loading={pending}>{from ? "Add rate" : "Save rate"}</Button>
+          </form>
+        )}
         <p className="text-xs text-muted">
-          The IRS standard rate was {DEFAULT_RATE_CENTS}¢ for 2025; check the rate for the year you’re filing. One rate applies to every trip.
+          When the rate changes during the year, add the new rate with the date it starts. Each trip is worth its miles at the rate on its date.
+          {" "}The IRS standard rate was {DEFAULT_RATE_CENTS}¢ for 2025; check the rate for the year you’re filing.
           {!canManage && " Only an admin can change it."}
         </p>
-      </form>
+      </div>
     </Card>
   );
 }

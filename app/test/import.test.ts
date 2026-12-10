@@ -98,12 +98,12 @@ describe("faster mileage", () => {
     expect((await usualTrips(me, co))[0]).toMatchObject({ start_place: "Shop", end_place: "Smith job", distance_miles: 12.5, times: 3 });
     const trips = await listTrips(me, co, "2026-01-01", "2026-12-31");
     expect(trips[0]).toMatchObject({ trip_date: "2026-12-01", start_place: "Shop", distance_miles: 12.5 });
-    expect(milesByMonth(trips, 70)).toEqual([
+    expect(milesByMonth(trips, [{ from: null, cents: 70 }])).toEqual([
       { month: "2026-11", trips: 3, business: 25, personal: 4, cents: 1750 },
       { month: "2026-12", trips: 1, business: 12.5, personal: 0, cents: 875 },
     ]);
-    const out = mileageCsv(trips, 70, "Log");
-    expect(out).toContain("2026-11-03,Shop,Smith job,Business,Truck,12.5,,8.75");
+    const out = mileageCsv(trips, [{ from: null, cents: 70 }], "Log");
+    expect(out).toContain("2026-11-03,Shop,Smith job,Business,Truck,12.5,,70,8.75");
     expect(out).toContain("Total,4,37.5,4,26.25");
   });
 });

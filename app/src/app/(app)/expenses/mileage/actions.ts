@@ -4,7 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { actionContext } from "@/lib/context";
 import { UserError } from "@/lib/services/lists";
-import { addTrip, deleteTrip, repeatTrip, setMileageRate, type TripInput } from "@/lib/services/mileage";
+import { addTrip, deleteTrip, removeMileageRate, repeatTrip, setMileageRate, type TripInput } from "@/lib/services/mileage";
 
 export type ActionResult = { ok: true } | { ok: false; message: string; field?: string };
 
@@ -51,10 +51,21 @@ export async function removeTrip(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function saveMileageRate(rateCents: number): Promise<ActionResult> {
+export async function saveMileageRate(rateCents: number, from: string | null = null): Promise<ActionResult> {
   try {
     const { db, companyId } = await actionContext("manage_company");
-    await setMileageRate(db, companyId, rateCents);
+    await setMileageRate(db, companyId, rateCents, from || null);
+  } catch (e) {
+    return toResult(e);
+  }
+  done();
+  return { ok: true };
+}
+
+export async function deleteMileageRate(from: string | null): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await actionContext("manage_company");
+    await removeMileageRate(db, companyId, from);
   } catch (e) {
     return toResult(e);
   }

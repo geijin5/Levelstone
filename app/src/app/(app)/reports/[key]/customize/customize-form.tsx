@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Amount, Banner, Button, Card, Checkbox, Field, Input, buttonStyles, cn, useToast } from "@/components/ui";
 import { MILEAGE_KEY, type PlLayout } from "@/lib/reports/pl-layout";
-import { milesText, rateText, type MileageSummary } from "@/lib/services/mileage";
+import { milesText, ratesText, type MileageSummary } from "@/lib/services/mileage";
 import { resetPlLayoutAction, savePlLayoutAction } from "../../actions";
 
 export type CustomizeAccount = { id: string; parentId: string | null; label: string; depth: number; active: boolean };
@@ -15,6 +15,7 @@ export function PlCustomizeForm({ layout, sections, mileage }: { layout: PlLayou
   const [title, setTitle] = React.useState(layout.title ?? "");
   const [showZero, setShowZero] = React.useState(layout.showZero);
   const [withMileage, setWithMileage] = React.useState(layout.mileage);
+  const [byRate, setByRate] = React.useState(layout.mileageByRate);
   const [hidden, setHidden] = React.useState(() => new Set(layout.hidden));
   const [pinned, setPinned] = React.useState(() => new Set(layout.pinned));
   const [labels, setLabels] = React.useState<Record<string, string>>(layout.labels);
@@ -41,7 +42,7 @@ export function PlCustomizeForm({ layout, sections, mileage }: { layout: PlLayou
   const save = () => {
     setError(null);
     const clean = Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-    start(async () => finish(await savePlLayoutAction({ title: title.trim() || null, hidden: [...hidden], pinned: [...pinned].filter((id) => !hidden.has(id)), labels: clean, showZero, mileage: withMileage }), "Profit and loss layout saved"));
+    start(async () => finish(await savePlLayoutAction({ title: title.trim() || null, hidden: [...hidden], pinned: [...pinned].filter((id) => !hidden.has(id)), labels: clean, showZero, mileage: withMileage, mileageByRate: withMileage && byRate }), "Profit and loss layout saved"));
   };
   const reset = () => {
     setError(null);
@@ -65,12 +66,16 @@ export function PlCustomizeForm({ layout, sections, mileage }: { layout: PlLayou
         <div className="flex flex-col gap-4 text-sm">
           <Checkbox checked={withMileage} onCheckedChange={(v) => setWithMileage(v === true)} label="Add a mileage line under Expenses: business miles from the mileage log × your rate" />
           {withMileage && (
-            <Field label="Name for the mileage line">
-              <Input value={labels[MILEAGE_KEY] ?? ""} onChange={(e) => setLabel(MILEAGE_KEY, e.target.value)} maxLength={80} placeholder="Mileage" />
-            </Field>
+            <>
+              <Field label="Name for the mileage line">
+                <Input value={labels[MILEAGE_KEY] ?? ""} onChange={(e) => setLabel(MILEAGE_KEY, e.target.value)} maxLength={80} placeholder="Mileage" />
+              </Field>
+              <Checkbox checked={byRate} onCheckedChange={(v) => setByRate(v === true)}
+                label="Show the miles and rate on the line, one line for each rate when the rate changed during the period (for your tax preparer)" />
+            </>
           )}
           <p className="text-muted">
-            This fiscal year so far: {milesText(mileage.miles)} of business trips at {rateText(mileage.rateCents)} = <Amount cents={mileage.cents} />.{" "}
+            This fiscal year so far: {milesText(mileage.miles)} of business trips at {ratesText(mileage)} = <Amount cents={mileage.cents} />.{" "}
             <Link href="/expenses/mileage" className="text-accent underline underline-offset-2">Open the mileage log</Link> to add trips or change the rate.
           </p>
           <p className="text-xs text-muted">The mileage line is worked out from the log, not posted to your books, so it changes this report’s totals but not the balance sheet.</p>

@@ -16,13 +16,47 @@ export type Trip = {
   purpose: "unreviewed" | "business" | "personal"; vehicle: string | null; notes: string | null;
 };
 
-/** the rate in cents a mile (tenths allowed, e.g. 72.5) from companies.settings */
+/**
+ * Mileage rates, each from a date on (the IRS changes its rate some years mid-year). A trip is worth
+ * its miles at the rate in force on its date; the earliest rate also covers any trip before it.
+ * from: null is "from the start" (a single rate, or one set before rates had dates).
+ */
+export type MileageRate = { from: string | null; cents: number };
+
+const okRate = (r: number) => Number.isFinite(r) && r >= 0 && r <= 500;
+const isDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/** the company's rates, oldest first, from companies.settings */
+export function ratesOf(settings: Record<string, unknown> | null | undefined): MileageRate[] {
+  const list = Array.isArray(settings?.mileage_rates) ? (settings.mileage_rates as { from?: unknown; cents?: unknown }[]) : null;
+  const rates = (list ?? []).flatMap((r) => (okRate(Number(r?.cents)) && (r.from == null || isDate(r.from)) ? [{ from: (r.from as string | null) ?? null, cents: Number(r.cents) }] : []));
+  if (rates.length) return rates.sort((a, b) => (a.from ?? "").localeCompare(b.from ?? ""));
+  const legacy = Number(settings?.mileage_rate_cents);
+  return [{ from: null, cents: settings?.mileage_rate_cents != null && okRate(legacy) ? legacy : DEFAULT_RATE_CENTS }];
+}
+
+/** the rate in force on a date */
+export function rateOn(rates: MileageRate[], date: string): number {
+  let r = rates[0];
+  for (const x of rates) if (x.from == null || x.from <= date) r = x;
+  return r?.cents ?? DEFAULT_RATE_CENTS;
+}
+
+/** the newest rate (cents a mile, tenths allowed, e.g. 72.5) */
 export function rateOf(settings: Record<string, unknown> | null | undefined): number {
-  const r = Number(settings?.mileage_rate_cents);
-  return Number.isFinite(r) && r >= 0 && r <= 500 ? r : DEFAULT_RATE_CENTS;
+  const r = ratesOf(settings);
+  return r[r.length - 1].cents;
 }
 
 export const centsFor = (miles: number, rateCents: number) => Math.round(miles * rateCents);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** miles grouped by the rate they're worth, and the total: each group rounded once, like one line per rate */
+function valueOf(rates: MileageRate[], trips: { date: string; miles: number }[]): { cents: number; byRate: Map<number, number> } {
+  const byRate = new Map<number, number>();
+  for (const t of trips) { const r = rateOn(rates, t.date); byRate.set(r, round2((byRate.get(r) ?? 0) + t.miles)); }
+  return { cents: [...byRate].reduce((s, [r, m]) => s + centsFor(m, r), 0), byRate };
+}
 
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters`).optional().transform((v) => v || null);
 export const tripInput = z.object({
@@ -65,34 +99,80 @@ export async function deleteTrip(db: Queryable, companyId: string, id: string): 
   if (!r.rows.length) throw new UserError("That trip isn't in the log any more.");
 }
 
-export type MileageSummary = { miles: number; trips: number; rateCents: number; cents: number };
+export type MileageSummary = {
+  miles: number; trips: number; cents: number;
+  /** the newest rate in use in the period (the only one, unless the rate changed during it) */
+  rateCents: number;
+  /** each rate the period's trips used, oldest first, with its miles */
+  used: { cents: number; miles: number }[];
+  /** every rate the company has */
+  schedule: MileageRate[];
+};
 
-/** business miles in a period, and what they're worth at the company's rate */
+/** business miles in a period, and what they're worth, each trip at the rate on its date */
 export async function mileageSummary(db: Queryable, companyId: string, from: string, to: string): Promise<MileageSummary> {
-  const r = (await db.query<{ miles: string; trips: number; settings: Record<string, unknown> }>(
-    `select coalesce(sum(t.distance_miles), 0) as miles, count(t.id)::int as trips, c.settings
-       from companies c
-       left join trips t on t.company_id = c.id and t.purpose = 'business'
-            and (t.started_at at time zone 'UTC')::date between $2::date and $3::date
-      where c.id = $1
-      group by c.id`,
+  const settings = (await db.query<{ settings: Record<string, unknown> }>(`select settings from companies where id = $1`, [companyId])).rows[0]?.settings;
+  const days = (await db.query<{ d: string; miles: string; n: number }>(
+    `select to_char((started_at at time zone 'UTC')::date, 'YYYY-MM-DD') as d, sum(distance_miles) as miles, count(*)::int as n
+       from trips where company_id = $1 and purpose = 'business' and (started_at at time zone 'UTC')::date between $2::date and $3::date
+      group by 1 order by 1`,
     [companyId, from, to],
-  )).rows[0];
-  const miles = Number(r?.miles ?? 0);
-  const rateCents = rateOf(r?.settings);
-  return { miles, trips: r?.trips ?? 0, rateCents, cents: centsFor(miles, rateCents) };
+  )).rows;
+  const schedule = ratesOf(settings);
+  const { cents, byRate } = valueOf(schedule, days.map((d) => ({ date: d.d, miles: Number(d.miles) })));
+  const used = [...byRate].map(([c, miles]) => ({ cents: c, miles }));
+  return {
+    miles: round2(days.reduce((s, d) => s + Number(d.miles), 0)), trips: days.reduce((s, d) => s + d.n, 0), cents,
+    rateCents: used.length ? used[used.length - 1].cents : rateOn(schedule, to), used, schedule,
+  };
 }
 
-/** admins only (RLS on companies) */
-export async function setMileageRate(db: Queryable, companyId: string, rateCents: number): Promise<void> {
+function checkRate(rateCents: number) {
   if (!Number.isFinite(rateCents) || rateCents < 0 || rateCents > 500 || Math.round(rateCents * 10) !== rateCents * 10) {
     throw new UserError("Enter a rate between 0 and 500 cents a mile, with at most one decimal (like 70 or 72.5).", "rate");
   }
-  const r = await db.query(`update companies set settings = settings || jsonb_build_object('mileage_rate_cents', $2::numeric) where id = $1 returning id`, [companyId, rateCents]);
+}
+
+async function saveRates(db: Queryable, companyId: string, rates: MileageRate[]): Promise<void> {
+  const r = await db.query(
+    `update companies set settings = (settings - 'mileage_rate_cents') || jsonb_build_object('mileage_rates', $2::jsonb) where id = $1 returning id`,
+    [companyId, JSON.stringify(rates)],
+  );
   if (!r.rows.length) throw new UserError("Only an admin can change the mileage rate.");
 }
 
+/**
+ * Admins only (RLS on companies). With a date, the rate applies to trips from that date on and the
+ * rates before it stay (a mid-year change); without one, it's the only rate, for every trip.
+ */
+export async function setMileageRate(db: Queryable, companyId: string, rateCents: number, from: string | null = null): Promise<void> {
+  checkRate(rateCents);
+  if (from != null && !isDate(from)) throw new UserError("Enter the date the rate starts", "from");
+  if (from == null) return saveRates(db, companyId, [{ from: null, cents: rateCents }]);
+  const settings = (await db.query<{ settings: Record<string, unknown> }>(`select settings from companies where id = $1`, [companyId])).rows[0]?.settings;
+  const rates = ratesOf(settings).filter((r) => r.from !== from);
+  await saveRates(db, companyId, [...rates, { from, cents: rateCents }].sort((a, b) => (a.from ?? "").localeCompare(b.from ?? "")));
+}
+
+/** take one dated rate away; trips from its date go back to the rate before it */
+export async function removeMileageRate(db: Queryable, companyId: string, from: string | null): Promise<void> {
+  const settings = (await db.query<{ settings: Record<string, unknown> }>(`select settings from companies where id = $1`, [companyId])).rows[0]?.settings;
+  const rates = ratesOf(settings);
+  if (rates.length < 2) throw new UserError("That's the only rate. Change it instead.");
+  await saveRates(db, companyId, rates.filter((r) => r.from !== from));
+}
+
 export const rateText = (c: number) => `${Number.isInteger(c) ? c : c.toFixed(1)}¢ a mile`;
+const dayText = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** "70¢ a mile", or, when the rate changed in the period, "1,200 miles at 70¢ a mile and 800 miles at 72.5¢ a mile" */
+export function ratesText(s: Pick<MileageSummary, "rateCents" | "used">): string {
+  if (s.used.length < 2) return rateText(s.rateCents);
+  return s.used.map((u) => `${milesText(u.miles)} at ${rateText(u.cents)}`).join(" and ");
+}
+
+/** "From the start" or "From Jul 1, 2026" */
+export const rateFromText = (r: MileageRate) => (r.from ? `From ${dayText(r.from)}` : "From the start");
 export const milesText = (m: number) => `${m.toLocaleString("en-US", { maximumFractionDigits: 2 })} mile${m === 1 ? "" : "s"}`;
 
 // ---------------------------------------------------------------------------
@@ -129,8 +209,8 @@ export async function repeatTrip(db: Queryable, companyId: string, userId: strin
 
 export type MonthMiles = { month: string; trips: number; business: number; personal: number; cents: number };
 
-/** trips by calendar month (YYYY-MM), oldest first, for the monthly report */
-export function milesByMonth(trips: Trip[], rateCents: number): MonthMiles[] {
+/** trips by calendar month (YYYY-MM), oldest first, for the monthly report; each trip at the rate on its date */
+export function milesByMonth(trips: Trip[], rates: MileageRate[]): MonthMiles[] {
   const m = new Map<string, MonthMiles>();
   for (const t of trips) {
     const k = t.trip_date.slice(0, 7);
@@ -140,20 +220,23 @@ export function milesByMonth(trips: Trip[], rateCents: number): MonthMiles[] {
     else if (t.purpose === "personal") row.personal = Math.round((row.personal + t.distance_miles) * 100) / 100;
     m.set(k, row);
   }
-  return [...m.values()].map((r) => ({ ...r, cents: centsFor(r.business, rateCents) })).sort((a, b) => a.month.localeCompare(b.month));
+  const business = trips.filter((t) => t.purpose === "business");
+  return [...m.values()].map((r) => ({ ...r, cents: valueOf(rates, business.filter((t) => t.trip_date.startsWith(r.month)).map((t) => ({ date: t.trip_date, miles: t.distance_miles }))).cents }))
+    .sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /** the log as a CSV for your accountant: every trip, then a total for each month */
-export function mileageCsv(trips: Trip[], rateCents: number, title: string): string {
+export function mileageCsv(trips: Trip[], rates: MileageRate[], title: string): string {
   const q = (s: string | number | null) => { const v = s == null ? "" : String(s); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   const money = (c: number) => (c / 100).toFixed(2);
-  const lines = [[title], [], ["Date", "From", "To", "Purpose", "Vehicle", "Miles", "Notes", "Value"]];
+  const lines = [[title], [], ["Date", "From", "To", "Purpose", "Vehicle", "Miles", "Notes", "Rate (cents a mile)", "Value"]];
   for (const t of [...trips].sort((a, b) => a.trip_date.localeCompare(b.trip_date))) {
     lines.push([t.trip_date, t.start_place ?? "", t.end_place ?? "", t.purpose === "business" ? "Business" : "Personal", t.vehicle ?? "", String(t.distance_miles), t.notes ?? "",
-      t.purpose === "business" ? money(centsFor(t.distance_miles, rateCents)) : ""]);
+      t.purpose === "business" ? String(rateOn(rates, t.trip_date)) : "", t.purpose === "business" ? money(centsFor(t.distance_miles, rateOn(rates, t.trip_date))) : ""]);
   }
-  lines.push([], ["Month", "Trips", "Business miles", "Personal miles", `Value at ${rateText(rateCents)}`]);
-  const months = milesByMonth(trips, rateCents);
+  const many = new Set(trips.filter((t) => t.purpose === "business").map((t) => rateOn(rates, t.trip_date))).size > 1;
+  lines.push([], ["Month", "Trips", "Business miles", "Personal miles", many ? "Value, each trip at the rate on its date" : `Value at ${rateText(rateOn(rates, trips[0]?.trip_date ?? "9999-12-31"))}`]);
+  const months = milesByMonth(trips, rates);
   for (const r of months) lines.push([r.month, String(r.trips), String(r.business), String(r.personal), money(r.cents)]);
   const tot = months.reduce((s, r) => ({ b: s.b + r.business, p: s.p + r.personal, c: s.c + r.cents, n: s.n + r.trips }), { b: 0, p: 0, c: 0, n: 0 });
   lines.push(["Total", String(tot.n), String(Math.round(tot.b * 100) / 100), String(Math.round(tot.p * 100) / 100), money(tot.c)]);

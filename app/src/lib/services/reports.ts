@@ -142,7 +142,7 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
   for (const x of custom?.extraExpenses ?? []) {
     sec["Expenses"].rows.push({ kind: "account", label: x.label, accountId: "", depth: 1, cents: x.cents, ownCents: x.cents, hasChildren: false });
     sec["Expenses"].total += x.cents;
-    notes.push(x.note);
+    if (x.note) notes.push(x.note);
   }
   const rows: ReportRow[] = [];
   const push = (label: string) => {

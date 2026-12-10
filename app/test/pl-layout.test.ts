@@ -5,7 +5,7 @@ import { createCompany } from "@/lib/services/company";
 import { createAccount, createJournalEntry } from "@/lib/services/accounting";
 import { profitAndLoss, type ReportRow } from "@/lib/services/reports";
 import { getPlLayout, plCustomFor, resetPlLayout, savePlLayout } from "@/lib/services/pl-layout";
-import { addTrip, deleteTrip, listTrips, mileageSummary, setMileageRate } from "@/lib/services/mileage";
+import { addTrip, deleteTrip, listTrips, mileageCsv, mileageSummary, milesByMonth, removeMileageRate, setMileageRate } from "@/lib/services/mileage";
 import { yearEndPack } from "@/lib/services/year-end";
 import { STANDARD_LAYOUT } from "@/lib/reports/pl-layout";
 
@@ -86,7 +86,7 @@ describe("a customized profit and loss", () => {
     await addTrip(db, co, owner, { date: "2026-02-02", miles: 50.5, purpose: "business", vehicle: "Truck" });
     await addTrip(db, co, owner, { date: "2026-02-03", miles: 30, purpose: "personal" });
     await addTrip(db, co, owner, { date: "2025-12-31", miles: 999, purpose: "business" }); // last year
-    expect(await mileageSummary(db, co, FY.start, FY.end)).toEqual({ miles: 150.5, trips: 2, rateCents: 70, cents: 10535 });
+    expect(await mileageSummary(db, co, FY.start, FY.end)).toMatchObject({ miles: 150.5, trips: 2, rateCents: 70, cents: 10535 });
     await setMileageRate(db, co, 72.5);
     expect((await mileageSummary(db, co, FY.start, FY.end)).cents).toBe(10911); // 150.5 × 72.5 = 10911.25
 
@@ -110,6 +110,41 @@ describe("a customized profit and loss", () => {
     expect(csv).toContain("Truck mileage,109.11");
     expect(csv).not.toContain("Owner's pay,");
     expect(csv).toContain("Left out: 6500 Owner's pay");
+  });
+
+  it("a rate that changes during the year: each trip at the rate on its date, and the P&L can show a line per rate", async () => {
+    await setMileageRate(db, co, 80, "2026-02-02");
+    const sum = await mileageSummary(db, co, FY.start, FY.end);
+    expect(sum).toMatchObject({ miles: 150.5, trips: 2, cents: 7250 + 4040, rateCents: 80, used: [{ cents: 72.5, miles: 100 }, { cents: 80, miles: 50.5 }] });
+    expect(sum.schedule).toEqual([{ from: null, cents: 72.5 }, { from: "2026-02-02", cents: 80 }]);
+
+    const one = await pl();
+    expect(row(one.rows, "Truck mileage")?.cents).toBe(11290);
+    expect(one.notes?.[1]).toMatch(/^Truck mileage: 150\.5 miles of business trips in the mileage log: 100 miles at 72\.5¢ a mile and 50\.5 miles at 80¢ a mile, each trip at the rate on its date\./);
+
+    await savePlLayout(db, co, owner, { ...(await getPlLayout(db, co)), mileageByRate: true });
+    const split = await pl();
+    expect(row(split.rows, "Truck mileage: 100 miles at 72.5¢ a mile")?.cents).toBe(7250);
+    expect(row(split.rows, "Truck mileage: 50.5 miles at 80¢ a mile")?.cents).toBe(4040);
+    expect(row(split.rows, "Total expenses")?.cents).toBe(40000 + 11290);
+    expect(split.notes?.filter((n) => n.startsWith("Truck mileage")).length).toBe(1);
+    const csv = (await yearEndPack(db, co, FY)).csvs.find((c) => c.name === "profit-and-loss.csv")!.content;
+    expect(csv).toContain("Truck mileage: 100 miles at 72.5¢ a mile,72.50");
+    expect(csv).toContain("Truck mileage: 50.5 miles at 80¢ a mile,40.40");
+
+    const trips = await listTrips(db, co, FY.start, FY.end);
+    expect(milesByMonth(trips, sum.schedule)).toEqual([{ month: "2026-02", trips: 3, business: 150.5, personal: 30, cents: 11290 }]);
+    const log = mileageCsv(trips, sum.schedule, "Log");
+    expect(log).toContain(",100,,72.5,72.50");
+    expect(log).toContain(",50.5,,80,40.40");
+    expect(log).toContain("Value, each trip at the rate on its date");
+
+    // taking the change away puts every trip back on the one rate
+    await removeMileageRate(db, co, "2026-02-02");
+    expect((await mileageSummary(db, co, FY.start, FY.end)).cents).toBe(10911);
+    await expect(removeMileageRate(db, co, null)).rejects.toThrow(/only rate/);
+    await expect(setMileageRate(db, co, 80, "July")).rejects.toThrow(/date the rate starts/);
+    await savePlLayout(db, co, owner, { ...(await getPlLayout(db, co)), mileageByRate: false });
   });
 
   it("only this company's accounts; the standard layout removes the saved one", async () => {
