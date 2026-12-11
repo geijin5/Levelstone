@@ -12,6 +12,7 @@ export function NewSaleMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild><Link href="/sales/invoices/new">Invoice</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href="/sales/estimates/new">Estimate</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/sales/receipts/new">Sales receipt</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/sales/credit-memos/new">Credit memo</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/sales/customers/new">Customer</Link></DropdownMenuItem>

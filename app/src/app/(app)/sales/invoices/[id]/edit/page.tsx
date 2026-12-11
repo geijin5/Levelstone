@@ -38,6 +38,9 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
         // a draft has no balance yet, and nothing paid
         appliedCents: t.status === "draft" ? 0 : t.total_cents - t.balance_cents,
         draft: t.status === "draft",
+        discountPercent: t.discount_percent,
+        discountCents: t.discount_cents,
+        shippingCents: t.shipping_cents,
       }}
       presetCustomerId={null}
       savedNotice={null}

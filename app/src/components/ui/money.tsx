@@ -3,7 +3,7 @@ import * as React from "react";
 import { cn } from "./cn";
 import { useField } from "./field";
 import { inputStyles } from "./styles";
-import { formatMoney, parseMoney } from "./format";
+import { evalAmount, formatMoney, parseMoney } from "./format";
 
 /** read-only amount. Tabular numerals; negatives in parentheses; optional tone. */
 export function Amount({
@@ -53,7 +53,9 @@ export const MoneyInput = React.forwardRef<
       }}
       onChange={(e) => {
         setDraft(e.target.value);
-        const cents = parseMoney(e.target.value);
+        // a sum ("12.50*3") counts as its result; it shows as the amount on leaving the field
+        const sum = evalAmount(e.target.value);
+        const cents = sum != null ? Math.round(sum * 100) : parseMoney(e.target.value);
         onValueChange(cents != null && !allowNegative ? Math.abs(cents) : cents);
       }}
       onBlur={(e) => {

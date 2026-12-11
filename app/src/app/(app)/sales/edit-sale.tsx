@@ -64,6 +64,9 @@ export async function EditSale({ id, kind }: { id: string; kind: Kind }) {
         methodId: f.payment_method_id,
         refNo: t.ref_no ?? "",
         lockedReason,
+        discountPercent: t.discount_percent,
+        discountCents: t.discount_cents,
+        shippingCents: t.shipping_cents,
       }}
     />
   );

@@ -45,7 +45,7 @@ const nextConfig: NextConfig = {
   // the PDF fonts are read from disk at run time: ship them with the routes that render PDFs
   // (year-end packs: Settings → Taxes and the daily cron job)
   outputFileTracingIncludes: {
-    "/sales/**": ["./src/lib/pdf/fonts/*.ttf"], "/pay/**": ["./src/lib/pdf/fonts/*.ttf"],
+    "/sales/**": ["./src/lib/pdf/fonts/*.ttf"], "/pay/**": ["./src/lib/pdf/fonts/*.ttf"], "/estimate/**": ["./src/lib/pdf/fonts/*.ttf"],
     "/settings/**": ["./src/lib/pdf/fonts/*.ttf"], "/api/cron/**": ["./src/lib/pdf/fonts/*.ttf"],
   },
   partialPrefetching: true,

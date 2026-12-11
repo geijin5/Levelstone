@@ -12,7 +12,8 @@ export type Action =
   | "write_time"      // time entries only
   | "manage_company"  // company settings, closing date
   | "manage_members"  // invite, change roles, remove
-  | "read_audit";     // the audit log
+  | "read_audit"      // the audit log
+  | "export_books";   // the whole-books download
 
 const RULES: Record<Action, readonly Role[]> = {
   read: ["admin", "standard", "accountant", "reports_only", "time_only"],
@@ -21,6 +22,7 @@ const RULES: Record<Action, readonly Role[]> = {
   manage_company: ["admin"],
   manage_members: ["admin"],
   read_audit: ["admin", "accountant"],
+  export_books: ["admin", "accountant"],
 };
 
 export const can = (role: Role | null | undefined, action: Action): boolean => !!role && RULES[action].includes(role);

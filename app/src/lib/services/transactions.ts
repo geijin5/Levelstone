@@ -82,6 +82,66 @@ export async function resolveSalesLines(tx: Tx, companyId: string, raw: z.output
 export { insertEntries, refreshInvoiceBalance, friendlyDbError };
 
 // ---------------------------------------------------------------------------
+// discount and shipping (S21): below the lines, on invoices, sales receipts and estimates
+// ---------------------------------------------------------------------------
+
+/** a discount is a percent of the lines or a fixed amount; shipping is an amount added after it */
+export const adjustmentsInput = {
+  discountPercent: z.union([z.string(), z.number()]).nullable().optional()
+    .transform((v) => (v == null || String(v).trim() === "" ? null : String(v).trim()))
+    .refine((v) => v == null || (/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100), "Enter a percent from 0 to 100"),
+  discountCents: z.number().int().nonnegative("A discount can't be negative").max(99_999_999_999_99).nullable().optional(),
+  shippingCents: z.number().int().nonnegative("Shipping can't be negative").max(99_999_999_999_99).nullable().optional(),
+};
+export type Adjustments = { discountPercent?: string | null; discountCents?: number | null; shippingCents?: number | null };
+export type SalesTotals = { subtotal: number; discountCents: number; discountPercent: string | null; shippingCents: number; total: number };
+
+/** the document's totals; a percent discount is rounded to the cent, half away from zero */
+export function salesTotals(subtotal: number, a: Adjustments = {}): SalesTotals {
+  const pct = a.discountPercent && Number(a.discountPercent) > 0 ? a.discountPercent : null;
+  // percent ÷ 100 has at most 4 decimals, so the line maths rounds it exactly once
+  const disc = pct ? lineAmountCents((Number(pct) / 100).toFixed(4), String(subtotal)) : a.discountCents ?? 0;
+  if (disc > Math.max(subtotal, 0)) throw new UserError("The discount can't be more than the lines add up to", "discount");
+  const shippingCents = a.shippingCents ?? 0;
+  return { subtotal, discountCents: disc, discountPercent: pct, shippingCents, total: subtotal - disc + shippingCents };
+}
+
+/** finds (or makes) the income account shipping charged to customers goes to */
+export async function shippingAccountId(tx: Tx, companyId: string): Promise<string> {
+  const found = await tx.query<{ id: string }>(
+    `select id from accounts where company_id = $1 and is_active and account_type in ('income','other_income')
+        and lower(name) in ('shipping income','shipping and delivery income','shipping and delivery','shipping')
+      order by lower(name) = 'shipping income' desc limit 1`,
+    [companyId],
+  );
+  if (found.rows[0]) return found.rows[0].id;
+  const made = await tx.query<{ id: string }>(
+    `insert into accounts (company_id, name, number, account_type, detail_type, description)
+     values ($1, 'Shipping income', null, 'income', 'other_primary_income', 'Shipping and delivery charged to customers') returning id`,
+    [companyId],
+  );
+  return made.rows[0].id;
+}
+
+/**
+ * Discount and shipping as extra posting lines: the discount debits Discounts given (a negative
+ * income line), shipping credits Shipping income. Line number 0 ties them to no typed line.
+ */
+export async function adjustmentLines(tx: Tx, companyId: string, t: SalesTotals): Promise<{ lineNo: number; incomeAccountId: string; amountCents: number; description: string }[]> {
+  const out: { lineNo: number; incomeAccountId: string; amountCents: number; description: string }[] = [];
+  if (t.discountCents > 0) out.push({ lineNo: 0, incomeAccountId: await systemAccountId(tx, companyId, "sales_discounts"), amountCents: -t.discountCents, description: t.discountPercent ? `Discount ${Number(t.discountPercent)}%` : "Discount" });
+  if (t.shippingCents > 0) out.push({ lineNo: 0, incomeAccountId: await shippingAccountId(tx, companyId), amountCents: t.shippingCents, description: "Shipping" });
+  return out;
+}
+
+/** the discount and shipping columns to save with a document */
+export const adjustmentColumns = (t: SalesTotals) => ({
+  discount_cents: t.discountCents,
+  discount_percent: t.discountPercent,
+  details_patch: t.shippingCents ? { shipping_cents: t.shippingCents } : {},
+});
+
+// ---------------------------------------------------------------------------
 // invoice (S21, F04)
 // ---------------------------------------------------------------------------
 
@@ -94,6 +154,7 @@ export const invoiceInput = z.object({
   customerMemo: z.string().max(1000).optional().nullable(),
   privateNote: z.string().max(4000).optional().nullable(),
   lines: z.array(z.lazy(() => salesLineInput)).min(1, "Add at least one line").max(500, "That's too many lines"),
+  ...adjustmentsInput,
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
 
@@ -109,16 +170,18 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
     try {
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
       const lines = await resolveSalesLines(tx, companyId, input.lines);
-      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines });
-      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      const totals = salesTotals(lines.reduce((s, l) => s + l.amountCents, 0), input);
+      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals))] });
+      const total = totals.total;
+      const adj = adjustmentColumns(totals);
       const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'invoice') as n`, [companyId])).rows[0].n;
 
       const { rows } = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, due_date, contact_id, account_id, terms_id,
-                                   subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, created_by, updated_by)
-         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$8,$8,$11,$12,$9,$10,app_auth.uid(),app_auth.uid()) returning id`,
+                                   subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, discount_cents, discount_percent, details, created_by, updated_by)
+         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$13,$8,$11,$12,$9,$10,$14,$15,$16::jsonb,app_auth.uid(),app_auth.uid()) returning id`,
         [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null,
-         opts.draft ? 0 : total, opts.draft ? "draft" : "open"],
+         opts.draft ? 0 : total, opts.draft ? "draft" : "open", totals.subtotal, adj.discount_cents, adj.discount_percent, JSON.stringify(adj.details_patch)],
       );
       const id = rows[0].id;
       const lineIds = new Map<number, string>();
@@ -223,6 +286,7 @@ export type SalesRow = {
   balance_cents: number;
   status: string;
   is_overdue: boolean;
+  expires_on: string | null;
 };
 
 export async function listSales(
@@ -234,7 +298,8 @@ export async function listSales(
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date, t.contact_id, c.display_name as customer,
             t.total_cents, t.balance_cents,
             case when t.voided_at is not null then 'voided' else t.status end as status,
-            (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date) as is_overdue
+            (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date) as is_overdue,
+            t.expires_on::text as expires_on
        from transactions t join contacts c on c.id = t.contact_id
       where t.company_id = $1 and t.txn_type in ('invoice','payment','sales_receipt','credit_memo','estimate')
         and ($3::text is null or t.txn_type = $3)
@@ -296,6 +361,15 @@ export type TxnDetail = {
   is_overdue: boolean;
   /** bumped by every edit; an edit form sends it back so a save over someone else's change is refused */
   version: number;
+  /** below the lines: what they add up to, the discount (and its percent, if it was one) and shipping */
+  subtotal_cents: number;
+  discount_cents: number;
+  discount_percent: string | null;
+  shipping_cents: number;
+  /** estimates */
+  expires_on: string | null;
+  /** an estimate the customer accepted or declined from the emailed link */
+  customer_response: { answer: "accepted" | "rejected"; name: string; at: string } | null;
 };
 
 export async function getTransaction(db: Queryable, companyId: string, id: string, today: string): Promise<TxnDetail | null> {
@@ -303,6 +377,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date,
             case when t.voided_at is not null then 'voided' else t.status end as status,
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
+            t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
             t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue
@@ -332,6 +407,9 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     [id],
   );
   const { contact_id, display_name, emails, billing_address, ...rest } = t;
+  rest.subtotal_cents = Number(rest.subtotal_cents);
+  rest.discount_cents = Number(rest.discount_cents);
+  rest.shipping_cents = Number(rest.shipping_cents);
   return { ...rest, contact: { id: contact_id, display_name: display_name ?? "", emails: emails ?? [], billing_address: billing_address ?? {} }, lines: lines.rows, links: links.rows };
 }
 

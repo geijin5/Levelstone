@@ -269,3 +269,18 @@ Tests: `test/brand-colors.test.ts` (2), the BUG-036 case in `test/auth.test.ts`,
 | screen | date | status | missing | harder than expected |
 | --- | --- | --- | --- | --- |
 | Banking → Clean up (`/banking/cleanup`), "Possible duplicate" suggestion on import | 2026-12-09 | done | moving single lines (today: a whole file at a time from the page; the service takes line ids); undoing a move in one step | found on real books: two Square statements (Square balance and Square Checking) uploaded into one account alongside the Square feed, so payout batches ("6 Activities") repeated the feed's sales and money moving between the two accounts was filed as owner draws and owner investment. The import's exact date+amount+text check can't see any of it. Same day and same text has to stay "not a duplicate", or a real second coffee from a later file gets flagged |
+
+## Search, estimates, discounts, locations, receipts later, export, Square payouts (2026-12-10)
+
+| screen | date | status | missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S04 Search (`/search`) | 2026-12-10 | done | search box in the header (today: the page) | an amount like 0142 matched names too; amounts only match whole totals |
+| Math in amount fields (every `inputMode="decimal"` input and MoneyInput) | 2026-12-10 | done | release notes | `(12.00)` is an accounting negative, not a sum, so it's left alone |
+| Reports → Taxes → 1099 summary | 2026-12-10 | done | | the report existed under Vendors; it only needed listing |
+| No-ads test (`test/no-upsell.test.ts`, `e2e/no-upsell.spec.ts`) | 2026-12-10 | done | the Playwright spec hasn't been run | |
+| Discounts and shipping (invoice, sales receipt, estimate, recurring, PDF, pay page) | 2026-12-10 | done | discount before tax per line | the ledger had no line for a discount; it's a negative line to Sales discounts, and shipping makes its own income account on first use |
+| S23 Estimates, customer accept page (`/estimate/<token>`), convert to invoice | 2026-12-10 | done | progress invoicing (part of an estimate at a time) | voiding the invoice had to reopen the estimate |
+| Settings → Locations, location picker, P&L by location | 2026-12-10 | partial | classes | Square lines needed their Square location stored, and older lines only get it by reading the history again; the mileage line is left off a single location's P&L |
+| Attach a file later (transaction page picker, Attachments → Attach dialog) | 2026-12-10 | partial | attach from a bank line; attach and remove aren't audited | |
+| Settings → Export your books (zip) | 2026-12-10 | done | importing the zip back | no zip library: a small streaming writer (Node's zlib) so files don't all sit in memory; audit diffs carry whole rows, so tax IDs and token hashes are stripped from them too |
+| Banking → Square payouts | 2026-12-10 | done | Stripe-style automatic transfer on payout (it's a button here) | a transfer couldn't match the other account's bank line once one side was matched: the "already matched" check now only counts lines in the same account (fixes manual transfers too) |

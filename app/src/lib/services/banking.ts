@@ -376,8 +376,11 @@ export async function matchCandidates(db: Queryable, companyId: string, line: Pi
        from ledger_entries l join transactions t on t.id = l.transaction_id left join contacts c on c.id = t.contact_id
       where l.company_id = $1 and l.account_id = $2 and t.voided_at is null
         and t.txn_date between $3::date - $5::int and $3::date + $5::int
-        and not exists (select 1 from bank_feed_matches m join bank_feed_txns f on f.id = m.bank_feed_txn_id where m.transaction_id = t.id and f.status = 'categorized')
-        and not exists (select 1 from bank_feed_txns f where f.resolved_transaction_id = t.id and f.status = 'categorized' and f.id <> $4)
+        -- taken by another line of this same account; a transfer has a line in each of its two accounts
+        and not exists (select 1 from bank_feed_matches m join bank_feed_txns f on f.id = m.bank_feed_txn_id join bank_accounts b on b.id = f.bank_account_id
+                         where m.transaction_id = t.id and f.status = 'categorized' and b.account_id = $2)
+        and not exists (select 1 from bank_feed_txns f join bank_accounts b on b.id = f.bank_account_id
+                         where f.resolved_transaction_id = t.id and f.status = 'categorized' and f.id <> $4 and b.account_id = $2)
       group by t.id, c.display_name
      having sum(l.debit_cents - l.credit_cents) <> 0
       order by abs(t.txn_date - $3::date), t.created_at desc limit 50`,

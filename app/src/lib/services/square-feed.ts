@@ -153,7 +153,9 @@ async function liveToken(tx: Queryable, connectionId: string, enc: string | null
   return t.access;
 }
 
-type Line = { id: string; date: string; cents: number; description: string };
+/** payouts whose contents are read from Square in one sync */
+const PAYOUTS_PER_SYNC = 40;
+type Line = { id: string; date: string; cents: number; description: string; loc: string };
 const sum = (fees: { amount_money?: Money }[] | undefined) => (fees ?? []).reduce((n, f) => n + (f.amount_money?.amount ?? 0), 0);
 const card = (p: { card_details?: { card?: { card_brand?: string; last_4?: string } } }) => {
   const c = p.card_details?.card;
@@ -167,8 +169,8 @@ export type SquareSyncResult = { added: number; updated: number; removed: number
 /** pull what's new for one Square connection. Server only */
 export async function syncSquare(base: BaseDb, connectionId: string, api: SquareApi = liveSquare, now = new Date()): Promise<SquareSyncResult> {
   return base.transaction(async (tx) => {
-    const c = (await tx.query<{ id: string; company_id: string; status: string; sync_cursor: string | null; access_token_enc: string | null; home_currency: string; timezone: string }>(
-      `select c.id, c.company_id, c.status, c.sync_cursor, s.access_token_enc, co.home_currency, co.timezone
+    const c = (await tx.query<{ id: string; company_id: string; status: string; sync_cursor: string | null; access_token_enc: string | null; home_currency: string; timezone: string; location_map: Record<string, string | null> }>(
+      `select c.id, c.company_id, c.status, c.sync_cursor, s.access_token_enc, co.home_currency, co.timezone, c.location_map
          from bank_connections c join companies co on co.id = c.company_id left join bank_connection_secrets s on s.connection_id = c.id
         where c.id = $1 and c.provider = 'square' for update of c skip locked`,
       [connectionId],
@@ -190,9 +192,13 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
     const mine = (m?: Money) => !!m && m.currency?.toUpperCase() === home;
 
     const lines: Line[] = [];
+    const names: Record<string, string> = {};
+    /** payout line id → the feed line ids it paid out, and the net of anything else in it */
+    const contents = new Map<string, { ids: string[]; other: number }>();
     try {
       const token = await liveToken(tx, c.id, c.access_token_enc, api);
-      for (const loc of await api.locations(token)) {
+      for (const { id: loc, name } of await api.locations(token)) {
+        names[loc] = name;
         for (const p of await api.payments(token, loc, begin, end)) {
           // only card and wallet money sits at Square; cash and "other" never pass through it
           if (p.status !== "COMPLETED" || p.source_type === "CASH" || p.source_type === "EXTERNAL") continue;
@@ -200,20 +206,42 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
           if (!mine(gross) || !gross!.amount) continue;
           const date = localDate(p.created_at);
           const what = `Square sale${p.receipt_number ? ` #${p.receipt_number}` : ""}${card(p)}${p.note ? ` · ${p.note}` : ""}`;
-          lines.push({ id: `square:pay:${p.id}`, date, cents: gross!.amount, description: what });
+          lines.push({ id: `square:pay:${p.id}`, date, cents: gross!.amount, description: what, loc });
           const fee = sum(p.processing_fee);
-          if (fee) lines.push({ id: `square:fee:${p.id}`, date, cents: -fee, description: `Square processing fee${p.receipt_number ? ` on sale #${p.receipt_number}` : ""}` });
+          if (fee) lines.push({ id: `square:fee:${p.id}`, date, cents: -fee, description: `Square processing fee${p.receipt_number ? ` on sale #${p.receipt_number}` : ""}`, loc });
         }
         for (const r of await api.refunds(token, loc, begin, end)) {
           if (r.status !== "COMPLETED" || !mine(r.amount_money) || !r.amount_money!.amount) continue;
           const date = localDate(r.created_at);
-          lines.push({ id: `square:ref:${r.id}`, date, cents: -r.amount_money!.amount, description: "Square refund to a customer" });
+          lines.push({ id: `square:ref:${r.id}`, date, cents: -r.amount_money!.amount, description: "Square refund to a customer", loc });
           const fee = sum(r.processing_fee);
-          if (fee) lines.push({ id: `square:reffee:${r.id}`, date, cents: -fee, description: fee < 0 ? "Square fee returned on a refund" : "Square fee on a refund" });
+          if (fee) lines.push({ id: `square:reffee:${r.id}`, date, cents: -fee, description: fee < 0 ? "Square fee returned on a refund" : "Square fee on a refund", loc });
         }
         for (const po of await api.payouts(token, loc, begin, end)) {
           if (po.status !== "PAID" || !mine(po.amount_money) || !po.amount_money!.amount) continue;
-          lines.push({ id: `square:po:${po.id}`, date: po.arrival_date ?? localDate(po.created_at), cents: -po.amount_money!.amount, description: "Square payout to your bank" });
+          lines.push({ id: `square:po:${po.id}`, date: po.arrival_date ?? localDate(po.created_at), cents: -po.amount_money!.amount, description: `Square payout to your bank${names[loc] && Object.keys(names).length > 1 ? ` · ${names[loc]}` : ""}`, loc });
+        }
+      }
+      // what each new payout paid out, read once per payout; a few at a time so a long history
+      // doesn't hold one sync up. If Square won't list them, the payout still comes in.
+      const pos = lines.filter((l) => l.id.startsWith("square:po:")).map((l) => l.id);
+      const read = new Set((await tx.query<{ external_id: string }>(
+        `select external_id from bank_feed_txns where bank_account_id = $1 and external_id = any($2::text[]) and payout_read_at is not null`, [feed.id, pos],
+      )).rows.map((r) => r.external_id));
+      for (const id of pos.filter((p) => !read.has(p)).slice(0, PAYOUTS_PER_SYNC)) {
+        try {
+          const ids: string[] = [];
+          let other = 0;
+          for (const e of await api.payoutEntries(token, id.slice("square:po:".length))) {
+            const pay = e.type_charge_details?.payment_id, ref = e.type_refund_details?.refund_id;
+            if (e.type === "CHARGE" && pay) ids.push(`square:pay:${pay}`, `square:fee:${pay}`);
+            else if (e.type === "REFUND" && ref) ids.push(`square:ref:${ref}`, `square:reffee:${ref}`);
+            else other += e.net_amount_money && mine(e.net_amount_money) ? e.net_amount_money.amount : 0;
+          }
+          contents.set(id, { ids, other });
+        } catch (e) {
+          if (e instanceof SquareError && e.reauth) throw e;
+          console.error(`square payout entries ${id} not read: ${(e as Error).message}`);
         }
       }
     } catch (e) {
@@ -227,15 +255,25 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
     const newIds: string[] = [];
     for (const l of lines) {
       if (l.date < start) continue;
-      const r = await tx.query<{ id: string }>(
-        `insert into bank_feed_txns (company_id, bank_account_id, external_id, posted_date, amount_cents, description, payee_guess)
-         values ($1,$2,$3,$4,$5,$6,'Square') on conflict (bank_account_id, external_id) do nothing returning id`,
-        [c.company_id, feed.id, l.id, l.date, l.cents, l.description.slice(0, 500)],
+      // a line read again (the week's look-back, or reading the history again) only picks up its
+      // Square location if it had none; nothing else about it changes
+      const r = await tx.query<{ id: string; inserted: boolean }>(
+        `insert into bank_feed_txns (company_id, bank_account_id, external_id, posted_date, amount_cents, description, payee_guess, source_location, location_id)
+         values ($1,$2,$3,$4,$5,$6,'Square',$7,$8)
+         on conflict (bank_account_id, external_id) do update set source_location = excluded.source_location,
+                location_id = coalesce(bank_feed_txns.location_id, excluded.location_id)
+          where bank_feed_txns.source_location is null
+         returning id, (xmax = 0) as inserted`,
+        [c.company_id, feed.id, l.id, l.date, l.cents, l.description.slice(0, 500), l.loc, (c.location_map ?? {})[l.loc] ?? null],
       );
-      if (r.rows[0]) newIds.push(r.rows[0].id);
+      if (r.rows[0]?.inserted) newIds.push(r.rows[0].id);
+    }
+    for (const [po, { ids, other }] of contents) {
+      await tx.query(`update bank_feed_txns set square_payout = $2 where bank_account_id = $1 and external_id = any($3::text[])`, [feed.id, po, ids]);
+      await tx.query(`update bank_feed_txns set payout_read_at = now(), payout_other_cents = $3 where bank_account_id = $1 and external_id = $2`, [feed.id, po, other]);
     }
     const autoAdded = await suggestNewLines(tx, c.company_id, newIds);
-    await tx.query(`update bank_connections set sync_cursor = $2, last_synced_at = now(), status = 'ok', error_code = null where id = $1`, [c.id, end]);
+    await tx.query(`update bank_connections set sync_cursor = $2, last_synced_at = now(), status = 'ok', error_code = null, location_names = $3::jsonb where id = $1`, [c.id, end, JSON.stringify(names)]);
     return { added: newIds.length, updated: 0, removed: 0, autoAdded };
   });
 }

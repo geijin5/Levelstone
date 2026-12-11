@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * The real check (is the session valid, is the email verified) is in src/lib/auth/session.ts and
  * runs on every request that touches the books; this just saves a round trip.
  */
-const PUBLIC = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/check-email", "/auth/", "/api/webhooks/", "/api/cron/", "/api/health", "/dev/", "/design", "/pay/", "/portal/", "/invite", "/welcome", "/privacy", "/terms", "/opengraph-image"];
+const PUBLIC = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/check-email", "/auth/", "/api/webhooks/", "/api/cron/", "/api/health", "/dev/", "/design", "/pay/", "/estimate/", "/portal/", "/invite", "/welcome", "/privacy", "/terms", "/opengraph-image"];
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

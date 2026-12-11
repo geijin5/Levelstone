@@ -27,6 +27,68 @@ export function parseMoney(text: string): number | null {
   return negative ? -cents : cents;
 }
 
+/**
+ * Arithmetic in an amount field: "12.50*3" → 37.5, "(40+8)/2" → 24, "$1,200 - 15%"-free plain maths.
+ * Only numbers, + - * / and brackets; anything else returns null. Exact enough for money: the result
+ * is rounded to 4 decimals. A plain number (no operator) also returns null, so callers leave it alone.
+ */
+export function evalAmount(text: string): number | null {
+  const src = text.replace(/[$,\s]/g, "").replace(/[×x]/g, "*").replace(/÷/g, "/");
+  // "(12.00)" is an accountant's negative, not a sum: parseMoney reads it
+  if (/^\(-?[\d.]+\)$/.test(src)) return null;
+  if (!/^[\d.+\-*/()]+$/.test(src) || !/\d[+\-*/(]|[)*/]/.test(src.replace(/^[-+]/, ""))) return null;
+  let i = 0;
+  const peek = () => src[i];
+  function num(): number {
+    if (peek() === "(") {
+      i++;
+      const v = expr();
+      if (peek() !== ")") throw new Error("bracket");
+      i++;
+      return v;
+    }
+    if (peek() === "-") { i++; return -num(); }
+    if (peek() === "+") { i++; return num(); }
+    const m = src.slice(i).match(/^\d*\.?\d+|^\d+\./);
+    if (!m) throw new Error("number");
+    i += m[0].length;
+    return Number(m[0]);
+  }
+  function term(): number {
+    let v = num();
+    while (peek() === "*" || peek() === "/") {
+      const op = src[i++];
+      const r = num();
+      if (op === "/" && r === 0) throw new Error("divide by zero");
+      v = op === "*" ? v * r : v / r;
+    }
+    return v;
+  }
+  function expr(): number {
+    let v = term();
+    while (peek() === "+" || peek() === "-") {
+      const op = src[i++];
+      const r = term();
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  try {
+    const v = expr();
+    if (i !== src.length || !Number.isFinite(v)) return null;
+    return Math.round(v * 10_000) / 10_000;
+  } catch {
+    return null;
+  }
+}
+
+/** the result of evalAmount as text for the field: whole numbers plain, otherwise at least 2 decimals */
+export function amountText(v: number): string {
+  if (Number.isInteger(v)) return String(v);
+  const s = v.toFixed(4).replace(/0+$/, "");
+  const decimals = s.split(".")[1]?.length ?? 0;
+  return decimals < 2 ? v.toFixed(2) : s;
+}
 
 /**
  * Accounting dates are calendar days, not instants: the value is an ISO "YYYY-MM-DD" string,

@@ -8,14 +8,15 @@ import {
   Table, TBody, Td, Th, THead, Tr, Textarea, buttonStyles, formatMoney, type ComboOption,
 } from "@/components/ui";
 import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
-import { addCustomer, addItem, saveCreditMemo, saveInvoice, saveInvoiceEdit, saveSalesReceiptEdit, saveCreditMemoEdit, saveSalesReceipt, type ActionResult } from "../../actions";
+import { addCustomer, addItem, saveCreditMemo, saveEstimate, saveEstimateEdit, saveInvoice, saveInvoiceEdit, saveSalesReceiptEdit, saveCreditMemoEdit, saveSalesReceipt, type ActionResult } from "../../actions";
+import { parseMoney } from "@/components/ui/format";
 import { Checkbox } from "@/components/ui";
 
 export type ItemOption = { id: string; name: string; description: string | null; priceCents: string | null };
 export type TermOption = { id: string; name: string; dueDays: number | null; dayOfMonthDue: number | null };
 
 type Line = { key: number; itemId: string | null; description: string; qty: string; rate: string };
-export type SalesKind = "invoice" | "receipt" | "credit";
+export type SalesKind = "invoice" | "estimate" | "receipt" | "credit";
 
 export type SalesFormData = {
   customers: ComboOption[];
@@ -54,10 +55,17 @@ export type SalesInitial = {
   lockedReason?: string | null;
   /** an invoice saved as a draft: not in the books until it's finished */
   draft?: boolean;
+  /** below the lines */
+  discountPercent?: string | null;
+  discountCents?: number;
+  shippingCents?: number;
+  /** estimates */
+  expiresOn?: string | null;
 };
 
 const COPY: Record<SalesKind, { title: string; dateLabel: string; numberLabel: string; memoLabel: string; noun: string; cancel: string }> = {
   invoice: { title: "Invoice", dateLabel: "Invoice date", numberLabel: "Invoice number", memoLabel: "Message on the invoice", noun: "invoice", cancel: "/sales" },
+  estimate: { title: "Estimate", dateLabel: "Estimate date", numberLabel: "Estimate number", memoLabel: "Message on the estimate", noun: "estimate", cancel: "/sales?type=estimate" },
   receipt: { title: "Sales receipt", dateLabel: "Sale date", numberLabel: "Receipt number", memoLabel: "Message on the receipt", noun: "sales receipt", cancel: "/sales" },
   credit: { title: "Credit memo", dateLabel: "Credit date", numberLabel: "Credit memo number", memoLabel: "Message on the credit memo", noun: "credit memo", cancel: "/sales" },
 };
@@ -125,6 +133,12 @@ export function InvoiceForm({
   const [methodId, setMethodId] = React.useState(initial?.methodId ?? "");
   const [refNo, setRefNo] = React.useState(initial?.refNo ?? "");
   const [applyNow, setApplyNow] = React.useState(true);
+  const [expiresOn, setExpiresOn] = React.useState<string | null>(initial?.expiresOn ?? null);
+  const [discountMode, setDiscountMode] = React.useState<"percent" | "amount">(initial?.discountCents && !initial.discountPercent ? "amount" : "percent");
+  const [discountText, setDiscountText] = React.useState(
+    initial?.discountPercent ? String(Number(initial.discountPercent)) : initial?.discountCents ? (initial.discountCents / 100).toFixed(2) : "",
+  );
+  const [shippingText, setShippingText] = React.useState(initial?.shippingCents ? (initial.shippingCents / 100).toFixed(2) : "");
   const [needsPassword, setNeedsPassword] = React.useState(false);
   const [closingPassword, setClosingPassword] = React.useState("");
   const nextKey = React.useRef((initial?.lines.length ?? 1) + 1);
@@ -147,7 +161,16 @@ export function InvoiceForm({
   const effectiveDue = dueTouched ? dueDate : computedDue;
 
   const amounts = lines.map(lineCents);
-  const total = amounts.reduce<number>((s, a) => s + (a ?? 0), 0);
+  const subtotal = amounts.reduce<number>((s, a) => s + (a ?? 0), 0);
+  // a discount and shipping below the lines (not on credit memos)
+  const adjustable = kind !== "credit";
+  const pctOk = /^\d{1,3}(\.\d{1,2})?$/.test(discountText.trim()) && Number(discountText) <= 100;
+  const discountBad = adjustable && discountText.trim() !== "" && (discountMode === "percent" ? !pctOk : parseMoney(discountText) == null || parseMoney(discountText)! < 0);
+  const shippingBad = adjustable && shippingText.trim() !== "" && (parseMoney(shippingText) == null || parseMoney(shippingText)! < 0);
+  const discountCents = !adjustable || discountBad || discountText.trim() === "" ? 0
+    : discountMode === "percent" ? Math.round((subtotal * Number(discountText)) / 100) : parseMoney(discountText)!;
+  const shippingCents = !adjustable || shippingBad || shippingText.trim() === "" ? 0 : parseMoney(shippingText)!;
+  const total = subtotal - discountCents + shippingCents;
   const itemOptions: ComboOption[] = items.map((i) => ({ value: i.id, label: i.name, hint: i.priceCents ? formatMoney(Number(i.priceCents)) : undefined }));
 
   const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -170,6 +193,9 @@ export function InvoiceForm({
     if (!customerId) return setError({ message: "Choose a customer", field: "customerId" });
     if (!txnDate) return setError({ message: `Enter the ${copy.dateLabel.toLowerCase()}`, field: "txnDate" });
     if (kind === "invoice" && !effectiveDue) return setError({ message: "Enter the due date", field: "dueDate" });
+    if (discountBad) return setError({ message: discountMode === "percent" ? "Enter a discount percent from 0 to 100" : "Enter the discount as an amount, like 25 or 25.50", field: "discount" });
+    if (shippingBad) return setError({ message: "Enter shipping as an amount, like 12 or 12.50", field: "shippingCents" });
+    if (discountCents > subtotal) return setError({ message: "The discount can't be more than the lines add up to", field: "discount" });
     if (kind === "receipt" && !depositTo) return setError({ message: "Choose where the money went", field: "depositToAccountId" });
     const used = lines.filter((l) => l.itemId || l.description.trim());
     const bad = used.findIndex((l) => lineCents(l) == null);
@@ -177,13 +203,18 @@ export function InvoiceForm({
     if (bad >= 0) return setError({ message: `Line ${lines.indexOf(used[bad]) + 1}: choose a product or service and enter a quantity and rate` });
     if (initial && total < initial.appliedCents) return setError({ message: `${formatMoney(initial.appliedCents)} has already been paid or credited, so the total can't go below that.` });
     const payloadLines = used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)! }));
-    const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines };
+    const adjust = adjustable
+      ? { discountPercent: discountMode === "percent" && discountText.trim() ? discountText.trim() : null, discountCents: discountMode === "amount" ? discountCents : null, shippingCents }
+      : {};
+    const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines, ...adjust };
     const pw = needsPassword ? closingPassword : null;
     if (uploading) return setError({ message: "A file is still uploading. Save once it’s done." });
     const fileIds = files.map((f) => f.id);
     startTransition(async () => {
       let r: ActionResult | undefined;
-      if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw, initial.version);
+      if (kind === "estimate" && initial) r = await saveEstimateEdit(initial.id, { ...common, expiresOn }, initial.version);
+      else if (kind === "estimate") r = await saveEstimate({ ...common, expiresOn }, then === "new" ? "new" : "view", fileIds);
+      else if (kind === "receipt" && initial) r = await saveSalesReceiptEdit(initial.id, { ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, pw, initial.version);
       else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw, initial.version);
       else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then === "new" ? "new" : "view", pw, fileIds);
       else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw, fileIds);
@@ -234,19 +265,19 @@ export function InvoiceForm({
         meta={docNumber ? `No. ${docNumber}` : "New"}
         balance={
           <>
-            <span className="text-xs text-muted">{kind === "invoice" ? "Balance due" : kind === "credit" ? "Credit" : "Amount received"}</span>
+            <span className="text-xs text-muted">{kind === "invoice" ? "Balance due" : kind === "credit" ? "Credit" : kind === "estimate" ? "Estimate total" : "Amount received"}</span>
             <div className="num text-xl font-bold">{formatMoney(Math.max(0, total - (initial?.appliedCents ?? 0)))}</div>
           </>
         }
         banner={
-          error && (!error.field || error.field === "closingPassword" || error.field === "lines") ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
+          error && (!error.field || ["closingPassword", "lines", "discount", "discountPercent", "discountCents", "shippingCents"].includes(error.field)) ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
           : editingDraft ? <Banner tone="info" title="Not in your books yet">Save draft keeps it as it is. Finish invoice puts it in your books, so the customer owes it and you can send it.</Banner>
           : initial?.lockedReason ? <Banner tone="info" title="Amount and account are fixed">{initial.lockedReason}</Banner>
           : initial && initial.appliedCents > 0 ? <Banner tone="info" title={`${formatMoney(initial.appliedCents)} is already ${kind === "credit" ? "used on invoices" : "paid or credited"}`}>The customer can’t change, and the total can’t go below that amount.</Banner>
           : undefined
         }
-        footerLeft={<Link href={initial ? `/sales/${kind === "receipt" ? "receipts" : kind === "credit" ? "credit-memos" : "invoices"}/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
+        footerLeft={<Link href={initial ? `/sales/${kind === "receipt" ? "receipts" : kind === "credit" ? "credit-memos" : kind === "estimate" ? "estimates" : "invoices"}/${initial.id}` : copy.cancel} className={buttonStyles({ variant: "secondary" })}>Cancel</Link>}
         footerRight={
           <>
             {kind === "invoice" && (!editing || editingDraft) && <Button variant="ghost" onClick={() => submit("draft")} disabled={pending}>Save draft</Button>}
@@ -289,6 +320,11 @@ export function InvoiceForm({
             {kind === "invoice" && (
               <Field label="Due date" required error={fieldError("dueDate")} help={dueTouched ? undefined : "Set by the terms"}>
                 <DatePicker value={effectiveDue ?? null} onChange={(v) => { setDueTouched(true); setDueDate(v); }} />
+              </Field>
+            )}
+            {kind === "estimate" && (
+              <Field label="Expires" error={fieldError("expiresOn")} help="Optional. The customer can’t accept it online after this date.">
+                <DatePicker value={expiresOn} onChange={setExpiresOn} />
               </Field>
             )}
             {kind === "receipt" && (
@@ -367,11 +403,43 @@ export function InvoiceForm({
                 })}
               </TBody>
             </Table>
-            <div className="flex items-center justify-between gap-4 border-t border-border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border p-3">
               <Button variant="secondary" size="sm" onClick={addLine}><Plus aria-hidden className="size-4" />Add line</Button>
-              <div className="flex items-baseline gap-6 pr-14" aria-live="polite">
-                <span className="text-sm text-muted">Total</span>
-                <span className="num text-lg font-bold">{formatMoney(total)}</span>
+              <div className="flex w-full max-w-sm flex-col gap-2 sm:pr-14" aria-live="polite">
+                {adjustable && (
+                  <>
+                    <div className="flex items-baseline justify-between gap-6">
+                      <span className="text-sm text-muted">Subtotal</span>
+                      <span className="num">{formatMoney(subtotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="discount" className="text-sm text-muted">Discount</label>
+                      <div className="flex items-center gap-2">
+                        <Select aria-label="Discount as" className="w-20" value={discountMode} onChange={(e) => setDiscountMode(e.target.value as "percent" | "amount")}>
+                          <option value="percent">%</option>
+                          <option value="amount">$</option>
+                        </Select>
+                        <Input id="discount" inputMode="decimal" className="num w-24 text-right" placeholder="0" value={discountText} aria-invalid={discountBad || fieldError("discount") ? true : undefined}
+                          aria-describedby={fieldError("discount") ? "discount-err" : undefined} onChange={(e) => setDiscountText(e.target.value)} />
+                        <span className="num w-24 text-right">{discountCents ? formatMoney(-discountCents) : ""}</span>
+                      </div>
+                    </div>
+                    {fieldError("discount") && <p id="discount-err" className="text-right text-xs text-danger">{fieldError("discount")}</p>}
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="shipping" className="text-sm text-muted">Shipping</label>
+                      <div className="flex items-center gap-2">
+                        <Input id="shipping" inputMode="decimal" className="num w-24 text-right" placeholder="0.00" value={shippingText} aria-invalid={shippingBad || fieldError("shippingCents") ? true : undefined}
+                          aria-describedby={fieldError("shippingCents") ? "shipping-err" : undefined} onChange={(e) => setShippingText(e.target.value)} />
+                        <span className="num w-24 text-right">{shippingCents ? formatMoney(shippingCents) : ""}</span>
+                      </div>
+                    </div>
+                    {fieldError("shippingCents") && <p id="shipping-err" className="text-right text-xs text-danger">{fieldError("shippingCents")}</p>}
+                  </>
+                )}
+                <div className="flex items-baseline justify-between gap-6">
+                  <span className="text-sm text-muted">Total</span>
+                  <span className="num text-lg font-bold">{formatMoney(total)}</span>
+                </div>
               </div>
             </div>
           </div>

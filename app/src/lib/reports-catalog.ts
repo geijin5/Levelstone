@@ -1,7 +1,8 @@
 /** the reports centre (S39). `built` flips as each report lands. */
-export const REPORTS: { group: string; items: { key: string; title: string; about: string; built?: boolean }[] }[] = [
+export const REPORTS: { group: string; items: { key: string; title: string; about: string; built?: boolean; /** a report with its own page elsewhere */ href?: string }[] }[] = [
   { group: "How the business is doing", items: [
     { key: "profit-and-loss", title: "Profit and loss", about: "Income minus expenses for a period", built: true },
+    { key: "profit-by-location", title: "Profit and loss by location", about: "Each of your locations side by side, with the total", built: true },
     { key: "balance-sheet", title: "Balance sheet", about: "What you own and owe on a date", built: true },
     { key: "cash-flow", title: "Cash flow", about: "Where cash came from and went" },
     { key: "cash-flow-forecast", title: "Cash-flow forecast", about: "Your bank balance over the next 30, 60 or 90 days, from what’s due in and out", built: true },
@@ -13,5 +14,8 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
   { group: "Accountant", items: [
     { key: "general-ledger", title: "General ledger", about: "Every entry in every account, or one account’s transaction detail", built: true },
     { key: "trial-balance", title: "Trial balance", about: "Debit and credit balances for every account", built: true },
+  ] },
+  { group: "Taxes", items: [
+    { key: "1099-summary", title: "1099 summary", about: "What you paid each 1099 vendor this year, and who needs a 1099-NEC", built: true, href: "/expenses/vendors/1099" },
   ] },
 ];

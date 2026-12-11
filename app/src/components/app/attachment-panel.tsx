@@ -2,8 +2,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { FileText, ImageIcon, X } from "lucide-react";
-import { Banner, FileDrop, IconButton, useToast } from "@/components/ui";
-import { removeAttachmentFrom } from "./attachment-actions";
+import { Banner, Button, Field, FileDrop, IconButton, Select, formatDate, useToast } from "@/components/ui";
+import { linkAttachmentAction, removeAttachmentFrom } from "./attachment-actions";
 import { fileSize } from "@/lib/util/file-size";
 import { sendFile } from "./upload";
 
@@ -15,7 +15,7 @@ export async function uploadFile(file: File, transactionId: string | null, onPro
   return (await sendFile(file, transactionId, onProgress)).error ?? null;
 }
 
-export function AttachmentPanel({ transactionId, canWrite, accept, files, dropLabel = "Drop files here, or browse" }: { transactionId: string; canWrite: boolean; accept: string; files: PanelFile[]; dropLabel?: string }) {
+export function AttachmentPanel({ transactionId, canWrite, accept, files, loose = [], dropLabel = "Drop files here, or browse" }: { transactionId: string; canWrite: boolean; accept: string; files: PanelFile[]; loose?: { id: string; name: string; addedOn: string }[]; dropLabel?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -63,8 +63,40 @@ export function AttachmentPanel({ transactionId, canWrite, accept, files, dropLa
         <>
           <FileDrop accept={accept} multiple onFiles={onFiles} label={dropLabel} hint="PDF, photos or spreadsheets, up to 25 MB each" />
           <p role="status" aria-live="polite" className="text-sm text-muted">{busy}</p>
+          {loose.length > 0 && <AttachLoose transactionId={transactionId} loose={loose} />}
         </>
       )}
     </section>
+  );
+}
+
+/** pick a file uploaded earlier and not attached to anything yet */
+function AttachLoose({ transactionId, loose }: { transactionId: string; loose: { id: string; name: string; addedOn: string }[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pick, setPick] = React.useState("");
+  const [error, setError] = React.useState<string | undefined>();
+  const [pending, start] = React.useTransition();
+  return (
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+      e.preventDefault();
+      if (!pick) return setError("Choose a file");
+      setError(undefined);
+      start(async () => {
+        const r = await linkAttachmentAction(pick, transactionId);
+        if (!r.ok) return setError(r.message);
+        toast({ tone: "success", title: `${loose.find((f) => f.id === pick)?.name} attached` });
+        setPick("");
+        router.refresh();
+      });
+    }}>
+      <Field label="Or attach a file you uploaded earlier" error={error} className="min-w-0 flex-1 basis-64">
+        <Select value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose one of {loose.length} unattached file{loose.length === 1 ? "" : "s"}</option>
+          {loose.map((f) => <option key={f.id} value={f.id}>{f.name} · added {formatDate(f.addedOn)}</option>)}
+        </Select>
+      </Field>
+      <Button type="submit" variant="secondary" loading={pending}>Attach</Button>
+    </form>
   );
 }

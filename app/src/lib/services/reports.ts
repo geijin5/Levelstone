@@ -16,23 +16,29 @@ export type ReportRow =
 
 type Bal = { id: string; name: string; number: string | null; account_type: AccountType; parent_id: string | null; net_debit: number; is_active?: boolean };
 
-async function balances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[]): Promise<Bal[]> {
+/** a location filter on ledger lines ($5): null for all, "none" for lines of untagged transactions, or a location id */
+export type LocationFilter = string | null;
+const ofLocation = (l: string, p: string) =>
+  `(${p}::text is null or exists (select 1 from transactions lt where lt.id = ${l}.transaction_id
+      and (case when ${p}::text = 'none' then lt.location_id is null else lt.location_id::text = ${p}::text end)))`;
+
+async function balances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[], location: LocationFilter = null): Promise<Bal[]> {
   const r = await db.query<Bal>(
     `select a.id, a.name, a.number, a.account_type, a.parent_id, a.is_active,
             coalesce(sum(l.debit_cents - l.credit_cents), 0)::bigint as net_debit
        from accounts a
        left join ledger_entries l on l.account_id = a.id
-            and l.txn_date <= $3::date and ($2::date is null or l.txn_date >= $2::date)
+            and l.txn_date <= $3::date and ($2::date is null or l.txn_date >= $2::date) and ${ofLocation("l", "$5")}
       where a.company_id = $1 and a.account_type = any($4)
       group by a.id`,
-    [companyId, from, to, types],
+    [companyId, from, to, types, location],
   );
   return r.rows.map((x) => ({ ...x, net_debit: Number(x.net_debit) }));
 }
 
 /** cash basis: entries of documents that touch neither A/R nor A/P as they are, plus each invoice's
  *  and bill's own entries scaled by the share of it paid by payments dated in the range */
-async function cashBalances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[]): Promise<Bal[]> {
+async function cashBalances(db: Queryable, companyId: string, from: string | null, to: string, types: AccountType[], location: LocationFilter = null): Promise<Bal[]> {
   const r = await db.query<Bal>(
     `with arap as (
        select distinct l.transaction_id as id from ledger_entries l join accounts a on a.id = l.account_id
@@ -47,16 +53,16 @@ async function cashBalances(db: Queryable, companyId: string, from: string | nul
        select l.account_id, (l.debit_cents - l.credit_cents)::numeric as n
          from ledger_entries l
         where l.company_id = $1 and l.txn_date <= $3::date and ($2::date is null or l.txn_date >= $2::date)
-          and l.transaction_id not in (select id from arap)
+          and l.transaction_id not in (select id from arap) and ${ofLocation("l", "$5")}
        union all
        select l.account_id, (l.debit_cents - l.credit_cents)::numeric * paid.amt / nullif(t.total_cents, 0)
          from paid join transactions t on t.id = paid.doc join ledger_entries l on l.transaction_id = t.id
-        where t.voided_at is null)
+        where t.voided_at is null and ${ofLocation("l", "$5")})
      select a.id, a.name, a.number, a.account_type, a.parent_id, a.is_active, coalesce(round(sum(m.n)), 0)::bigint as net_debit
        from accounts a left join moves m on m.account_id = a.id
       where a.company_id = $1 and a.account_type = any($4)
       group by a.id`,
-    [companyId, from, to, types],
+    [companyId, from, to, types, location],
   );
   return r.rows.map((x) => ({ ...x, net_debit: Number(x.net_debit) }));
 }
@@ -108,7 +114,7 @@ export type PlCustom = {
 
 const money = (c: number) => (c < 0 ? "-" : "") + (Math.abs(c) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string, basis: Basis = "accrual", custom?: PlCustom): Promise<Report & { netIncome: number }> {
+export async function profitAndLoss(db: Queryable, companyId: string, from: string, to: string, basis: Basis = "accrual", custom?: PlCustom, location?: { id: string; name: string } | null): Promise<Report & { netIncome: number }> {
   const groups: { label: string; types: AccountType[] }[] = [
     { label: "Income", types: ["income"] },
     { label: "Cost of goods sold", types: ["cost_of_goods_sold"] },
@@ -116,7 +122,7 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
     { label: "Other income", types: ["other_income"] },
     { label: "Other expenses", types: ["other_expense"] },
   ];
-  const fetched = await (basis === "cash" ? cashBalances : balances)(db, companyId, from, to, groups.flatMap((g) => g.types));
+  const fetched = await (basis === "cash" ? cashBalances : balances)(db, companyId, from, to, groups.flatMap((g) => g.types), location?.id ?? null);
   // leave out the hidden accounts and everything under them
   const hidden = new Set(custom?.hidden ?? []);
   const parent = new Map(fetched.map((b) => [b.id, b.parent_id]));
@@ -159,7 +165,8 @@ export async function profitAndLoss(db: Queryable, companyId: string, from: stri
   if (sec["Other expenses"].rows.length) push("Other expenses");
   const net = operating + sec["Other income"].total - sec["Other expenses"].total;
   rows.push({ kind: "total", label: "Net income", depth: 0, cents: net, strong: true });
-  return { title: custom?.title || "Profit and loss", subtitle: `${from} to ${to} · ${basis === "cash" ? "Cash" : "Accrual"} basis`, rows, netIncome: net, ...(notes.length ? { notes } : {}) };
+  const where = location ? ` · ${location.id === "none" ? "No location" : location.name}` : "";
+  return { title: custom?.title || "Profit and loss", subtitle: `${from} to ${to} · ${basis === "cash" ? "Cash" : "Accrual"} basis${where}`, rows, netIncome: net, ...(notes.length ? { notes } : {}) };
 }
 
 /** first day of the fiscal year containing `date` */

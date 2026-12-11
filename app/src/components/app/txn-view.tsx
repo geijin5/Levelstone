@@ -18,26 +18,36 @@ import { SendReminder } from "./reminder-controls";
 import { ApplyCredits } from "./apply-credits";
 import { ReconciledNotice } from "./reconciled-notice";
 import { JobPicker } from "./job-picker";
+import { LocationPicker } from "./location-picker";
 import { Attachments } from "./attachments";
+import { EstimateControls } from "./estimate-controls";
 import { can } from "@/lib/auth/permissions";
 
 /** sales documents that reopen in their form to be changed */
-const SALE_EDIT: Record<string, string> = { invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos", payment: "payments", deposit: "deposits" };
+const SALE_EDIT: Record<string, string> = { estimate: "estimates", invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos", payment: "payments", deposit: "deposits" };
 
-export type ViewKind = "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit" | "refund_receipt";
+export type ViewKind = "estimate" | "invoice" | "payment" | "sales_receipt" | "credit_memo" | "deposit" | "refund_receipt";
 export { TYPE_LABEL, txnHref };
 const NEW: Partial<Record<ViewKind, { href: string; label: string }>> = {
   invoice: { href: "/sales/invoices/new", label: "New invoice" },
+  estimate: { href: "/sales/estimates/new", label: "New estimate" },
   payment: { href: "/sales/payments/new", label: "Receive payment" },
   sales_receipt: { href: "/sales/receipts/new", label: "New sales receipt" },
   credit_memo: { href: "/sales/credit-memos/new", label: "New credit memo" },
   deposit: { href: "/sales/deposits/new", label: "New deposit" },
 };
-const HAS_PDF = new Set(["invoice", "sales_receipt", "credit_memo", "payment"]);
+const HAS_PDF = new Set(["invoice", "estimate", "sales_receipt", "credit_memo", "payment"]);
 
 /** one place for what a saved sales document's status reads as */
-export function docStatus(t: { txn_type: string; status: string; is_overdue: boolean; viewed_at?: string | null }): { status: Status; label?: string } {
+export function docStatus(t: { txn_type: string; status: string; is_overdue: boolean; viewed_at?: string | null; expires_on?: string | null }, today?: string): { status: Status; label?: string } {
   if (t.status === "voided") return { status: "voided" };
+  if (t.txn_type === "estimate") {
+    if (t.status === "closed") return { status: "closed", label: "Converted" };
+    if (t.status === "rejected") return { status: "rejected", label: "Declined" };
+    if (t.status === "accepted") return { status: "accepted" };
+    if (today && t.expires_on && t.expires_on < today) return { status: "overdue", label: "Expired" };
+    return { status: "pending", label: t.viewed_at ? "Pending · viewed" : "Pending" };
+  }
   if (t.txn_type === "invoice") {
     if (t.is_overdue) return { status: "overdue" };
     if ((t.status === "sent" || t.status === "open") && t.viewed_at) return { status: "viewed" };
@@ -57,13 +67,14 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
   if (!/^[0-9a-f-]{36}$/i.test(id)) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const t = await getTransaction(db, company.id, id, today);
   if (!t || t.txn_type !== expect) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
-  const st = docStatus(t);
+  const st = docStatus(t, today);
   // a card dispute is recorded like a refund, but it's the customer's bank that took the money back
   const isDispute = t.txn_type === "refund_receipt" && t.stripe_source === "dispute";
   const title = `${isDispute ? "Card dispute" : TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
   const voided = t.status === "voided";
   const canWrite = can(company.role, "write");
   const isInvoice = t.txn_type === "invoice";
+  const isEstimate = t.txn_type === "estimate";
   const isDeposit = t.txn_type === "deposit";
   // refunds come from Stripe: they mirror money that has already gone back, so they aren't changed here
   const isRefund = t.txn_type === "refund_receipt";
@@ -71,7 +82,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
   // a draft invoice: saved, but not in the books, not owed and not sendable until it's finished
   const draft = isInvoice && t.status === "draft";
   const isPayment = t.txn_type === "payment";
-  const history = isInvoice || isPayment ? await sendHistory(db, company.id, t.id) : [];
+  const history = isInvoice || isPayment || isEstimate ? await sendHistory(db, company.id, t.id) : [];
   const lastReceipt = isPayment ? history.find((h) => h.status === "sent") : undefined;
   const lostDisputes = owed ? await disputesToWriteOff(db, company.id, t.id) : [];
   const isWriteOff = t.txn_type === "credit_memo" && t.stripe_source === "dispute_write_off";
@@ -92,18 +103,20 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
                 <Download aria-hidden className="size-4" />PDF
               </a>
             )}
-            {canWrite && !voided && SALE_EDIT[t.txn_type] && !isWriteOff && (
+            {canWrite && !voided && SALE_EDIT[t.txn_type] && !isWriteOff && !(isEstimate && t.status === "closed") && (
               <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: draft ? "primary" : "secondary" })}><Pencil aria-hidden className="size-4" />{draft ? "Finish draft" : "Edit"}</Link>
             )}
-            {isInvoice && canWrite && !voided && !draft && (
+            {(isInvoice || (isEstimate && t.status !== "closed")) && canWrite && !voided && !draft && (
               <SendInvoice
                 id={t.id}
+                noun={isEstimate ? "estimate" : "invoice"}
                 defaultTo={(t.bill_email?.length ? t.bill_email : t.contact.emails).join(", ")}
-                subject={`Invoice ${t.doc_number ?? ""} from ${company.name}`.replace(/\s+/g, " ")}
+                subject={`${isEstimate ? "Estimate" : "Invoice"} ${t.doc_number ?? ""} from ${company.name}`.replace(/\s+/g, " ")}
                 sentBefore={!!t.sent_at}
-                primary={!t.sent_at && owed}
+                primary={!t.sent_at && (owed || (isEstimate && t.status === "pending"))}
               />
             )}
+            {isEstimate && canWrite && !voided && <EstimateControls id={t.id} status={t.status} label={title} total={formatMoney(t.total_cents)} />}
             {isPayment && canWrite && !voided && <SendReceipt id={t.id} sentBefore={!!lastReceipt} />}
             {owed && t.is_overdue && !draft && canWrite && <SendReminder id={t.id} />}
             {isInvoice && canWrite && !voided && !draft && <Link href={`/settings/recurring/new?from=${t.id}`} className={buttonStyles({ variant: "ghost" })}><Repeat aria-hidden className="size-4" />Make recurring</Link>}
@@ -119,7 +132,13 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
-        {saved && !draft && <Banner tone="success" title={`${title} saved`}>
+        {saved && isEstimate && <Banner tone="success" title={`${title} saved`}>An estimate isn’t in your books: nothing is owed until you convert it to an invoice. Nothing was sent to anyone.</Banner>}
+        {isEstimate && t.customer_response && (
+          <Banner tone={t.customer_response.answer === "accepted" ? "success" : "warning"} title={`${t.customer_response.name} ${t.customer_response.answer === "accepted" ? "accepted" : "declined"} this online`}>
+            On {formatDate(t.customer_response.at.slice(0, 10))}, from the link in the email.{t.customer_response.answer === "accepted" && t.status === "accepted" ? " Convert it to an invoice when you’re ready to bill." : ""}
+          </Banner>
+        )}
+        {saved && !draft && !isEstimate && <Banner tone="success" title={`${title} saved`}>
           It’s in your books, and reports include it. {receipt === "sent" ? "The customer was emailed a receipt." : receipt === "failed" || receipt === "no_email" ? "" : "Nothing was sent to anyone."}
         </Banner>}
         {saved && receipt === "failed" && <Banner tone="warning" title="The receipt email didn’t go out">The payment is saved. Choose Email receipt to try again.</Banner>}
@@ -143,7 +162,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
             <StatusPill status={st.status} label={st.label} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} />
-            {isInvoice && (t.sent_at || t.viewed_at) && (
+            {(isInvoice || isEstimate) && (t.sent_at || t.viewed_at) && (
               <p className="mt-2 text-xs text-muted">
                 {t.sent_at && <>Sent {formatDate(t.sent_at)}</>}
                 {t.viewed_at && <>{t.sent_at ? " · " : ""}Opened {formatDate(t.viewed_at)}</>}
@@ -151,11 +170,15 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
             )}
             {isPayment && lastReceipt?.sent_at && <p className="mt-2 text-xs text-muted">Receipt emailed {formatDate(lastReceipt.sent_at)} to {lastReceipt.to_emails.join(", ")}</p>}
           </Card>
+          {isEstimate ? (
+            <Card title="Expires">{t.expires_on ? <p className="num text-xl font-bold">{formatDate(t.expires_on)}</p> : <p className="text-sm text-muted">No expiry date</p>}</Card>
+          ) : (
           <Card title={isInvoice ? "Balance due" : t.txn_type === "credit_memo" ? "Credit left" : isDeposit || isRefund || t.txn_type === "sales_receipt" ? "Amount" : "Unapplied"}>
             {draft
               ? <p className="text-sm text-muted">Nothing until it’s finished</p>
               : <Amount cents={isDeposit || isRefund || t.txn_type === "sales_receipt" ? t.total_cents : t.balance_cents} className="text-xl font-bold" />}
           </Card>
+          )}
           <Card title="Total"><Amount cents={t.total_cents} className="text-xl font-bold" /></Card>
         </div>
         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
@@ -183,12 +206,19 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
                   </Tr>
                 ))}
               </TBody>
-              <TFoot><tr><Td colSpan={5}>Total</Td><Td numeric><Amount cents={t.total_cents} /></Td></tr></TFoot>
+              <TFoot>
+                {(t.discount_cents > 0 || t.shipping_cents > 0) && <tr><Td colSpan={5}>Subtotal</Td><Td numeric><Amount cents={t.subtotal_cents} /></Td></tr>}
+                {t.discount_cents > 0 && <tr><Td colSpan={5}>{t.discount_percent ? `Discount (${Number(t.discount_percent)}%)` : "Discount"}</Td><Td numeric><Amount cents={-t.discount_cents} /></Td></tr>}
+                {t.shipping_cents > 0 && <tr><Td colSpan={5}>Shipping</Td><Td numeric><Amount cents={t.shipping_cents} /></Td></tr>}
+                <tr><Td colSpan={5}>Total</Td><Td numeric><Amount cents={t.total_cents} /></Td></tr>
+              </TFoot>
             </Table>
           </div>
         )}
 
         {isInvoice && <LinkList title="Payments and credits" empty="Nothing paid or credited yet." links={ins} />}
+        {isInvoice && outs.some((l) => l.link_type === "estimate_to_invoice") && <LinkList title="Made from" empty="" links={outs.filter((l) => l.link_type === "estimate_to_invoice")} />}
+        {isEstimate && ins.length > 0 && <LinkList title="Invoice" empty="" links={ins} />}
         {isDeposit && (outs.length > 0 || t.lines.length === 0) && <LinkList title="In this deposit" empty="Nothing in this deposit." links={outs} />}
         {(t.txn_type === "payment" || t.txn_type === "credit_memo") && (
           <LinkList title="Applied to" empty="Not applied to any invoice yet. It stays as a credit for this customer." links={outs} />
@@ -197,7 +227,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
         {refunds.length > 0 && <LinkList title="Refunds and disputes" empty="" links={refunds} />}
         {isRefund && <LinkList title={isDispute ? "Disputed payment" : "Refund of"} empty="" links={outs} />}
 
-        {isInvoice && history.length > 0 && (
+        {(isInvoice || isEstimate) && history.length > 0 && (
           <section aria-labelledby="sent">
             <h2 id="sent" className="mb-2 text-sm font-semibold">Emails</h2>
             <ul className="divide-y divide-border rounded-lg border border-border text-sm">
@@ -218,6 +248,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
           </dl>
         )}
 
+        {!voided && !isEstimate && <LocationPicker transactionId={t.id} canWrite={canWrite} />}
         {!voided && <JobPicker transactionId={t.id} canWrite={canWrite} />}
         <Attachments transactionId={t.id} canWrite={canWrite && !voided} />
       </PageBody>

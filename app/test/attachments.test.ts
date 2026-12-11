@@ -5,7 +5,8 @@ import path from "node:path";
 import type { BaseDb, Db } from "@/lib/db/core";
 import { asUser, freshDb, makeUser } from "./helpers";
 import { createCompany } from "@/lib/services/company";
-import { cleanName, deleteAttachment, listAttachments, openAttachment, saveAttachment, sniff } from "@/lib/services/attachments";
+import { cleanName, deleteAttachment, linkAttachment, listAttachments, openAttachment, saveAttachment, sniff } from "@/lib/services/attachments";
+import { searchBooks } from "@/lib/services/search";
 
 let base: BaseDb;
 let a: Db;
@@ -52,5 +53,21 @@ describe("attachments (S52)", () => {
     await expect(deleteAttachment(b, coA, id)).rejects.toThrow(/no longer exists/);
     await deleteAttachment(a, coA, id);
     expect(fs.existsSync(path.join(process.env.FILES_DIR!, coA, id))).toBe(false);
+  });
+
+  it("a receipt uploaded first is attached later, found by its amount", async () => {
+    const bank = (await a.query<{ id: string }>(`select id from accounts where company_id = $1 and account_type = 'bank' limit 1`, [coA])).rows[0]?.id
+      ?? (await a.query<{ id: string }>(`insert into accounts (company_id, name, account_type, detail_type) values ($1,'Checking','bank','checking') returning id`, [coA])).rows[0].id;
+    const txn = (await a.query<{ id: string }>(
+      `insert into transactions (company_id, txn_type, txn_date, account_id, subtotal_cents, total_cents, balance_cents, status) values ($1,'expense','2026-12-01',$2,4218,4218,0,'closed') returning id`, [coA, bank],
+    )).rows[0].id;
+    const file = await saveAttachment(a, coA, { name: "receipt.png", bytes: PNG }, null);
+    expect((await listAttachments(a, coA, { unlinked: true })).map((r) => r.id)).toContain(file);
+    const hits = (await searchBooks(a, coA, "42.18")).find((g) => g.key === "transactions")!.hits;
+    expect(hits.map((h) => h.id)).toEqual([txn]);
+    await linkAttachment(a, coA, file, txn);
+    expect((await listAttachments(a, coA, { unlinked: true })).map((r) => r.id)).not.toContain(file);
+    expect((await listAttachments(a, coA, { transactionId: txn })).map((r) => r.id)).toEqual([file]);
+    await expect(linkAttachment(b, coB, file, txn)).rejects.toThrow(/no longer exists/);
   });
 });

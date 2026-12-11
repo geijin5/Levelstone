@@ -2,6 +2,7 @@
 import * as React from "react";
 import { cn } from "./cn";
 import { inputStyles } from "./styles";
+import { amountText, evalAmount } from "./format";
 
 
 type FieldCtx = { id: string; describedBy?: string; invalid: boolean };
@@ -65,9 +66,32 @@ function useFieldProps(props: { id?: string; "aria-describedby"?: string; "aria-
   };
 }
 
+/**
+ * Puts text in a controlled input the way typing would, so the form's own onChange sees it.
+ * React tracks the value it set, so the native setter is used and an input event is sent.
+ */
+export function setInputText(el: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(el, text);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Number fields (inputMode="decimal") work out sums on leaving the field: "12.50*3" becomes 37.50. */
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => (
-    <input ref={ref} className={cn(inputStyles, "h-control-md", className)} {...props} {...useFieldProps(props)} />
+  ({ className, onBlur, ...props }, ref) => (
+    <input
+      ref={ref}
+      className={cn(inputStyles, "h-control-md", className)}
+      {...props}
+      {...useFieldProps(props)}
+      onBlur={(e) => {
+        if (props.inputMode === "decimal" && !props.readOnly) {
+          const v = evalAmount(e.currentTarget.value);
+          if (v != null) setInputText(e.currentTarget, amountText(v));
+        }
+        onBlur?.(e);
+      }}
+    />
   ),
 );
 Input.displayName = "Input";

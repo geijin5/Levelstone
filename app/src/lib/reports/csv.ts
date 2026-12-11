@@ -47,6 +47,10 @@ export function toCsv(title: string, subtitle: string, r: Ran): string {
       }
       rows.push(["Total", ...(r.opts.detail ? ["", "", "", "", "", ""] : r.aging.buckets.map(m)), m(r.aging.total_cents)]);
       break;
+    case "compare":
+      rows.push(["Account", ...r.compare.columns]);
+      for (const x of r.compare.rows) rows.push([`${"  ".repeat(x.depth)}${x.label}`, ...(x.kind === "header" ? r.compare.columns.map(() => "") : x.cents.map(m))]);
+      break;
   }
   // a BOM so Excel reads accents and emoji as UTF-8
   return String.fromCharCode(0xfeff) + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";

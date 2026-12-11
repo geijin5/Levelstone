@@ -15,7 +15,7 @@ export type Screen = {
 export const SCREENS: Screen[] = [
   { id: "S01", title: "Set up your company", path: "/setup", purpose: "Name, time zone and fiscal year for a new company", milestone: "M1", built: true },
   { id: "S02", title: "Home", path: "/", purpose: "Cash, money owed to you and this month's profit at a glance", milestone: "M2", built: true },
-  { id: "S04", title: "Search", path: "/search", purpose: "Find transactions, contacts and amounts", milestone: "M7" },
+  { id: "S04", title: "Search", path: "/search", purpose: "Find transactions, contacts and amounts", milestone: "M7", built: true },
   { id: "S05", title: "Bank transactions", path: "/banking", purpose: "Review, categorize and match imported bank lines", milestone: "M5", built: true },
   { id: "S06", title: "Bank connections", path: "/banking/connections", purpose: "Link a bank through Plaid; refresh, reconnect or disconnect it", milestone: "M7", built: true },
   { id: "S07", title: "Upload bank transactions", path: "/banking/upload", purpose: "Import a CSV, QFX or OFX statement file", milestone: "M5", built: true },
@@ -34,7 +34,7 @@ export const SCREENS: Screen[] = [
   { id: "S20", title: "New product or service", path: "/sales/products/new", purpose: "Define an item, its price and accounts", milestone: "M3", built: true },
   { id: "S21", title: "Invoice", path: "/sales/invoices/new", purpose: "Bill a customer", milestone: "M1", built: true },
   { id: "S22", title: "Invoice (customer view)", path: "/pay/[token]", purpose: "What your customer sees, and where they pay", milestone: "M3", built: true },
-  { id: "S23", title: "Estimate", path: "/sales/estimates/new", purpose: "Send a quote that can become an invoice", milestone: "M7" },
+  { id: "S23", title: "Estimate", path: "/sales/estimates/new", purpose: "Send a quote that can become an invoice", milestone: "M7", built: true },
   { id: "S24", title: "Receive payment", path: "/sales/payments/new", purpose: "Apply money received to open invoices", milestone: "M1", built: true },
   { id: "S25", title: "Sales receipt", path: "/sales/receipts/new", purpose: "Record a sale paid on the spot", milestone: "M3", built: true },
   { id: "S26", title: "Credit memo", path: "/sales/credit-memos/new", purpose: "Reduce what a customer owes, or refund them", milestone: "M3", built: true },

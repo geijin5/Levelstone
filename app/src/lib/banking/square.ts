@@ -41,6 +41,11 @@ export type SquarePayment = {
 };
 export type SquareRefund = { id: string; created_at: string; status: string; payment_id?: string; amount_money?: Money; processing_fee?: { amount_money?: Money }[] };
 export type SquarePayout = { id: string; created_at: string; arrival_date?: string; status: string; amount_money?: Money };
+/** one thing a payout paid out: a sale (CHARGE), a refund, a fee or an adjustment */
+export type SquarePayoutEntry = {
+  id: string; type: string; net_amount_money?: Money;
+  type_charge_details?: { payment_id?: string }; type_refund_details?: { payment_id?: string; refund_id?: string };
+};
 
 export type SquareApi = {
   authorizeUrl(state: string): string;
@@ -48,10 +53,11 @@ export type SquareApi = {
   refresh(refreshToken: string): Promise<SquareTokens>;
   revoke(accessToken: string): Promise<void>;
   merchant(token: string): Promise<{ id: string; name: string; currency: string | null }>;
-  locations(token: string): Promise<string[]>;
+  locations(token: string): Promise<{ id: string; name: string }[]>;
   payments(token: string, locationId: string, begin: string, end: string): Promise<SquarePayment[]>;
   refunds(token: string, locationId: string, begin: string, end: string): Promise<SquareRefund[]>;
   payouts(token: string, locationId: string, begin: string, end: string): Promise<SquarePayout[]>;
+  payoutEntries(token: string, payoutId: string): Promise<SquarePayoutEntry[]>;
 };
 
 async function call<T>(path: string, init: { method?: string; token?: string; body?: unknown; auth?: string } = {}): Promise<T> {
@@ -120,10 +126,11 @@ export const square: SquareApi = {
     return { id: r.merchant?.id ?? "", name: r.merchant?.business_name || "Square", currency: r.merchant?.currency ?? null };
   },
   async locations(token) {
-    const r = await call<{ locations?: { id: string; status?: string }[] }>("/v2/locations", { token });
-    return (r.locations ?? []).map((l) => l.id);
+    const r = await call<{ locations?: { id: string; name?: string; status?: string }[] }>("/v2/locations", { token });
+    return (r.locations ?? []).map((l) => ({ id: l.id, name: l.name || l.id }));
   },
   payments: (token, location_id, begin_time, end_time) => all<SquarePayment>("/v2/payments", "payments", token, { location_id, begin_time, end_time, sort_order: "ASC", limit: "100" }),
   refunds: (token, location_id, begin_time, end_time) => all<SquareRefund>("/v2/refunds", "refunds", token, { location_id, begin_time, end_time, sort_order: "ASC", limit: "100" }),
   payouts: (token, location_id, begin_time, end_time) => all<SquarePayout>("/v2/payouts", "payouts", token, { location_id, begin_time, end_time, sort_order: "ASC", limit: "100" }),
+  payoutEntries: (token, payoutId) => all<SquarePayoutEntry>(`/v2/payouts/${encodeURIComponent(payoutId)}/payout-entries`, "payout_entries", token, { limit: "100" }),
 };

@@ -1,10 +1,11 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
-import { Banner, ConfirmDialog, FileDrop, IconButton, useToast } from "@/components/ui";
+import { Link2, Trash2 } from "lucide-react";
+import { Amount, Banner, ConfirmDialog, Dialog, DialogContent, Field, FileDrop, IconButton, Input, formatDate, useToast } from "@/components/ui";
 import { uploadFile } from "@/components/app/attachment-panel";
-import { deleteAttachmentAction } from "@/components/app/attachment-actions";
+import { deleteAttachmentAction, findTransactionsAction, linkAttachmentAction } from "@/components/app/attachment-actions";
+import type { SearchHit } from "@/lib/services/search";
 
 export function UploadUnlinked({ accept }: { accept: string }) {
   const router = useRouter();
@@ -57,5 +58,66 @@ export function DeleteAttachment({ id, name, linked }: { id: string; name: strin
         }
       />
     </>
+  );
+}
+
+/** attach a loose file: search for the transaction by name, number, memo or amount */
+export function AttachTo({ id, name }: { id: string; name: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [q, setQ] = React.useState("");
+  const [found, setFound] = React.useState<{ hits: SearchHit[]; more: boolean } | null>(null);
+  const [error, setError] = React.useState<string | undefined>();
+  const [searching, startSearch] = React.useTransition();
+  const [saving, startSave] = React.useTransition();
+  React.useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => startSearch(async () => {
+      const r = await findTransactionsAction(q);
+      if (!r.ok) return setError(r.message);
+      setError(undefined);
+      setFound(r.data ?? null);
+    }), 250);
+    return () => clearTimeout(t);
+  }, [q, open]);
+  const attach = (h: SearchHit) => startSave(async () => {
+    const r = await linkAttachmentAction(id, h.id);
+    if (!r.ok) return setError(r.message);
+    setOpen(false);
+    toast({ tone: "success", title: `${name} attached to ${h.title}` });
+    router.refresh();
+  });
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQ(""); setFound(null); setError(undefined); } }}>
+      <IconButton label={`Attach ${name} to a transaction`} icon={<Link2 />} onClick={() => setOpen(true)} />
+      <DialogContent title="Attach to a transaction" description={name}>
+        <div className="flex flex-col gap-3">
+          <Field label="Find the transaction" help="A name, number, memo or amount, such as 42.18" error={error}>
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+          </Field>
+          <div aria-live="polite" aria-busy={searching} className="flex flex-col">
+            {q.trim().length < 2 ? <p className="text-muted">Type at least 2 characters.</p>
+              : found && found.hits.length === 0 ? <p className="text-muted">Nothing matches {`“${q.trim()}”`}.</p>
+              : found && (
+                <ul className="max-h-80 divide-y divide-border overflow-y-auto rounded-md border border-border">
+                  {found.hits.map((h) => (
+                    <li key={h.id}>
+                      <button type="button" disabled={saving} onClick={() => attach(h)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-sunken focus-visible:bg-surface-sunken focus-visible:outline-none disabled:opacity-60">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold" title={h.title}>{h.title}</span>
+                          <span className="block truncate text-xs text-muted">{[h.date && formatDate(h.date), h.detail].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        {h.cents != null && <Amount cents={h.cents} className="shrink-0" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            {found?.more && <p className="mt-2 text-xs text-muted">More match. Type more to narrow it down.</p>}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

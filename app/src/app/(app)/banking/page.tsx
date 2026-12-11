@@ -57,6 +57,11 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {connections.some((c) => c.provider === "square") && (
+        <p className="text-sm text-muted">
+          Square payouts are transfers to your bank, not income. <Link href="/banking/square-payouts" className="text-accent underline underline-offset-2">Match each payout to its deposit</Link>.
+        </p>
+      )}
       {trouble.length > 0 && (
         <Banner tone="warning" title={trouble.length === 1 ? `${trouble[0].institution_name} needs attention` : `${trouble.length} bank connections need attention`}
           action={<Link href="/banking/connections" className={buttonStyles({ variant: "secondary", size: "sm" })}>Bank connections</Link>}>

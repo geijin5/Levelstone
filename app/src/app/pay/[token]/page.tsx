@@ -117,6 +117,9 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
               ))}
             </TBody>
             <TFoot>
+              {(d.discount_cents > 0 || d.shipping_cents > 0) && <tr><Td className="sm:hidden">Subtotal</Td><Td colSpan={3} className="hidden sm:table-cell">Subtotal</Td><Td numeric><Amount cents={d.subtotal_cents} /></Td></tr>}
+              {d.discount_cents > 0 && <tr><Td className="sm:hidden">{d.discount_percent ? `Discount (${Number(d.discount_percent)}%)` : "Discount"}</Td><Td colSpan={3} className="hidden sm:table-cell">{d.discount_percent ? `Discount (${Number(d.discount_percent)}%)` : "Discount"}</Td><Td numeric><Amount cents={-d.discount_cents} /></Td></tr>}
+              {d.shipping_cents > 0 && <tr><Td className="sm:hidden">Shipping</Td><Td colSpan={3} className="hidden sm:table-cell">Shipping</Td><Td numeric><Amount cents={d.shipping_cents} /></Td></tr>}
               <tr><Td className="sm:hidden">Total</Td><Td colSpan={3} className="hidden sm:table-cell">Total</Td><Td numeric><Amount cents={d.total_cents} /></Td></tr>
               {d.paid_cents > 0 && <tr><Td className="sm:hidden">Paid or credited</Td><Td colSpan={3} className="hidden sm:table-cell">Paid or credited</Td><Td numeric><Amount cents={-d.paid_cents} /></Td></tr>}
               {d.paid_cents > 0 && <tr><Td className="sm:hidden">Balance</Td><Td colSpan={3} className="hidden sm:table-cell">Balance</Td><Td numeric><Amount cents={d.balance_cents} /></Td></tr>}

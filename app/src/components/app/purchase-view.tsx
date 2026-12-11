@@ -9,6 +9,7 @@ import { TxnActions } from "./txn-actions";
 import { LinkList, TYPE_LABEL } from "./txn-view";
 import { ApplyVendorCredit } from "./apply-vendor-credit";
 import { JobPicker } from "./job-picker";
+import { LocationPicker } from "./location-picker";
 import { Attachments } from "./attachments";
 import { ReconciledNotice } from "./reconciled-notice";
 
@@ -141,6 +142,7 @@ export async function PurchaseView({ id, expect, saved }: { id: string; expect: 
           <dl className="text-sm"><dt className="text-xs text-muted">Memo</dt><dd className="whitespace-pre-wrap wrap-anywhere">{t.private_note}</dd></dl>
         )}
 
+        {!voided && t.txn_type !== "purchase_order" && <LocationPicker transactionId={t.id} canWrite={canWrite} />}
         {!voided && t.txn_type !== "bill_payment" && <JobPicker transactionId={t.id} canWrite={canWrite} />}
         <Attachments transactionId={t.id} canWrite={canWrite && !voided} dropLabel="Drop a receipt or bill here, or browse" />
       </PageBody>

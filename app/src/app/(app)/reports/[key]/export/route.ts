@@ -6,7 +6,7 @@ import { toCsv } from "@/lib/reports/csv";
 export async function GET(req: Request, { params }: { params: Promise<{ key: string }> }) {
   const [{ db, company, today }, { key }] = await Promise.all([actionContext("read"), params]);
   const meta = reportMeta(key);
-  if (!meta?.built) return new Response("Not found", { status: 404 });
+  if (!meta?.built || meta.href) return new Response("Not found", { status: 404 });
   const q = Object.fromEntries(new URL(req.url).searchParams) as ReportQuery;
   const opts = resolveOptions(key, q, today, company.fiscal_year_start_month, company.accounting_method === "cash" ? "cash" : "accrual");
   const ran = await runReport(db, company, opts);

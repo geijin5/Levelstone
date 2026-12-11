@@ -4,7 +4,7 @@ import { APP_NAME } from "@/lib/brand";
 
 /** what a sales document PDF shows; built by the caller from the transaction (and the company) */
 export type DocPdf = {
-  kind: "Invoice" | "Sales receipt" | "Credit memo" | "Payment receipt" | "Statement" | "Purchase order";
+  kind: "Invoice" | "Estimate" | "Sales receipt" | "Credit memo" | "Payment receipt" | "Statement" | "Purchase order";
   number: string | null;
   company: { name: string; address: string[]; email?: string | null; phone?: string | null; logo?: { bytes: Uint8Array; mime: "image/png" | "image/jpeg" } | null };
   customer: { name: string; address: string[] };

@@ -609,6 +609,15 @@ async function appliedTo(tx: Queryable, id: string): Promise<string[]> {
   return r.rows.map((x) => x.to_transaction_id);
 }
 
+/** an invoice made from an estimate going away: the estimate is accepted again, ready to convert */
+async function reopenEstimates(tx: Queryable, id: string) {
+  await tx.query(
+    `update transactions set status = 'accepted' where status = 'closed' and voided_at is null
+        and id in (select to_transaction_id from transaction_links where from_transaction_id = $1 and link_type = 'estimate_to_invoice')`,
+    [id],
+  );
+}
+
 /** a deposit going away puts its payments back in Payments to deposit */
 async function releaseDeposit(tx: Queryable, id: string) {
   await tx.query(
@@ -632,7 +641,7 @@ async function refreshBalances(tx: Queryable, invoiceIds: string[]) {
   }
 }
 
-const VOIDABLE = new Set(["invoice", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit", "bill", "bill_payment", "expense", "check", "cc_charge", "cc_credit", "vendor_credit"]);
+const VOIDABLE = new Set(["invoice", "estimate", "payment", "journal_entry", "transfer", "sales_receipt", "credit_memo", "deposit", "bill", "bill_payment", "expense", "check", "cc_charge", "cc_credit", "vendor_credit"]);
 
 /**
  * Void keeps the document (number, customer, lines) for the record but takes every amount out of
@@ -652,6 +661,7 @@ export async function voidTransaction(db: DbWithTx, companyId: string, id: strin
       if (block) throw new UserError(block);
       const invoices = await appliedTo(tx, id);
       if (t.txn_type === "deposit") await releaseDeposit(tx, id);
+      await reopenEstimates(tx, id);
       await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]);
       await tx.query(`delete from transaction_links where from_transaction_id = $1`, [id]);
       await tx.query(
@@ -678,6 +688,7 @@ export async function deleteTransaction(db: DbWithTx, companyId: string, id: str
       if (block) throw new UserError(block);
       const invoices = await appliedTo(tx, id);
       if (t.txn_type === "deposit") await releaseDeposit(tx, id);
+      await reopenEstimates(tx, id);
       await tx.query(`delete from ledger_entries where transaction_id = $1`, [id]); // closing-date trigger checks each line
       await tx.query(`delete from transactions where id = $1`, [id]);
       await refreshBalances(tx, invoices);

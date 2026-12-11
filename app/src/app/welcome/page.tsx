@@ -20,7 +20,7 @@ const FIXES: { title: string; body: string; coming?: boolean }[] = [
   { title: "Free, with nothing to upgrade to.", body: "Every feature, for everyone, at no cost. No ads, no upgrade popups, and no cut of what your customers pay you." },
   { title: "Receipts that stay attached.", body: "Add files to any invoice, bill, expense, payment or journal entry. On invoices, bills and expenses you can add them while you’re still filling in the form." },
   { title: "A record you can follow.", body: "An audit log of every change, voids that keep the record, and a closing date with a password so last year stays put." },
-  { title: "Export everything in one download.", body: "Your books are yours. Take all of it, any time, in files any accountant can open.", coming: true },
+  { title: "Export everything in one download.", body: "Your books are yours. Take all of it, any time, in files any accountant can open." },
   { title: "A mileage log you control.", body: "Trips you add, at the rate you choose, nothing tracked in the background.", coming: true },
 ];
 
@@ -57,7 +57,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "Can my customers pay invoices by card?", a: "Yes. Set up your own Stripe account from Settings, and every invoice link gets a Pay button. The money goes to your Stripe account and on to your bank; Stripe charges its usual fee, and we take nothing. Each payment is recorded against its invoice for you." },
   { q: "Can my accountant get in?", a: "Yes, at no cost. The accountant role is built; inviting people from inside the app is coming before launch." },
   { q: "Is it really free?", a: "Yes. There’s no paid plan and no card needed. If that ever changed, we’d email you at least 30 days ahead, and nothing would be charged without your agreement." },
-  { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: download any report as CSV, or ask us for a full copy of your books. A one-click export is coming." },
+  { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: Settings → Export your books downloads all of it, attached files included, in one zip." },
   { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is planned." },
 ];
 

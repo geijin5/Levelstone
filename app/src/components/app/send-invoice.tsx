@@ -8,7 +8,7 @@ import { emailInvoice } from "@/app/(app)/sales/actions";
  * S21 send: who gets it, a subject and a note. The email carries a link to the customer view
  * and the PDF. Sending again makes a fresh link (the old one stops working).
  */
-export function SendInvoice({ id, defaultTo, subject, sentBefore, primary }: { id: string; defaultTo: string; subject: string; sentBefore: boolean; primary: boolean }) {
+export function SendInvoice({ id, defaultTo, subject, sentBefore, primary, noun = "invoice" }: { id: string; defaultTo: string; subject: string; sentBefore: boolean; primary: boolean; noun?: "invoice" | "estimate" }) {
   const toast = useToast();
   const [open, setOpen] = React.useState(false);
   const [to, setTo] = React.useState(defaultTo);
@@ -39,8 +39,8 @@ export function SendInvoice({ id, defaultTo, subject, sentBefore, primary }: { i
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          title="Email this invoice"
-          description={sentBefore ? "The customer gets a new link. The link in the earlier email stops working." : "The customer gets a link to view it online, with the PDF attached."}
+          title={`Email this ${noun}`}
+          description={sentBefore ? "The customer gets a new link. The link in the earlier email stops working." : noun === "estimate" ? "The customer gets a link to view it and accept or decline it online, with the PDF attached." : "The customer gets a link to view it online, with the PDF attached."}
           footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={send} loading={pending}>Send</Button></>}
         >
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); send(); }} noValidate>

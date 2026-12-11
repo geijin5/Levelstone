@@ -19,6 +19,7 @@ import { sendInvoice, sendPaymentReceipt, type ReceiptResult } from "@/lib/servi
 import { customerOpeningBalance, type OpeningInput } from "@/lib/services/opening-balances";
 import type { z } from "zod";
 import type { creditMemoInput, depositInput, invoiceUpdate, salesReceiptInput, sendInput } from "@/lib/services/sales";
+import { convertEstimate, createEstimate, setEstimateStatus, updateEstimate, type EstimateInput } from "@/lib/services/estimates";
 
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
@@ -231,6 +232,7 @@ export async function emailInvoice(id: string, input: z.input<typeof sendInput>)
     await hit(await getBaseDb(), LIMITS.invoiceEmailPerCompany(companyId));
     const r = await sendInvoice(db, companyId, id, input, { appUrl: appUrl(), today, replyTo: user.email });
     revalidatePath(`/sales/invoices/${id}`);
+    revalidatePath(`/sales/estimates/${id}`);
     return { ok: true, data: r };
   } catch (e) {
     return toResult(e);
@@ -312,4 +314,50 @@ export async function saveDepositEdit(id: string, input: z.input<typeof depositE
     return toResult(e);
   }
   redirect(`/sales/deposits/${id}?saved=1`);
+}
+
+// estimates (S23) --------------------------------------------------------------
+
+export async function saveEstimate(input: EstimateInput, then: "view" | "new", files: string[] = []): Promise<ActionResult> {
+  let id: string;
+  try {
+    const { db, companyId } = await ctx();
+    id = await createEstimate(db, companyId, input);
+    await linkFormFiles(db, companyId, files, id);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(then === "new" ? `/sales/estimates/new?saved=${id}` : `/sales/estimates/${id}?saved=1`);
+}
+
+export async function saveEstimateEdit(id: string, input: EstimateInput, version?: number | null): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await updateEstimate(db, companyId, id, input, version);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/estimates/${id}?saved=1`);
+}
+
+export async function markEstimate(id: string, status: "pending" | "accepted" | "rejected"): Promise<ActionResult> {
+  try {
+    const { db, companyId } = await ctx();
+    await setEstimateStatus(db, companyId, id, status);
+  } catch (e) {
+    return toResult(e);
+  }
+  revalidatePath(`/sales/estimates/${id}`);
+  return { ok: true };
+}
+
+export async function convertToInvoice(id: string): Promise<ActionResult> {
+  let invoiceId: string;
+  try {
+    const { db, companyId, today } = await ctx();
+    invoiceId = await convertEstimate(db, companyId, id, today);
+  } catch (e) {
+    return toResult(e);
+  }
+  redirect(`/sales/invoices/${invoiceId}?saved=1&from=estimate`);
 }

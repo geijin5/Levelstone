@@ -12,7 +12,17 @@ import type { z } from "zod";
 const money = (c: number | string | null) => (c == null ? "" : (Number(c) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 const day = (iso: string | null) => (iso ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : "");
 const qtyText = (q: string | null) => (q == null ? "" : String(Number(q)));
-const KIND: Record<string, DocPdf["kind"]> = { invoice: "Invoice", sales_receipt: "Sales receipt", credit_memo: "Credit memo" };
+const KIND: Record<string, DocPdf["kind"]> = { invoice: "Invoice", sales_receipt: "Sales receipt", credit_memo: "Credit memo", estimate: "Estimate" };
+
+/** Subtotal, Discount and Shipping above the total, when a document has a discount or shipping */
+export function adjustmentTotals(t: { subtotal_cents: number; discount_cents: number; discount_percent: string | null; shipping_cents: number }): { label: string; value: string }[] {
+  if (!t.discount_cents && !t.shipping_cents) return [];
+  return [
+    { label: "Subtotal", value: money(t.subtotal_cents) },
+    ...(t.discount_cents ? [{ label: t.discount_percent ? `Discount (${Number(t.discount_percent)}%)` : "Discount", value: money(-t.discount_cents) }] : []),
+    ...(t.shipping_cents ? [{ label: "Shipping", value: money(t.shipping_cents) }] : []),
+  ];
+}
 
 type CompanyBits = { name: string; address: Record<string, string>; email: string | null; phone: string | null; logo_path: string | null };
 async function companyBits(db: Queryable, companyId: string): Promise<CompanyBits> {
@@ -27,6 +37,10 @@ export async function docPdfData(db: Queryable, companyId: string, id: string, t
   if (!t || !KIND[t.txn_type]) return null;
   const co = await companyBits(db, companyId);
   const isInvoice = t.txn_type === "invoice";
+  const isEstimate = t.txn_type === "estimate";
+  const above = adjustmentTotals(t);
+  const paid = isInvoice && t.total_cents !== t.balance_cents ? money(t.total_cents - t.balance_cents) : null;
+  const balance = t.status === "draft" ? money(t.total_cents) : isInvoice || t.txn_type === "credit_memo" ? money(t.balance_cents) : null;
   return {
     kind: KIND[t.txn_type],
     number: t.doc_number,
@@ -37,10 +51,16 @@ export async function docPdfData(db: Queryable, companyId: string, id: string, t
     terms: isInvoice ? t.terms : null,
     lines: t.lines.map((l) => ({ description: [l.item, l.description].filter(Boolean).join(": "), qty: qtyText(l.qty), rate: money(l.rate_cents), amount: money(l.amount_cents) })),
     total: money(t.total_cents),
-    paid: isInvoice && t.total_cents !== t.balance_cents ? money(t.total_cents - t.balance_cents) : null,
-    balance: t.status === "draft" ? money(t.total_cents) : isInvoice || t.txn_type === "credit_memo" ? money(t.balance_cents) : null,
+    paid,
+    balance,
+    totals: above.length
+      ? [...above, { label: "Total", value: money(t.total_cents), strong: !balance }, ...(paid ? [{ label: "Paid", value: paid }] : []),
+         ...(balance ? [{ label: t.txn_type === "credit_memo" ? "Credit left" : "Balance due", value: balance, strong: true }] : [])]
+      : undefined,
+    facts: isEstimate && t.expires_on ? [["Expires", day(t.expires_on)]] : undefined,
+    partyLabel: isEstimate ? "Prepared for" : undefined,
     message: t.customer_memo,
-    status: t.status === "voided" ? "VOID" : t.status === "draft" ? "DRAFT" : isInvoice && t.balance_cents === 0 ? "PAID" : null,
+    status: t.status === "voided" ? "VOID" : t.status === "draft" ? "DRAFT" : isInvoice && t.balance_cents === 0 ? "PAID" : isEstimate && t.status === "accepted" ? "ACCEPTED" : null,
     style: await getDocStyle(db, companyId),
   };
 }
@@ -59,6 +79,9 @@ export async function publicPdfData(d: PublicDoc): Promise<DocPdf> {
     total: money(d.total_cents),
     paid: d.paid_cents ? money(d.paid_cents) : null,
     balance: money(d.balance_cents),
+    totals: adjustmentTotals(d).length
+      ? [...adjustmentTotals(d), { label: "Total", value: money(d.total_cents) }, ...(d.paid_cents ? [{ label: "Paid", value: money(d.paid_cents) }] : []), { label: "Balance due", value: money(d.balance_cents), strong: true }]
+      : undefined,
     message: d.customer_memo,
     status: d.voided ? "VOID" : d.balance_cents === 0 ? "PAID" : null,
   };
@@ -150,22 +173,26 @@ export async function sendInvoice(
 ): Promise<{ to: string[]; failed: string[] }> {
   const input = sendInput.parse(raw);
   const t = await getTransaction(db, companyId, id, opts.today);
-  if (!t || t.txn_type !== "invoice") throw new UserError("That invoice no longer exists");
-  if (t.status === "voided") throw new UserError("A void invoice can't be sent");
+  const est = t?.txn_type === "estimate";
+  if (!t || (t.txn_type !== "invoice" && !est)) throw new UserError("That invoice no longer exists");
+  const noun = est ? "Estimate" : "Invoice";
+  if (t.status === "voided") throw new UserError(`A void ${noun.toLowerCase()} can't be sent`);
   if (t.status === "draft") throw new UserError("Finish this draft before you send it. A draft isn't in your books yet, so there's nothing for the customer to pay.");
+  if (est && t.status === "closed") throw new UserError("This estimate is already an invoice. Send the invoice instead.");
   const token = newViewToken();
   const data = (await docPdfData(db, companyId, id, opts.today))!;
   const pdf = await renderDocPdf(data);
-  const link = `${opts.appUrl}/pay/${token}`;
+  const link = `${opts.appUrl}/${est ? "estimate" : "pay"}/${token}`;
   const msg = await db.query<{ id: string }>(
-    `insert into email_messages (company_id, transaction_id, kind, to_emails, subject, idempotency_key) values ($1,$2,'invoice',$3,$4,$5) returning id`,
-    [companyId, id, input.to, input.subject, `invoice:${id}:${Date.now()}`],
+    `insert into email_messages (company_id, transaction_id, kind, to_emails, subject, idempotency_key) values ($1,$2,$3,$4,$5,$6) returning id`,
+    [companyId, id, est ? "estimate" : "invoice", input.to, input.subject, `${est ? "estimate" : "invoice"}:${id}:${Date.now()}`],
   );
-  const text = `${input.message ? input.message + "\n\n" : ""}Invoice ${t.doc_number ?? ""} for ${data.total}${t.due_date ? `, due ${data.dueDate}` : ""}.\n\nView it online: ${link}\n\nThe PDF is attached.\n\n${data.company.name}`;
+  const when = est ? (t.expires_on ? `, good until ${day(t.expires_on)}` : "") : t.due_date ? `, due ${data.dueDate}` : "";
+  const text = `${input.message ? input.message + "\n\n" : ""}${noun} ${t.doc_number ?? ""} for ${data.total}${when}.\n\n${est ? "View it, and accept or decline it, online" : "View it online"}: ${link}\n\nThe PDF is attached.\n\n${data.company.name}`;
   // the logo travels inside the email as an inline image, so it shows without loading anything from the web
   const logo = data.company.logo;
   const logoImg = logo ? `<p><img src="cid:logo" alt="${escapeHtml(data.company.name)}" style="display:block;max-width:200px;max-height:64px;height:auto;border:0"></p>` : "";
-  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">${logoImg}${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>Invoice ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${t.due_date ? `, due ${data.dueDate}` : ""}.</p><p><a href="${link}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:${data.style?.accent ?? BRAND_COLORS.accent};color:${BRAND_COLORS.onAccent};text-decoration:none;font-weight:600">View the invoice</a></p><p style="color:${BRAND_COLORS.muted}">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
+  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">${logoImg}${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>${noun} ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${when}.</p><p><a href="${link}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:${data.style?.accent ?? BRAND_COLORS.accent};color:${BRAND_COLORS.onAccent};text-decoration:none;font-weight:600">${est ? "View and respond" : "View the invoice"}</a></p><p style="color:${BRAND_COLORS.muted}">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
   const attachments: Attachment[] = [{ name: pdfFileName(data), contentType: "application/pdf", content: pdf }];
   if (logo) attachments.push({ name: logo.mime === "image/png" ? "logo.png" : "logo.jpg", contentType: logo.mime, content: logo.bytes, contentId: "logo" });
   const transport = opts.transport ?? getTransport();
@@ -178,7 +205,7 @@ export async function sendInvoice(
     let ok = false;
     for (let attempt = 1; attempt <= backoff.length + 1 && !ok; attempt++) {
       try {
-        const r = await transport.send({ to, subject: input.subject, text, html, tag: "invoice", replyTo: opts.replyTo ?? undefined, fromName: `${data.company.name} via ${APP_NAME}`, attachments });
+        const r = await transport.send({ to, subject: input.subject, text, html, tag: est ? "estimate" : "invoice", replyTo: opts.replyTo ?? undefined, fromName: `${data.company.name} via ${APP_NAME}`, attachments });
         providerId ||= r.id;
         ok = true;
       } catch (e) {

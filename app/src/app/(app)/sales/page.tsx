@@ -20,7 +20,7 @@ const FILTERS = [
 ];
 const TYPES = [
   { key: "", label: "All types" }, { key: "invoice", label: "Invoices" }, { key: "payment", label: "Payments" },
-  { key: "sales_receipt", label: "Sales receipts" }, { key: "credit_memo", label: "Credit memos" },
+  { key: "sales_receipt", label: "Sales receipts" }, { key: "credit_memo", label: "Credit memos" }, { key: "estimate", label: "Estimates" },
 ];
 /** the current filters as a query string, with some changed */
 const qs = (sp: Record<string, string | undefined>, patch: Record<string, string | null>) => {
@@ -96,7 +96,7 @@ async function SalesList({ searchParams }: { searchParams: SP }) {
                   <Td className="num whitespace-nowrap">{r.due_date ? formatDate(r.due_date) : ""}</Td>
                   <Td numeric><Amount cents={r.balance_cents} tone={r.balance_cents ? "default" : "muted"} /></Td>
                   <Td numeric><Amount cents={r.total_cents} /></Td>
-                  <Td>{(() => { const st = docStatus({ txn_type: r.txn_type, status: r.status, is_overdue: r.is_overdue }); return <StatusPill status={st.status} label={st.label} />; })()}</Td>
+                  <Td>{(() => { const st = docStatus({ txn_type: r.txn_type, status: r.status, is_overdue: r.is_overdue, expires_on: r.expires_on }, today); return <StatusPill status={st.status} label={st.label} />; })()}</Td>
                 </Tr>
               ))}
             </TBody>

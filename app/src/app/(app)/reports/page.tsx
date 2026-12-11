@@ -18,7 +18,7 @@ export default function ReportsPage() {
             <h2 id={g.group} className="mb-3 text-sm font-semibold text-muted">{g.group}</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {g.items.map((r) => (
-                <Link key={r.key} href={`/reports/${r.key}`} className="group rounded-lg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none">
+                <Link key={r.key} href={r.href ?? `/reports/${r.key}`} className="group rounded-lg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none">
                   <Card className="h-full group-hover:border-border-strong">
                     <p className="font-semibold text-accent group-hover:underline">{r.title}</p>
                     <p className="mt-1 text-sm text-muted">{r.about}</p>

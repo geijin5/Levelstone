@@ -4,12 +4,12 @@ import { asUser, freshDb, makeUser } from "./helpers";
 import { createCompany } from "@/lib/services/company";
 import { connectSquare, syncSquare, squareTokensOf } from "@/lib/services/square-feed";
 import { disconnectBank, listConnections, staleConnections, syncConnection } from "@/lib/services/bank-connections";
-import { SquareError, type SquareApi, type SquarePayment, type SquarePayout, type SquareRefund } from "@/lib/banking/square";
+import { SquareError, type SquareApi, type SquarePayment, type SquarePayout, type SquarePayoutEntry, type SquareRefund } from "@/lib/banking/square";
 
 const usd = (amount: number) => ({ amount, currency: "USD" });
 
 function fakeSquare(merchantId = "M1") {
-  const data = { payments: [] as SquarePayment[], refunds: [] as SquareRefund[], payouts: [] as SquarePayout[] };
+  const data = { payments: [] as SquarePayment[], refunds: [] as SquareRefund[], payouts: [] as SquarePayout[], entries: {} as Record<string, SquarePayoutEntry[]> };
   const calls = { revoked: [] as string[], refreshed: 0, ranges: [] as string[] };
   const api: SquareApi & { data: typeof data; calls: typeof calls; failNext?: Error; expiresAt: string } = {
     data, calls, expiresAt: "2099-01-01T00:00:00Z",
@@ -23,11 +23,12 @@ function fakeSquare(merchantId = "M1") {
     async merchant() { return { id: merchantId, name: "Corner Cafe", currency: "USD" }; },
     async locations() {
       if (api.failNext) { const e = api.failNext; api.failNext = undefined; throw e; }
-      return ["L1"];
+      return [{ id: "L1", name: "Main street" }];
     },
     async payments(_t, _l, begin, end) { calls.ranges.push(`${begin}..${end}`); return data.payments; },
     async refunds() { return data.refunds; },
     async payouts() { return data.payouts; },
+    async payoutEntries(_t, id) { return data.entries[id] ?? []; },
   };
   return api;
 }

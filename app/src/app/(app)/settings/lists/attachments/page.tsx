@@ -8,7 +8,7 @@ import { EmptyState, Table, TBody, Td, Th, THead, Tr, formatDate } from "@/compo
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { TYPE_LABEL, txnHref } from "@/components/app/txn-view";
 import { fileSize } from "@/lib/util/file-size";
-import { DeleteAttachment, UploadUnlinked } from "./attachment-list-actions";
+import { AttachTo, DeleteAttachment, UploadUnlinked } from "./attachment-list-actions";
 
 export const metadata: Metadata = { title: "Attachments" };
 type SP = Promise<{ show?: string }>;
@@ -50,7 +50,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                   </Td>
                   <Td numeric className="hidden sm:table-cell">{fileSize(a.size_bytes)}</Td>
                   <Td className="num hidden whitespace-nowrap sm:table-cell">{formatDate(a.added_on)}</Td>
-                  <Td className="text-right">{canWrite && <DeleteAttachment id={a.id} name={a.file_name} linked={a.links.length} />}</Td>
+                  <Td className="text-right whitespace-nowrap">{canWrite && <>{a.links.length === 0 && <AttachTo id={a.id} name={a.file_name} />}<DeleteAttachment id={a.id} name={a.file_name} linked={a.links.length} /></>}</Td>
                 </Tr>
               ))}
             </TBody>

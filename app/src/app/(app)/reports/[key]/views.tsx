@@ -3,7 +3,7 @@ import { Amount, Table, TBody, Td, TFoot, Th, THead, Tr, cn, formatDate } from "
 import { TYPE_LABEL, txnHref } from "@/lib/util/txn-labels";
 import { BUCKETS, GL_LINE_LIMIT, type Aging, type GeneralLedger, type TrialBalance } from "@/lib/services/report-detail";
 import type { Report } from "@/lib/services/reports";
-import { drillHref, type Options } from "@/lib/reports/run";
+import { drillHref, type Compare, type Options } from "@/lib/reports/run";
 
 const link = "text-accent underline-offset-2 hover:underline";
 
@@ -173,6 +173,34 @@ export function AgingView({ aging, title, subtitle, detail }: { aging: Aging; ti
         </Table>
       </div>
       <p className="px-4 py-2 text-xs text-muted md:hidden">On a phone only the totals are shown. Turn your screen, or choose the Detail view, to see the ages.</p>
+    </Frame>
+  );
+}
+
+/** a statement with a column per location (or other split) and the total */
+export function CompareView({ compare, subtitle }: { compare: Compare; subtitle: string }) {
+  const empty = compare.rows.every((r) => r.kind !== "account");
+  return (
+    <Frame title={compare.title} subtitle={subtitle}>
+      {empty && <p className="px-4 pt-4 text-sm text-muted">No activity in this period.</p>}
+      <div className="overflow-x-auto">
+        <Table density="compact">
+          <caption className="sr-only">{compare.title}, {subtitle}</caption>
+          <THead>
+            <tr><Th><span className="sr-only">Account</span></Th>{compare.columns.map((c) => <Th key={c} numeric className="max-w-40 whitespace-normal">{c}</Th>)}</tr>
+          </THead>
+          <TBody>
+            {compare.rows.map((r, i) => (
+              <Tr key={i} className={cn(r.kind === "total" && "border-t border-border-strong", r.kind === "header" && "bg-surface")}>
+                <Td className={cn("min-w-48", r.kind !== "account" && "font-semibold")} style={{ paddingLeft: `calc(${r.depth} * 1.25rem + 0.75rem)` }}>{r.label}</Td>
+                {r.kind === "header"
+                  ? compare.columns.map((c) => <Td key={c} />)
+                  : r.cents.map((c, j) => <Td key={j} numeric className={cn(r.kind === "total" && "font-semibold", j === r.cents.length - 1 && "border-l border-border")}><Amount cents={c} /></Td>)}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      </div>
     </Frame>
   );
 }
