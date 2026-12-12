@@ -7,34 +7,34 @@ import home from "./home.png";
 
 /**
  * The landing page for signed-out visitors (launch/landing.md). src/proxy.ts rewrites "/" here when
- * there's no session cookie. Every claim is about what the app does today; what isn't built says
- * "Coming". No proof section until there are real users who agree to be quoted.
+ * there's no session cookie. Every claim is about what the app does today. No proof section until there are real users who agree to be quoted.
  */
 export const metadata: Metadata = {
   title: { absolute: `${APP_NAME}: bookkeeping that stays where you left it` },
-  description: "Invoices, bills, bank lines and reports for a small business. No ads, no upgrade popups, and nothing sent or changed unless you did it.",
+  description: "Invoices, bills, bank lines and reports for a small business. No ads, no upgrade popups, and nothing sent or changed unless you asked for it.",
 };
 
-const FIXES: { title: string; body: string; coming?: boolean }[] = [
-  { title: "Nothing happens without you.", body: "No automatic emails, reminders or changes to your books. Every save tells you what changed, and what didn’t." },
+const FIXES: { title: string; body: string }[] = [
+  { title: "Nothing happens without you.", body: "Reminders, rules and scheduled invoices stay off until you set them up. Every save tells you what changed, and what didn’t." },
   { title: "Free, with nothing to upgrade to.", body: "Every feature, for everyone, at no cost. No ads, no upgrade popups, and no cut of what your customers pay you." },
   { title: "Receipts that stay attached.", body: "Add files to any invoice, bill, expense, payment or journal entry. On invoices, bills and expenses you can add them while you’re still filling in the form." },
   { title: "A record you can follow.", body: "An audit log of every change, voids that keep the record, and a closing date with a password so last year stays put." },
   { title: "Export everything in one download.", body: "Your books are yours. Take all of it, any time, in files any accountant can open." },
-  { title: "A mileage log you control.", body: "Trips you add, at the rate you choose, nothing tracked in the background.", coming: true },
+  { title: "A mileage log you control.", body: "Trips you add, at the rate you choose, nothing tracked in the background." },
 ];
 
 const STEPS = [
-  { title: "Bring in your bank lines", body: "Upload a statement as CSV, OFX, QFX or .qbo, or connect Square. Each line waits for you, unless a rule you made files it." },
-  { title: "Send invoices, get paid by card", body: "Customers pay from the invoice link, into your own Stripe account, and the payment lands in your books. Nothing goes to a customer until you press Send." },
-  { title: "Reconcile and read your reports", body: "Profit and loss, balance sheet, aging and the ledger, on cash or accrual, exported to CSV." },
+  { title: "Create your books", body: "Sign up, then give your business’s name and the kind of work you do. You start with a list of accounts that suits it." },
+  { title: "Add your accounts", body: "One for each bank account and card, with its opening balance." },
+  { title: "Bring in your transactions", body: "Upload a statement as CSV, OFX, QFX or .qbo, or connect Square. Each line waits for you, unless a rule you made files it." },
+  { title: "Invoice and see where you stand", body: "Send invoices, record what you spend, and read your profit and loss any time. Home keeps a checklist until you’re up and running." },
 ];
 
 const PARITY = [
-  "Invoices with a PDF and a link your customer can open",
+  "Estimates, and invoices with a PDF and a link your customer can open",
   "Payments and bank deposits",
   "Bills, and paying several at once",
-  "Expenses, checks and card charges",
+  "Expenses, checks and card charges, with receipts from your phone’s camera",
   "Bank statement upload and a Square feed, with rules and matching",
   "Card payments on invoices, through your own Stripe account",
   "Reconciliation",
@@ -51,11 +51,11 @@ const INCLUDED = [
 ];
 
 const FAQ: { q: string; a: string }[] = [
-  { q: "Can I bring my books over from the software I use now?", a: "Bank statements, yes: CSV, OFX, QFX or .qbo. Customers, vendors, products and your chart of accounts go in by hand for now; a CSV import is coming. For older history, start from a date with opening balances for what customers and vendors owe." },
-  { q: "Is there a phone app?", a: "Not yet. Levelstone works in your phone’s browser and is laid out for a phone screen." },
+  { q: "Can I bring my books over from the software I use now?", a: "Bank statements, yes: CSV, OFX, QFX or .qbo. Customers, vendors and products too, from a CSV file. Your chart of accounts starts from a ready-made list you can change. For older history, start from a date with opening balances for what customers and vendors owe." },
+  { q: "Is there a phone app?", a: "Not in the app stores. Levelstone works in your phone’s browser, and you can add it to your home screen so it opens like an app." },
   { q: "Does it connect to my bank automatically?", a: "No. You download a statement from your bank’s website and upload it: CSV, OFX, QFX or .qbo, and lines you already have are skipped. Square is the exception: connect it once and your sales, fees and payouts come in by themselves. Everything waits for your review." },
   { q: "Can my customers pay invoices by card?", a: "Yes. Set up your own Stripe account from Settings, and every invoice link gets a Pay button. The money goes to your Stripe account and on to your bank; Stripe charges its usual fee, and we take nothing. Each payment is recorded against its invoice for you." },
-  { q: "Can my accountant get in?", a: "Yes, at no cost. The accountant role is built; inviting people from inside the app is coming before launch." },
+  { q: "Can my accountant get in?", a: "Yes, at no cost. Invite them by email from Settings → Users and choose the accountant role. They get their own login, and you can remove their access any time." },
   { q: "Is it really free?", a: "Yes. There’s no paid plan and no card needed. If that ever changed, we’d email you at least 30 days ahead, and nothing would be charged without your agreement." },
   { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: Settings → Export your books downloads all of it, attached files included, in one zip." },
   { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is planned." },
@@ -75,7 +75,7 @@ export default function Welcome() {
           </Link>
           <nav aria-label="Account" className="flex items-center gap-2">
             <Link href="/sign-in" className={buttonStyles({ variant: "ghost" })}>Sign in</Link>
-            <Link href="/sign-up" className={buttonStyles()}>Join the beta</Link>
+            <Link href="/sign-up" className={buttonStyles()}>Get started</Link>
           </nav>
         </div>
       </header>
@@ -86,10 +86,10 @@ export default function Welcome() {
           <div className="max-w-2xl">
             <h1 id="hero" className="text-display">Bookkeeping that stays where you left it.</h1>
             <p className="mt-4 text-lg text-muted">
-              Invoices, bills, bank lines and reports for a small business. No ads, no upgrade popups, and nothing sent or changed unless you did it.
+              Invoices, bills, bank lines and reports for a small business. No ads, no upgrade popups, and nothing sent or changed unless you asked for it.
             </p>
             <div className="mt-6 flex flex-col items-start gap-2">
-              <Link href="/sign-up" className={cta}>Join the free beta</Link>
+              <Link href="/sign-up" className={cta}>Get started free</Link>
               <p className="text-sm text-muted">Free. No card needed.</p>
             </div>
           </div>
@@ -117,8 +117,8 @@ export default function Welcome() {
 
         {/* 3. How it works */}
         <section aria-labelledby="how" className="mx-auto max-w-content-max px-4 py-12 sm:px-6">
-          <h2 id="how" className="text-xl">How it works</h2>
-          <ol className="mt-6 grid gap-6 md:grid-cols-3">
+          <h2 id="how" className="text-xl">How to get started</h2>
+          <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((s, i) => (
               <li key={s.title} className="rounded-lg border border-border p-5">
                 <span aria-hidden className="flex size-control-sm items-center justify-center rounded-pill bg-accent-subtle text-sm font-semibold text-accent">{i + 1}</span>
@@ -136,10 +136,7 @@ export default function Welcome() {
             <ul className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {FIXES.map((f) => (
                 <li key={f.title} className="rounded-lg border border-border bg-bg p-5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold">{f.title}</h3>
-                    {f.coming && <span className="rounded-pill bg-neutral-subtle px-2 text-xs font-semibold text-muted">Coming</span>}
-                  </div>
+                  <h3 className="text-base font-semibold">{f.title}</h3>
                   <p className="mt-2 text-sm text-muted">{f.body}</p>
                 </li>
               ))}
@@ -162,7 +159,7 @@ export default function Welcome() {
             </ul>
           </div>
           <p className="mt-4 text-sm text-muted">
-            No trial that runs out, no plan to upgrade to, no card needed. We’re in beta and keeping it small for now, so places are limited.
+            No trial that runs out, no plan to upgrade to, no card needed. Levelstone is still in beta, so new sign-ups may be limited or by invitation.
           </p>
         </section>
 
@@ -185,7 +182,7 @@ export default function Welcome() {
         <section aria-labelledby="last" className="mx-auto max-w-content-max px-4 py-16 text-center sm:px-6">
           <h2 id="last" className="text-xl">Your books, kept steady.</h2>
           <div className="mt-6 flex flex-col items-center gap-3">
-            <Link href="/sign-up" className={cta}>Join the free beta</Link>
+            <Link href="/sign-up" className={cta}>Get started free</Link>
             <p className="text-sm text-muted">Already have an account? <Link href="/sign-in" className="text-accent underline underline-offset-4">Sign in</Link></p>
           </div>
         </section>

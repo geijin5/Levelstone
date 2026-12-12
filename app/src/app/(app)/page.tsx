@@ -16,6 +16,7 @@ import { AlertTriangle, ArrowRight, Camera, Info, Server } from "lucide-react";
 import { serverSetupFor } from "@/lib/services/server-request";
 import { progress } from "@/lib/services/server-setup";
 import { Amount, cn, formatDate } from "@/components/ui";
+import { GetStartedCard } from "./get-started";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -158,7 +159,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }

@@ -9,7 +9,7 @@ test.describe("WL landing page", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Bookkeeping that stays where you left it." })).toBeVisible();
     await expect(page.getByRole("img", { name: /Home screen/ })).toBeVisible();
     await expectAccessible(page);
-    await page.getByRole("link", { name: "Join the free beta" }).first().click();
+    await page.getByRole("link", { name: "Get started free" }).first().click();
     await expect(page).toHaveURL(/\/sign-up$/);
   });
 
@@ -22,9 +22,9 @@ test.describe("WL landing page", () => {
     // no fake proof: nothing that reads like a count of customers, a rating or a quote
     const body = await page.locator("main").innerText();
     expect(body).not.toMatch(/trusted by|\d[\d,]*\+ (businesses|customers|users)|\d{1,3}(,\d{3})+ (businesses|customers|users)|★|rated \d/i);
-    // what isn't built yet says so
-    await expect(page.getByText("Export everything in one download.")).toBeVisible();
-    await expect(page.locator("li", { hasText: "Export everything in one download." }).getByText("Coming")).toBeVisible();
+    // everything it lists is built, and it says how to begin
+    expect(body).not.toMatch(/\bcoming\b/i);
+    await expect(page.getByRole("region", { name: "How to get started" }).getByRole("listitem")).toHaveCount(4);
   });
 
   test("WL-3 FAQ answers open from the keyboard", async ({ page }) => {

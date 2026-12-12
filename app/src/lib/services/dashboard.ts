@@ -28,7 +28,9 @@ export async function homeTodos(db: Queryable, companyId: string, today: string,
         where company_id = $1 and txn_type = 'invoice' and voided_at is null and status <> 'draft' and balance_cents > 0 and due_date < $2`, [companyId, today]),
     lowStock(db, companyId),
     inboxCount(db, companyId),
-    db.query<{ closing_date: string | null }>(`select closing_date::text as closing_date from companies where id = $1`, [companyId]),
+    db.query<{ closing_date: string | null; used: boolean }>(
+      `select closing_date::text as closing_date, exists (select 1 from transactions t where t.company_id = companies.id and t.txn_date <= $2::date and t.voided_at is null and t.status <> 'draft') as used
+         from companies where id = $1`, [companyId, lastMonthEnd]),
     db.query<{ n: number }>(`select count(*)::int as n from bank_feed_txns where company_id = $1 and status = 'for_review'`, [companyId]),
   ]);
   const money = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -39,7 +41,8 @@ export async function homeTodos(db: Queryable, companyId: string, today: string,
   if (inbox) todos.push({ key: "inbox", tone: "info", text: `${n(inbox, "emailed bill or receipt", "emailed bills and receipts")} to add`, href: "/expenses/inbox" });
   if (low.length) todos.push({ key: "low", tone: "warning", text: low.length === 1 ? `${low[0].name} is running low` : `${low.length} products are running low`, href: opts.canWrite ? "/expenses/purchase-orders/new?low=1" : "/sales/products" });
   const closed = closing.rows[0]?.closing_date;
-  if (!closed || closed < lastMonthEnd) {
+  // brand-new books have no month to close yet
+  if (closing.rows[0]?.used && (!closed || closed < lastMonthEnd)) {
     const name = new Date(`${lastMonthEnd}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
     todos.push({ key: "close", tone: "info", text: `${name} isn’t closed yet`, href: `/accounting/close?month=${lastMonthEnd.slice(0, 7)}` });
   }

@@ -8,7 +8,7 @@ test.describe("F11 reports", () => {
   test("F11-H1 P&L this fiscal year shows income; balance sheet balances", async ({ page }) => {
     await page.goto("/reports");
     await expectAccessible(page);
-    await page.getByRole("link", { name: /Profit and loss/ }).click();
+    await page.getByRole("link", { name: /^Profit and loss Income minus/ }).click();
     await expect(page.getByRole("cell", { name: /Service income/ })).toBeVisible();
     await expectAccessible(page);
     await page.goto("/reports/balance-sheet");
