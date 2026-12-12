@@ -148,7 +148,8 @@ note "Docker works"
 
 # --- 6. Levelstone ---------------------------------------------------------------------------
 bold "6. Downloading Levelstone"
-in_ct "git clone -q --depth 1 -b '$BRANCH' '$REPO' /opt/levelstone"
+# the whole history, not --depth 1: a partial copy can refuse a later "git pull"
+in_ct "git clone -q -b '$BRANCH' '$REPO' /opt/levelstone"
 in_ct 'cd /opt/levelstone/app/deploy && chmod +x scripts/*.sh && ./scripts/make-secrets.sh >/dev/null'
 SETTINGS=$(mktemp)
 {

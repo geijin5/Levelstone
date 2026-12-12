@@ -351,6 +351,10 @@ cd /opt/levelstone && git pull
 cd app/deploy && docker compose up -d --build  # database updates run automatically at start
 ```
 
+If `git pull` says `Not possible to fast-forward` or `divergent branches`, the server was set up by an
+older installer that downloaded only part of the history. Run `git fetch --unshallow origin` once, then
+`git pull --ff-only`.
+
 ---
 
 ## Part 10. The clean-up script (for big fixes)
