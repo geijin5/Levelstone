@@ -10,6 +10,8 @@ import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-heade
 import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { SettingsForm } from "./settings-form";
 import { serverSetupFor } from "@/lib/services/server-request";
+import { getStarted } from "@/lib/services/get-started";
+import { ShowGetStarted } from "../get-started-hide";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -22,10 +24,11 @@ async function Loaded() {
 }
 
 async function AuditLink() {
-  const { company, user } = await appContext();
-  const server = await serverSetupFor(user);
+  const { db, company, user } = await appContext();
+  const [server, start] = await Promise.all([serverSetupFor(user), can(company.role, "manage_company") ? getStarted(db, company.id) : null]);
   return (
     <>
+      {start?.hidden && <ShowGetStarted />}
       {server && <Link href="/settings/server" className={buttonStyles({ variant: "secondary" })}>Server setup</Link>}
       <Link href="/settings/invoice-style" className={buttonStyles({ variant: "secondary" })}>Invoice style</Link>
       <Link href="/settings/users" className={buttonStyles({ variant: "secondary" })}>Users</Link>

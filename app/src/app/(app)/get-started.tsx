@@ -36,7 +36,7 @@ export async function GetStartedCard() {
   const { db, company } = await appContext();
   if (!can(company.role, "write")) return null;
   const start = await getStarted(db, company.id);
-  if (!start) return null;
+  if (!start || start.hidden) return null;
   const next = start.steps.find((s) => !s.done)?.key;
   const admin = can(company.role, "manage_company");
   const also: Go[] = [

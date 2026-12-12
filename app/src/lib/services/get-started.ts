@@ -7,11 +7,11 @@ import { UserError } from "./lists";
  * so it ticks itself off however the work was done; only "hidden" is stored (companies.settings).
  */
 export type StartKey = "accounts" | "lines" | "review" | "sale";
-export type GetStarted = { steps: { key: StartKey; done: boolean }[]; done: number; total: number };
+export type GetStarted = { steps: { key: StartKey; done: boolean }[]; done: number; total: number; hidden: boolean };
 
 const STARTER_BANKS = STARTER_ACCOUNTS.filter((a) => a.type === "bank" || a.type === "credit_card").map((a) => a.name);
 
-/** what's left, or null once every step is done or an admin hid the list */
+/** what's left (and whether an admin hid the list), or null once every step is done */
 export async function getStarted(db: Queryable, companyId: string): Promise<GetStarted | null> {
   const r = (await db.query<{ hidden: boolean; accounts: boolean; lines: boolean; review: boolean; sale: boolean }>(
     `select coalesce((c.settings->>'get_started_hidden')::boolean, false) as hidden,
@@ -28,14 +28,14 @@ export async function getStarted(db: Queryable, companyId: string): Promise<GetS
        from companies c where c.id = $1`,
     [companyId, STARTER_BANKS],
   )).rows[0];
-  if (!r || r.hidden) return null;
+  if (!r) return null;
   const steps = (["accounts", "lines", "review", "sale"] as const).map((key) => ({ key, done: r[key] }));
   const done = steps.filter((s) => s.done).length;
-  return done === steps.length ? null : { steps, done, total: steps.length };
+  return done === steps.length ? null : { steps, done, total: steps.length, hidden: r.hidden };
 }
 
-/** admins only (RLS on companies) */
-export async function hideGetStarted(db: Pick<Db, "query">, companyId: string): Promise<void> {
-  const r = await db.query(`update companies set settings = settings || '{"get_started_hidden": true}'::jsonb where id = $1 returning id`, [companyId]);
-  if (!r.rows.length) throw new UserError("Only an admin can hide this list.");
+/** off Home, or back on it. Admins only (RLS on companies) */
+export async function setGetStartedHidden(db: Pick<Db, "query">, companyId: string, hidden: boolean): Promise<void> {
+  const r = await db.query(`update companies set settings = settings || jsonb_build_object('get_started_hidden', $2::boolean) where id = $1 returning id`, [companyId, hidden]);
+  if (!r.rows.length) throw new UserError("Only an admin can hide this list or bring it back.");
 }

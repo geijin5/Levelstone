@@ -6,7 +6,7 @@ import { createContact } from "@/lib/services/lists";
 import { createInvoice } from "@/lib/services/transactions";
 import { saveItem } from "@/lib/services/sales";
 import { homeTodos, topCustomers } from "@/lib/services/dashboard";
-import { getStarted, hideGetStarted } from "@/lib/services/get-started";
+import { getStarted, setGetStartedHidden } from "@/lib/services/get-started";
 import { createAccount } from "@/lib/services/accounting";
 import { addFromFeed, importStatement, listFeed } from "@/lib/services/banking";
 import { guessMapping, parseCsv } from "@/lib/banking/parse";
@@ -77,13 +77,15 @@ describe("new books", () => {
     expect(await doneKeys(c)).toEqual(["accounts", "lines", "sale"]);
   });
 
-  it("let an admin hide the checklist, and nobody else", async () => {
+  it("let an admin hide the checklist and bring it back, and nobody else", async () => {
     const c = await fresh("Hide It");
     const staffId = await makeUser(base);
     await base.query(`insert into company_members (company_id, user_id, role) values ($1,$2,'standard')`, [c, staffId]);
-    await expect(hideGetStarted(asUser(base, staffId), c)).rejects.toThrow(/Only an admin/);
-    expect(await getStarted(me, c)).not.toBeNull();
-    await hideGetStarted(me, c);
-    expect(await getStarted(me, c)).toBeNull();
+    await expect(setGetStartedHidden(asUser(base, staffId), c, true)).rejects.toThrow(/Only an admin/);
+    expect(await getStarted(me, c)).toMatchObject({ hidden: false });
+    await setGetStartedHidden(me, c, true);
+    expect(await getStarted(me, c)).toMatchObject({ hidden: true, done: 0 });
+    await setGetStartedHidden(me, c, false);
+    expect(await getStarted(me, c)).toMatchObject({ hidden: false, done: 0 });
   });
 });

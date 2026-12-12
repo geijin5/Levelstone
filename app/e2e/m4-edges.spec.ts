@@ -66,7 +66,7 @@ test.describe("F08 enter a bill and pay it", () => {
     await page.goto("/expenses/pay-bills");
     await tick(page, na).check();
     await tick(page, nb).check();
-    const start = String(700000 + Math.floor(Math.random() * 99999));
+    const start = String(700000 + Math.floor(Math.random() * 999) * 100 + Math.floor(Math.random() * 99)); // never ends in 99: the next number shares its first four digits
     await label(page, "First check no.").fill(start);
     await page.getByRole("button", { name: "Save payments" }).click();
     await page.waitForURL(/\/expenses\?type=bill_payment&paid=2/);
