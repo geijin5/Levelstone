@@ -36,7 +36,7 @@ The installer asks for its token.
    Under **Additional application settings → HTTP Settings**, set **HTTP Host Header** to
    `books.yourdomain.com`.
 4. For your domain, set **Always Use HTTPS: On**, **Email Address Obfuscation: Off**,
-   **Rocket Loader: Off**, and **Bot Fight Mode: Off** if you'll use Stripe, Square or Plaid (it
+   **Rocket Loader: Off**, and **Bot Fight Mode: Off** if you'll use Stripe or email-in (it
    blocks their webhooks).
 
 ### 1.2 Run the installer
@@ -170,14 +170,14 @@ and the business is recorded as *Owner investment* (in) or *Owner draws* (out); 
 
 ## Part 5. Get your transactions in
 
-There are three ways. Use whichever each account supports; you can mix them.
+There are two ways. Use whichever each account supports; you can mix them.
 
 ### 5.1 Square: connect it directly
 
 Needs `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET` in `.env` (see
 [SELF-HOSTING.md, step 7](app/deploy/SELF-HOSTING.md#7-optional-extras)).
 
-1. **Banking → Bank connections → Connect Square**, sign in on Square's page.
+1. **Banking → Square connection → Connect Square**, sign in on Square's page.
 2. Choose the **`Square`** account from Part 4 as where it goes.
 3. Every card sale, Square fee and refund comes in to review, and updates daily (or press
    **Refresh**).
@@ -197,12 +197,6 @@ has those sales; a file of the same sales doubles them.
 
 Upload the same file again later and only the new lines come in; ones already imported are skipped.
 Overlapping date ranges are fine.
-
-### 5.3 Connect a bank through Plaid
-
-Needs the `PLAID_*` settings and a Plaid account. **Banking → Bank connections → Connect a bank**,
-sign in to your bank in Plaid's window, and pick which of its accounts goes to which account in your
-books. New lines arrive daily.
 
 ---
 

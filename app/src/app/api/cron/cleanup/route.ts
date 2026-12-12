@@ -2,8 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { getBaseDb } from "@/lib/db/client";
 import { cleanupAuth } from "@/lib/auth/service";
 import { sweepPendingUploads } from "@/lib/services/attachments";
-import { plaidConfigured } from "@/lib/banking/plaid";
-import { staleConnections, syncConnection } from "@/lib/services/bank-connections";
+import { staleConnections } from "@/lib/services/bank-connections";
+import { syncSquare } from "@/lib/services/square-feed";
 import { squareConfigured } from "@/lib/banking/square";
 import { runYearEnd } from "@/lib/services/year-end";
 import { runOverdueReminders } from "@/lib/services/reminders";
@@ -17,7 +17,7 @@ import { setStatus } from "@/lib/services/server-setup";
 /**
  * Daily housekeeping (vercel.json cron): expired sessions and links, old rate-limit windows,
  * processed webhook events older than 90 days, uploads started a day ago and never finished, and a
- * sync of any bank connection Plaid's webhooks haven't woken in 12 hours (the fallback), and the
+ * sync of any Square connection not synced in the last 12 hours, and the
  * year-end emails that are due (a review reminder a month before, the tax worksheet two days after),
  * overdue invoice reminders to customers, the quarterly estimated tax reminder, the weekly summary on Mondays, and recurring
  * transactions whose date has come.
@@ -32,16 +32,15 @@ export async function GET(req: Request) {
   const base = await getBaseDb();
   const cleaned = { ...(await cleanupAuth(base)), pendingUploads: await sweepPendingUploads(base) };
   let bankSyncs = 0, bankFailures = 0;
-  const feeds = [...(plaidConfigured() ? ["plaid"] : []), ...(squareConfigured() ? ["square"] : [])];
-  if (feeds.length) {
-    for (const id of await staleConnections(base, feeds)) {
+  if (squareConfigured()) {
+    for (const id of await staleConnections(base)) {
       try {
-        const r = await syncConnection(base, id);
+        const r = await syncSquare(base, id);
         if ("added" in r) bankSyncs++;
         else if (r.skipped === "error") bankFailures++;
       } catch (e) {
         bankFailures++;
-        console.error(`daily bank sync failed: ${(e as Error).message}`);
+        console.error(`daily Square sync failed: ${(e as Error).message}`);
       }
     }
   }

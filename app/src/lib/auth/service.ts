@@ -9,10 +9,8 @@ import { hashToken, looksLikeToken, newToken } from "./tokens";
 import { hit, LIMITS } from "./rate-limit";
 import { IDLE_CHOICES, IDLE_GRACE_SECONDS, IDLE_TOUCH_SECONDS } from "./idle";
 import { removeFile } from "@/lib/storage/files";
-import { plaid, type PlaidApi } from "@/lib/banking/plaid";
-import { tokensOf } from "@/lib/services/bank-connections";
 import { squareTokensOf } from "@/lib/services/square-feed";
-import { square } from "@/lib/banking/square";
+import { square, type SquareApi } from "@/lib/banking/square";
 
 /**
  * Accounts and sessions. Every function takes the owner connection (these tables have no RLS
@@ -292,7 +290,7 @@ export async function deletionPlan(db: Queryable, userId: string): Promise<Delet
  * their audit trail and closed periods); shared books stay with the other members.
  * Refuses if the user is the last admin of a shared company.
  */
-export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: string, bank: Pick<PlaidApi, "removeItem"> = plaid): Promise<void> {
+export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: string, squareApi: Pick<SquareApi, "revoke"> = square): Promise<void> {
   await hit(ctx.db, LIMITS.passwordCheckPerUser(user.id));
   const row = (await ctx.db.query<{ password_hash: string | null }>(`select password_hash from app_auth.users where id = $1`, [user.id])).rows[0];
   if (!(await verifyPassword(password, row?.password_hash))) throw new UserError("That password isn't right", "password");
@@ -301,7 +299,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
     throw new UserError(`You're the only admin of ${plan.blocked.map((c) => c.name).join(", ")}. Make someone else an admin there first.`);
   }
   let files: string[] = [];
-  let bankTokens: string[] = [], squareTokens: string[] = [];
+  let squareTokens: string[] = [];
   await ctx.db.transaction(async (tx) => {
     // the uploaded files live outside the database, so the cascade can't reach them: note their
     // paths in this same snapshot, and remove them once the rows are gone for good (BUG-036)
@@ -311,8 +309,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
          union all select logo_path from companies where id = any($1::uuid[]) and logo_path is not null`,
         [plan.erase.map((c) => c.id)],
       )).rows.map((r) => r.storage_path);
-      // the same for bank connections: Plaid keeps reading the bank until the item is removed there
-      bankTokens = await tokensOf(tx, plan.erase.map((c) => c.id));
+      // the same for Square: our access lasts until it's given back there
       squareTokens = await squareTokensOf(tx, plan.erase.map((c) => c.id));
     }
     for (const c of plan.erase) {
@@ -330,9 +327,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
   });
   const failed = (await Promise.all(files.map((f) => removeFile(f).then(() => 0, () => 1)))).reduce<number>((n, x) => n + x, 0);
   if (failed) console.error(`account deletion: ${failed} of ${files.length} files could not be removed from storage`);
-  const unlinked = (await Promise.all(bankTokens.map((t) => bank.removeItem(t).then(() => 0, () => 1)))).reduce<number>((n, x) => n + x, 0);
-  if (unlinked) console.error(`account deletion: ${unlinked} of ${bankTokens.length} bank connections could not be removed at Plaid`);
-  await Promise.all(squareTokens.map((t) => square.revoke(t).catch(() => console.error("account deletion: a Square connection could not be revoked"))));
+  await Promise.all(squareTokens.map((t) => squareApi.revoke(t).catch(() => console.error("account deletion: a Square connection could not be revoked"))));
   await sendAuthEmail(ctx.db, { userId: null, to: user.email, template: "account_deleted", vars: {} }, ctx.transport).catch(() => {});
 }
 

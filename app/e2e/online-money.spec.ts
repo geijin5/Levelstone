@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test, expect, expectAccessible, expectNoSideScroll } from "./fixtures";
 
-// Card payments and bank connections when they're switched on (OM-*). The main e2e server has no
-// Stripe or Plaid keys, so this spec starts its own with placeholder keys and books that already
-// have a Stripe account and a bank connection. Nothing here calls Stripe or Plaid: the steps that
-// would (opening Checkout or Plaid Link) are covered by unit tests with fakes.
+// Card payments and the Square connection when they're switched on (OM-*). The main e2e server has no
+// Stripe or Square keys, so this spec starts its own with placeholder keys and books that already
+// have a Stripe account and a Square connection. Nothing here calls Stripe or Square: the steps that
+// would (opening Checkout or Square's sign-in) are covered by unit tests with fakes.
 
 const PORT = 3530;
 const BASE = `http://localhost:${PORT}`;
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
     env: {
       ...env, APP_URL: BASE, EMAIL_TRANSPORT: "outbox", OUTBOX_DIR: path.join(dir, "outbox"),
       // placeholders: present so the features are on, never valid, never used to call out
-      STRIPE_SECRET_KEY: "sk_test_e2e_placeholder_not_a_key", PLAID_CLIENT_ID: "e2e-placeholder", PLAID_SECRET: "e2e-placeholder", PLAID_ENV: "sandbox",
+      STRIPE_SECRET_KEY: "sk_test_e2e_placeholder_not_a_key", SQUARE_APPLICATION_ID: "e2e-placeholder", SQUARE_APPLICATION_SECRET: "e2e-placeholder", SQUARE_ENV: "sandbox",
     },
     stdio: "ignore",
   });
@@ -101,18 +101,18 @@ test("OM-3 the admin sees card payments on, and turning the Pay button off remov
   await expect(page.getByText("Pay button on").first()).toBeVisible();
 });
 
-test("OM-4 a bank that needs signing in again is flagged in Banking, and its connection says what to do", async ({ page }) => {
+test("OM-4 a Square account that needs signing in again is flagged in Banking, and its connection says what to do", async ({ page }) => {
   await signIn(page);
   await page.goto(`${BASE}/banking`);
-  await expect(page.getByRole("main").getByText("Riverside Test Bank needs attention")).toBeVisible();
-  await page.getByRole("link", { name: "Bank connections" }).first().click();
+  await expect(page.getByRole("main").getByText("Square: Riverside needs attention")).toBeVisible();
+  await page.getByRole("link", { name: "Square connection" }).first().click();
   await expect(page).toHaveURL(/\/banking\/connections$/);
-  const bank = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Riverside Test Bank" }) });
+  const bank = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Square: Riverside" }) });
   await expect(bank.getByText("Needs you to sign in", { exact: true })).toBeVisible();
-  await expect(bank.getByRole("button", { name: "Sign in to Riverside Test Bank again" })).toBeVisible();
+  await expect(bank.getByRole("button", { name: "Sign in to Square: Riverside again" })).toBeVisible();
   await expect(bank.getByRole("link", { name: "Checking" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect another bank" })).toBeVisible();
-  await expect(page.getByRole("main").getByText(/your bank password never reaches us/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Square", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/You sign in on Square’s own page/)).toBeVisible();
   await expectAccessible(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoSideScroll(page);
@@ -121,14 +121,14 @@ test("OM-4 a bank that needs signing in again is flagged in Banking, and its con
 test("OM-5 disconnecting asks first, and Cancel leaves the connection alone", async ({ page }) => {
   await signIn(page);
   await page.goto(`${BASE}/banking/connections`);
-  await page.getByRole("button", { name: "Disconnect Riverside Test Bank" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Disconnect Riverside Test Bank?" });
+  await page.getByRole("button", { name: "Disconnect Square: Riverside" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Square: Riverside?" });
   await expect(dialog.getByText(/Every line already brought in stays/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused(); // destructive: Enter doesn't disconnect
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Riverside Test Bank" })).toBeVisible();
-  // disconnecting for real removes the item at Plaid: covered by unit tests with a fake Plaid
+  await expect(page.getByRole("heading", { name: "Square: Riverside" })).toBeVisible();
+  // disconnecting for real gives the access back at Square: covered by unit tests with a fake Square
 });
 
 test("OM-6 a refund from Stripe shows on its payment and on its own page, and can't be changed here", async ({ page }) => {
@@ -208,13 +208,4 @@ test("OM-10 after a lost dispute the invoice says so, and writing it off closes 
   await expect(main.getByText("Written off after a lost card dispute")).toBeVisible();
   await expect(main.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
   await expect(main.getByText("Bad debts").first()).toBeVisible();
-});
-
-test("OM-8 back from a bank's own sign-in with nothing to pick up, the page says so and offers a way back", async ({ page }) => {
-  await signIn(page);
-  await page.goto(`${BASE}/banking/connections/oauth?oauth_state_id=e2e-not-started-here`);
-  const main = page.getByRole("main");
-  await expect(main.getByText("This bank sign-in can’t be picked up here")).toBeVisible();
-  await main.getByRole("link", { name: "Start again" }).click();
-  await expect(page).toHaveURL(/\/banking\/connections$/);
 });

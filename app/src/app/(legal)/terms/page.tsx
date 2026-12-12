@@ -43,11 +43,11 @@ export default function TermsPage() {
         <li>If Stripe is down, or a payment is recorded late, the money is still in your Stripe account; check there before chasing a customer.</li>
       </ul>
 
-      <h2>Bank connections</h2>
+      <h2>Square connection and statements</h2>
       <ul>
-        <li>Connecting a bank is optional. It runs through Plaid: you sign in to your bank in Plaid’s window and agree to Plaid’s terms there. The connection reads accounts and transactions; it can’t move money.</li>
-        <li>Banks and Plaid sometimes send transactions late, twice, or not at all. Lines wait for your review before they reach your books; check them against your statements, especially before you reconcile or file anything.</li>
-        <li>You can disconnect a bank at any time from Bank connections. Lines already brought in stay.</li>
+        <li>Connecting Square is optional. You sign in on Square’s own page and agree to share read-only access. The connection reads your sales, fees, refunds and payouts; it can’t move money.</li>
+        <li>Square and bank statement files sometimes carry transactions late, twice, or not at all. Lines wait for your review before they reach your books; check them against your statements, especially before you reconcile or file anything.</li>
+        <li>You can disconnect Square at any time from Banking → Square connection. Lines already brought in stay.</li>
       </ul>
 
       <h2>It’s a tool, not advice</h2>

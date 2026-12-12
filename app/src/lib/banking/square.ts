@@ -1,7 +1,7 @@
 import { appUrl } from "@/lib/auth/session";
 
 /**
- * Square, straight from the business's own Square account (no Plaid). The person signs in on
+ * Square, straight from the business's own Square account. The person signs in on
  * Square's own page (OAuth) and approves read-only access; we keep the tokens encrypted and read
  * their card sales, Square's fees, refunds and payouts.
  *
@@ -9,7 +9,7 @@ import { appUrl } from "@/lib/auth/session";
  * OAuth. SQUARE_ENV = production | sandbox. The redirect URL to enter there is
  * <APP_URL>/api/square/callback.
  *
- * Plain fetch rather than Square's SDK, like Plaid: a handful of endpoints, easy to fake in tests.
+ * Plain fetch rather than Square's SDK: a handful of endpoints, easy to fake in tests.
  */
 
 const HOSTS: Record<string, string> = { production: "https://connect.squareup.com", sandbox: "https://connect.squareupsandbox.com" };

@@ -24,8 +24,8 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   const canWrite = can(company.role, "write");
   if (accounts.length === 0) {
     return (
-      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Connect your bank, or add the accounts your business banks with and upload a statement. Lines wait for your review, unless a rule you made adds them."
-        action={canWrite ? <div className="flex flex-wrap justify-center gap-2"><Link href="/banking/connections" className={buttonStyles()}>Connect a bank</Link><Link href="/accounting/accounts/new" className={buttonStyles({ variant: "secondary" })}>Add an account</Link></div> : undefined} />
+      <EmptyState icon={<Landmark />} title="No bank or card accounts yet" body="Add the accounts your business banks with, then upload a statement for each. Lines wait for your review, unless a rule you made adds them."
+        action={canWrite ? <div className="flex flex-wrap justify-center gap-2"><Link href="/accounting/accounts/new" className={buttonStyles()}>Add an account</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Connect Square</Link></div> : undefined} />
     );
   }
   const trouble = connections.filter((c) => c.status !== "ok");
@@ -57,15 +57,15 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {connections.some((c) => c.provider === "square") && (
+      {connections.length > 0 && (
         <p className="text-sm text-muted">
           Square payouts are transfers to your bank, not income. <Link href="/banking/square-payouts" className="text-accent underline underline-offset-2">Match each payout to its deposit</Link>.
         </p>
       )}
       {trouble.length > 0 && (
-        <Banner tone="warning" title={trouble.length === 1 ? `${trouble[0].institution_name} needs attention` : `${trouble.length} bank connections need attention`}
-          action={<Link href="/banking/connections" className={buttonStyles({ variant: "secondary", size: "sm" })}>Bank connections</Link>}>
-          New transactions aren’t coming in until it’s fixed. Usually you just need to sign in to the bank again.
+        <Banner tone="warning" title={trouble.length === 1 ? `${trouble[0].institution_name} needs attention` : `${trouble.length} Square connections need attention`}
+          action={<Link href="/banking/connections" className={buttonStyles({ variant: "secondary", size: "sm" })}>Square connection</Link>}>
+          New transactions aren’t coming in until it’s fixed. Usually you just need to sign in to Square again.
         </Banner>
       )}
       <ul aria-label="Accounts" className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
@@ -137,7 +137,7 @@ export default function BankingPage({ searchParams }: { searchParams: SP }) {
       <PageHeader
         title="Banking"
         description="Bring in your bank's transactions and file each one in your books"
-        actions={<><Link href="/banking/cleanup" className={buttonStyles({ variant: "secondary" })}>Clean up</Link><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Bank connections</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
+        actions={<><Link href="/banking/cleanup" className={buttonStyles({ variant: "secondary" })}>Clean up</Link><Link href="/banking/rules" className={buttonStyles({ variant: "secondary" })}>Rules</Link><Link href="/banking/connections" className={buttonStyles({ variant: "secondary" })}>Square connection</Link><Link href="/banking/upload" className={buttonStyles()}>Upload transactions</Link></>}
       />
       <PageBody><Suspense fallback={<TableSkeleton />}><Loaded searchParams={searchParams} /></Suspense></PageBody>
     </>

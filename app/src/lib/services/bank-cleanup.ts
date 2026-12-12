@@ -68,7 +68,7 @@ export type CleanLine = {
 async function loadAccountLines(db: Queryable, companyId: string, where: string, params: unknown[]): Promise<CleanLine[]> {
   const r = await db.query<CleanLine>(
     `select f.id, b.account_id, a.name as account_name, f.posted_date::text as posted_date, f.amount_cents, f.description, f.status, f.external_id, f.import_job_id,
-            case when j.id is not null then j.file_name when f.external_id like 'square:%' then 'Square feed' when f.external_id like 'plaid:%' then 'Bank feed' else 'Another source' end as source,
+            case when j.id is not null then j.file_name when f.external_id like 'square:%' then 'Square feed' else 'Another source' end as source,
             coalesce('file:' || f.import_job_id::text, split_part(f.external_id, ':', 1)) as source_key,
             coalesce(j.created_at, f.created_at)::text as imported_at,
             t.txn_type, f.resolved_transaction_id, f.resolution,

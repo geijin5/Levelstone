@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <ul>
         <li>We keep what you put in your books, so we can show it back to you. That’s the whole business.</li>
         <li>We don’t sell your data, show ads, or use advertising or cross-site tracking cookies.</li>
-        <li>Our only cookie keeps you signed in. Plaid’s bank window and Stripe’s payment page are run by those companies, under their own policies.</li>
+        <li>Our only cookie keeps you signed in. Square’s sign-in page and Stripe’s payment page are run by those companies, under their own policies.</li>
         <li>Deleting your account deletes the books only you could open, including your uploaded files, straight away.</li>
       </ul>
 
@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         <li><strong>Your sign-ins:</strong> a random token in a cookie on your device. On our side we keep a hash of it and the browser description your device sends (its user agent), to help spot misuse. A session ends after a period with no activity that you choose on your Account page (30 minutes unless you change it), after 30 days at most, when you sign out, or when you use “Sign out everywhere” on your Account page.</li>
         <li><strong>Your books:</strong> everything you enter, such as invoices, bills, bank lines and the chart of accounts, and the names, emails and addresses of your customers and vendors. Also the files you attach, and a log of who changed what, and when.</li>
         <li><strong>Bank statements you upload:</strong> the lines in them, saved as bank lines for you to review.</li>
-        <li><strong>Banks you connect:</strong> the accounts you chose to bring in (their names and last four digits), their balances, and their transactions. We also keep the access key Plaid gives us to read them, encrypted. You sign in to your bank in Plaid’s window: we never see or keep your bank password, and the connection can only read, never move money.</li>
+        <li><strong>Square, if you connect it:</strong> your business name and locations there, and your card sales, fees, refunds and payouts. We also keep the access keys Square gives us to read them, encrypted. You sign in on Square’s own page: we never see or keep your Square password, and the connection can only read, never move money.</li>
         <li><strong>Card payments, if you take them:</strong> the ID of your Stripe account, whether Stripe has switched it on, and for each payment its amount, status, Stripe’s fee, any refund or card dispute, plus the amounts of Stripe’s payouts to your bank and whether the bank accepted them. Card details go straight to Stripe and never reach us.</li>
         <li><strong>Emails we send:</strong> which kind of email went out and whether it was delivered. Invoice emails also keep the address they went to, as part of that invoice’s history.</li>
         <li><strong>Invoice links:</strong> when your customer first opens an invoice link, we note the time, so you can see it was opened. Nothing else about them is recorded.</li>
@@ -62,7 +62,7 @@ export default function PrivacyPage() {
           <tr><td>Postmark</td><td>delivers email</td><td>the address and contents of each email we send</td></tr>
           <tr><td>Stripe</td><td>takes card payments on your invoices, if you set them up, into a Stripe account that belongs to your business</td><td>your business name when you set it up; for each payment, the invoice number, the amount, and your customer’s email address so Stripe can send a receipt. We read back each payment’s fee, refunds, disputes and payouts to record them in your books. Stripe gets the rest of your business details and your customers’ card details directly, under its own privacy policy</td></tr>
           <tr><td>Anthropic</td><td>reads receipt photos to fill in the expense for you, if whoever runs this site has switched that on</td><td>the photo or PDF you add in Snap a receipt, and nothing else from your books</td></tr>
-          <tr><td>Plaid</td><td>connects to your bank, if you choose to</td><td>what you type into its window to sign in to your bank. It sends us the accounts and transactions you chose. Plaid’s own <a href="https://plaid.com/legal/#end-user-privacy-policy">End User Privacy Policy</a> covers what it collects</td></tr>
+          <tr><td>Square</td><td>sends us your Square sales and payouts, if you choose to connect it</td><td>our requests to read your Square account, and nothing from your books. You sign in on Square’s page, under its own privacy policy</td></tr>
         </tbody>
       </table>
       <p>We’ll update this list, and email you, before adding another service that receives your data.</p>
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li><strong>While your account exists,</strong> we keep your books, so they’re there when you come back.</li>
-        <li><strong>Delete your account</strong> (Account → Delete account) and every company only you could open is erased at once: its transactions, contacts, change log and attached files. Its bank connections are removed at Plaid too, so Plaid stops reading your bank. Your Stripe account belongs to your business and stays open; close it in Stripe if you want to. Books you share with others stay with them; you just leave. If you’re the only admin of shared books, you’ll be asked to make someone else an admin first.</li>
+        <li><strong>Delete your account</strong> (Account → Delete account) and every company only you could open is erased at once: its transactions, contacts, change log and attached files. If Square is connected, we give our access to it back too. Your Stripe account belongs to your business and stays open; close it in Stripe if you want to. Books you share with others stay with them; you just leave. If you’re the only admin of shared books, you’ll be asked to make someone else an admin first.</li>
         <li><strong>Backups:</strong> copies of deleted data remain in our database backups until those expire, within 30 days.</li>
         <li><strong>Short-lived records</strong> (sign-in links, reset links, sign-in attempt counters) are deleted by a daily cleanup once they expire.</li>
       </ul>

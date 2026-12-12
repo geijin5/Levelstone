@@ -272,7 +272,7 @@ await shoot(ctx, base, "S27-filtered", "/sales?type=invoice&status=open");
   });
 }
 await shoot(ctx, base, "stub", "/banking/receipts");
-// card payments and bank connections, as they look without Stripe or Plaid keys (the screenshot server has none)
+// card payments and the Square connection, as they look without Stripe or Square keys (the screenshot server has none)
 await shoot(ctx, base, "S06", "/banking/connections");
 await shoot(ctx, base, "S43-payments", "/settings/payments");
 await shoot(ctx, base, "account", "/account");

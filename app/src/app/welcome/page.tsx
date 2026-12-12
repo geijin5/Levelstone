@@ -25,7 +25,7 @@ const FIXES: { title: string; body: string; coming?: boolean }[] = [
 ];
 
 const STEPS = [
-  { title: "Bring in your bank lines", body: "Connect your bank, or upload a statement as CSV, OFX, QFX or .qbo. Each line waits for you, unless a rule you made files it." },
+  { title: "Bring in your bank lines", body: "Upload a statement as CSV, OFX, QFX or .qbo, or connect Square. Each line waits for you, unless a rule you made files it." },
   { title: "Send invoices, get paid by card", body: "Customers pay from the invoice link, into your own Stripe account, and the payment lands in your books. Nothing goes to a customer until you press Send." },
   { title: "Reconcile and read your reports", body: "Profit and loss, balance sheet, aging and the ledger, on cash or accrual, exported to CSV." },
 ];
@@ -35,7 +35,7 @@ const PARITY = [
   "Payments and bank deposits",
   "Bills, and paying several at once",
   "Expenses, checks and card charges",
-  "Bank connections, or statement upload, with rules and matching",
+  "Bank statement upload and a Square feed, with rules and matching",
   "Card payments on invoices, through your own Stripe account",
   "Reconciliation",
   "Journal entries",
@@ -46,14 +46,14 @@ const PARITY = [
 const INCLUDED = [
   "Every feature, with no limits on invoices or customers",
   "Your team and your accountant, each with their own login",
-  "Bank connections and statement upload",
+  "Bank statement upload and a Square connection",
   "Card payments on invoices: Stripe’s usual processing fee goes to Stripe, and we add nothing",
 ];
 
 const FAQ: { q: string; a: string }[] = [
   { q: "Can I bring my books over from the software I use now?", a: "Bank statements, yes: CSV, OFX, QFX or .qbo. Customers, vendors, products and your chart of accounts go in by hand for now; a CSV import is coming. For older history, start from a date with opening balances for what customers and vendors owe." },
   { q: "Is there a phone app?", a: "Not yet. Levelstone works in your phone’s browser and is laid out for a phone screen." },
-  { q: "Does it connect to my bank automatically?", a: "Yes, for most US banks and credit cards. You sign in to your bank in a window run by Plaid, so your bank password never reaches us, and the connection can only read. New transactions wait for your review. You can still upload statements instead." },
+  { q: "Does it connect to my bank automatically?", a: "No. You download a statement from your bank’s website and upload it: CSV, OFX, QFX or .qbo, and lines you already have are skipped. Square is the exception: connect it once and your sales, fees and payouts come in by themselves. Everything waits for your review." },
   { q: "Can my customers pay invoices by card?", a: "Yes. Set up your own Stripe account from Settings, and every invoice link gets a Pay button. The money goes to your Stripe account and on to your bank; Stripe charges its usual fee, and we take nothing. Each payment is recorded against its invoice for you." },
   { q: "Can my accountant get in?", a: "Yes, at no cost. The accountant role is built; inviting people from inside the app is coming before launch." },
   { q: "Is it really free?", a: "Yes. There’s no paid plan and no card needed. If that ever changed, we’d email you at least 30 days ahead, and nothing would be charged without your agreement." },

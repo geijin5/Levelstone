@@ -28,7 +28,7 @@ reconciliation, reports and taxes, in a web app you can host yourself on your ow
 - 1099 summary for contractors (tax IDs are encrypted)
 
 **Banking and accounting**
-- Bank feeds through Plaid, or CSV and statement uploads
+- Bank statement uploads (CSV, OFX, QFX, QBO), and a direct Square feed
 - A check that a statement belongs to the account you picked, before it's imported
 - Bank rules that categorize transactions automatically
 - Reconciliation, chart of accounts, journal entries and transfers
@@ -173,7 +173,7 @@ cd app/deploy && docker compose up -d --build                             # data
 | `POSTGRES_PASSWORD`, `CRON_SECRET`, `DATA_ENCRYPTION_KEY` | Secrets; `make-secrets.sh` fills them |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Your Cloudflare Tunnel |
 | `EMAIL_FROM`, `SMTP_URL` / `POSTMARK_SERVER_TOKEN` | Sending email |
-| `STRIPE_*`, `PLAID_*`, `SQUARE_*` | Optional: card payments on invoices, bank feeds, and a direct Square feed |
+| `STRIPE_*`, `SQUARE_*` | Optional: card payments on invoices, and a direct Square feed |
 | `ANTHROPIC_API_KEY` | Optional: read the total, date and vendor from receipt photos |
 | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | Optional: receipts by email (Postmark inbound) |
 | `COMPOSE_FILE`, `NAS_*` | Optional: copy backups to a NAS |
@@ -219,7 +219,7 @@ Settings for development and hosted use are in [app/.env.example](app/.env.examp
 - **PostgreSQL** in production and **PGlite** in development. SQL migrations in `app/db/migrations` run automatically at start. Row-level security keeps each business's books separate.
 - **Email:** Postmark or any SMTP server (Nodemailer).
 - **PDFs:** generated on the server with embedded fonts.
-- **Payments and banking:** Stripe Connect and Plaid, both optional.
+- **Payments and banking:** Stripe Connect and Square, both optional.
 - **Tests:** Vitest and Playwright, including WCAG accessibility checks with axe.
 
 ### Layout

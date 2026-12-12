@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { actionContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
-import { syncConnection } from "@/lib/services/bank-connections";
+import { syncSquare } from "@/lib/services/square-feed";
 import { toResult, type ActionResult } from "@/lib/actions/result";
 import {
   mapSquareLocation, rereadSquareHistory, saveLocation, setAccountLocation, setLocationActive, setTransactionLocation, tagAccountHistory,
@@ -81,7 +81,7 @@ export async function rereadSquareAction(connectionId: string): Promise<ActionRe
   try {
     const { db, companyId } = await actionContext("write");
     await rereadSquareHistory(db, companyId, connectionId);
-    const r = await syncConnection(await getBaseDb(), connectionId);
+    const r = await syncSquare(await getBaseDb(), connectionId);
     refreshAll();
     revalidatePath("/banking");
     return { ok: true, data: "skipped" in r ? { skipped: r.skipped } : {} };

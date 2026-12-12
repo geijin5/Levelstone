@@ -5,8 +5,7 @@ import { actionContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
 import { appUrl } from "@/lib/auth/session";
 import { squareConfigured } from "@/lib/banking/square";
-import { connectSquare, squareStart } from "@/lib/services/square-feed";
-import { syncConnection } from "@/lib/services/bank-connections";
+import { connectSquare, squareStart, syncSquare } from "@/lib/services/square-feed";
 import { SQUARE_COOKIE } from "@/lib/services/square-cookie";
 import { UserError } from "@/lib/services/lists";
 import { Forbidden } from "@/lib/auth/permissions";
@@ -54,7 +53,7 @@ export async function GET(req: Request) {
     return back("square_error", "failed");
   }
   after(async () => {
-    try { await syncConnection(base, id); } catch (e) { console.error(`square sync failed: ${(e as Error).message}`); }
+    try { await syncSquare(base, id); } catch (e) { console.error(`square sync failed: ${(e as Error).message}`); }
   });
   return back("square", start.data.connectionId ? "reconnected" : "connected");
 }

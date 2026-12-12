@@ -206,13 +206,8 @@ export function serverSteps(status: Awaited<ReturnType<typeof readStatus>>, req:
     how: [{ text: "Set STRIPE_SECRET_KEY. In Stripe, add a webhook to this address and put its signing secret in STRIPE_WEBHOOK_SECRET:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/webhooks/stripe` }, editEnv, apply],
   });
   steps.push({
-    key: "plaid", title: "Bank feeds (Plaid)", required: false, state: env.PLAID_CLIENT_ID && env.PLAID_SECRET ? "done" : "optional",
-    found: env.PLAID_CLIENT_ID ? `Set up (${env.PLAID_ENV || "sandbox"}).` : "Not set up. You can still import bank statements as CSV files.",
-    how: [{ text: "Set PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV, and in Plaid set the webhook to:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/webhooks/plaid` }, editEnv, apply],
-  });
-  steps.push({
     key: "square", title: "Square sales feed", required: false, state: env.SQUARE_APPLICATION_ID && env.SQUARE_APPLICATION_SECRET ? "done" : "optional",
-    found: env.SQUARE_APPLICATION_ID ? `Set up (${env.SQUARE_ENV || "production"}). Connect it in Banking, Connections.` : "Not set up. Connects your Square account directly, without Plaid.",
+    found: env.SQUARE_APPLICATION_ID ? `Set up (${env.SQUARE_ENV || "production"}). Connect it in Banking, Square connection.` : "Not set up. Brings in your Square sales, fees and payouts by themselves.",
     how: [{ text: "Create an application at developer.squareup.com, set SQUARE_APPLICATION_ID and SQUARE_APPLICATION_SECRET, and in its OAuth settings set the Redirect URL to:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/square/callback` }, editEnv, apply],
   });
   steps.push({

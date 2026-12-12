@@ -17,7 +17,7 @@ export const SCREENS: Screen[] = [
   { id: "S02", title: "Home", path: "/", purpose: "Cash, money owed to you and this month's profit at a glance", milestone: "M2", built: true },
   { id: "S04", title: "Search", path: "/search", purpose: "Find transactions, contacts and amounts", milestone: "M7", built: true },
   { id: "S05", title: "Bank transactions", path: "/banking", purpose: "Review, categorize and match imported bank lines", milestone: "M5", built: true },
-  { id: "S06", title: "Bank connections", path: "/banking/connections", purpose: "Link a bank through Plaid; refresh, reconnect or disconnect it", milestone: "M7", built: true },
+  { id: "S06", title: "Square connection", path: "/banking/connections", purpose: "Connect Square; refresh, reconnect or disconnect it", milestone: "M7", built: true },
   { id: "S07", title: "Upload bank transactions", path: "/banking/upload", purpose: "Import a CSV, QFX or OFX statement file", milestone: "M5", built: true },
   { id: "S08", title: "Bank rules", path: "/banking/rules", purpose: "Categorize repeat transactions automatically", milestone: "M5", built: true },
   { id: "S09", title: "Receipts", path: "/banking/receipts", purpose: "Uploaded and emailed receipts waiting for review", milestone: "M7" },

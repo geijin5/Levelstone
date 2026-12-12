@@ -43,7 +43,7 @@ export type BankAccountCard = {
   /** what the bank said on the last statement imported (OFX carries it) */
   bank_cents: number | null; bank_at: string | null;
   for_review: number; last_import: string | null;
-  /** fed by a bank connection (Plaid) rather than statement files */
+  /** fed by a connection (Square) rather than statement files */
   connected: boolean;
 };
 
@@ -422,7 +422,7 @@ async function duplicateOf(tx: Queryable, companyId: string, line: Line): Promis
   }
   if (/^square:(pay|fee|ref|reffee):/.test(line.external_id)) return null;
   const r = await tx.query<{ id: string; description: string; posted_date: string; source: string }>(
-    `select o.id, o.description, o.posted_date::text as posted_date, coalesce(j.file_name, case when o.external_id like 'plaid:%' then 'the bank feed' else 'another import' end) as source
+    `select o.id, o.description, o.posted_date::text as posted_date, coalesce(j.file_name, 'another import') as source
        from bank_feed_txns o left join import_jobs j on j.id = o.import_job_id
       where o.company_id = $1 and o.bank_account_id = $2 and o.id <> $3 and o.amount_cents = $4 and abs(o.posted_date - $5::date) <= 3
         and o.status in ('for_review','categorized') and o.import_job_id is distinct from $6::uuid

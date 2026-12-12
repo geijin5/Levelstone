@@ -2,10 +2,10 @@
  * For e2e/online-money.spec.ts: before its own server starts, give the seeded books (at PGLITE_DIR)
  *  - a Stripe account that can take payments, so invoices get a Pay button;
  *  - a known link token on one open invoice (OM_TOKEN);
- *  - a Plaid connection that needs signing in again, feeding Checking;
+ *  - a Square connection that needs signing in again, feeding Checking;
  *  - a card payment on another invoice with part of it refunded, then disputed (needs a response);
  *  - one Stripe payout, and one the bank sent back.
- * No call goes to Stripe or Plaid. Run with tsx.
+ * No call goes to Stripe or Square. Run with tsx.
  */
 import { createHash } from "node:crypto";
 import { openDb } from "../../src/lib/db/core";
@@ -23,12 +23,12 @@ async function main() {
   )).rows[0].id;
   await db.query(`update transactions set public_token_hash = $2 where id = $1`, [inv, createHash("sha256").update(process.env.OM_TOKEN!).digest("hex")]);
   const conn = (await db.query<{ id: string }>(
-    `insert into bank_connections (company_id, provider, institution_name, external_item_id, status, error_code) values ($1, 'plaid', 'Riverside Test Bank', 'item-e2e', 'needs_reauth', 'ITEM_LOGIN_REQUIRED') returning id`, [co],
+    `insert into bank_connections (company_id, provider, institution_name, external_item_id, status, error_code) values ($1, 'square', 'Square: Riverside', 'merchant-e2e', 'needs_reauth', 'UNAUTHORIZED') returning id`, [co],
   )).rows[0].id;
-  await db.query(`insert into bank_connection_secrets (connection_id, access_token_enc) values ($1, $2)`, [conn, encryptField("access-sandbox-e2e")]);
+  await db.query(`insert into bank_connection_secrets (connection_id, access_token_enc) values ($1, $2)`, [conn, encryptField(JSON.stringify({ access: "e2e-placeholder", refresh: null, expiresAt: null }))]);
   const checking = (await db.query<{ id: string }>(`select id from accounts where company_id = $1 and name = 'Checking'`, [co])).rows[0].id;
   await db.query(
-    `insert into bank_accounts (company_id, account_id, name, connection_id, external_account_id, mask) values ($1,$2,'Checking',$3,'pa-e2e','0001')
+    `insert into bank_accounts (company_id, account_id, name, connection_id, external_account_id, mask) values ($1,$2,'Checking',$3,'merchant-e2e',null)
      on conflict (account_id) do update set connection_id = excluded.connection_id, external_account_id = excluded.external_account_id, mask = excluded.mask`,
     [co, checking, conn],
   );

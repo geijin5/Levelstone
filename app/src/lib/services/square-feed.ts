@@ -7,7 +7,7 @@ import { suggestNewLines } from "./banking";
 import { UserError } from "./lists";
 
 /**
- * A Square account as a feed (provider 'square' in bank_connections), without Plaid.
+ * A Square account as a feed (provider 'square' in bank_connections).
  *
  * Square holds the money from card sales before paying it out, so the feed goes into its own
  * bank-type account in the books ("Square"), the way a payment processor's balance works:

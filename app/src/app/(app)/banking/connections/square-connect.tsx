@@ -2,7 +2,8 @@
 import * as React from "react";
 import { Banner, Button, DatePicker, Dialog, DialogContent, Field, Select } from "@/components/ui";
 import { startSquareAction } from "./actions";
-import type { BookAccount } from "./connect-bank";
+
+export type BookAccount = { id: string; name: string };
 
 const minus = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 
@@ -16,7 +17,6 @@ export function ConnectSquare({ accounts, today, variant = "secondary" }: { acco
   const [target, setTarget] = React.useState("new");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
-  const banks = accounts.filter((a) => a.type === "bank");
 
   const go = async () => {
     if (!start) { setError({ message: "Choose a start date", field: "startDate" }); return; }
@@ -46,7 +46,7 @@ export function ConnectSquare({ accounts, today, variant = "secondary" }: { acco
               <Field label="Where Square’s money goes in your books" error={error?.field === "target" ? error.message : undefined}>
                 <Select value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="new">New bank account: Square</option>
-                  {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  {accounts.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </Select>
               </Field>
               <Field label="Bring in Square activity from" help="Square sales you’ve already entered by hand? Start after them, so they aren’t brought in twice." error={error?.field === "startDate" ? error.message : undefined}>
