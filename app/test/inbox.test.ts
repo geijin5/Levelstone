@@ -55,6 +55,24 @@ describe("email in", () => {
     expect(await inboxCount(me, co)).toBe(1);
   });
 
+  it("can receive through a mailbox you already have, at you+<random>@", async () => {
+    process.env.INBOUND_EMAIL_MAILBOX = "Me@Shop.test";
+    process.env.INBOUND_EMAIL_DOMAIN = "in.example.test";
+    try {
+      expect((await inboundAddress(me, co)).address).toBe(`me+${local}@shop.test`);
+      const mail = { from: "a@b.test", subject: "Via Gmail", attachments: [] };
+      for (const [i, to] of [`me@shop.test`, `you+${local}@shop.test`, `me+${local}@other.test`, "me+@shop.test"].entries()) {
+        expect(await receiveEmail(base, { ...mail, to: [to], messageId: `g-${i}` })).toEqual({ status: "unknown_address" });
+      }
+      const r = await receiveEmail(base, { ...mail, to: [`me+${local}@shop.test`], messageId: "g-ok" });
+      expect(r.status).toBe("saved");
+      await setInboxStatus(me, co, r.itemId!, "dismissed");
+    } finally {
+      delete process.env.INBOUND_EMAIL_MAILBOX;
+      delete process.env.INBOUND_EMAIL_DOMAIN;
+    }
+  });
+
   it("becomes an expense with the file attached, once", async () => {
     const [item] = await listInbox(me, co);
     const r = await inboxToTransaction(me, co, item.id, { kind: "expense", vendorId: vendor, txnDate: "2026-11-28", paymentAccountId: await acct("Checking"), accountId: await acct("Office supplies"), amountCents: 8640 });

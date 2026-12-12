@@ -39,7 +39,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
               <CopyText value={addr.address} label="Bills address" />
             </div>
           ) : (
-            <p className="text-sm text-muted">Email in needs a mail service connected (INBOUND_EMAIL_DOMAIN and INBOUND_EMAIL_SECRET). Once it is, your private address will show here.</p>
+            <p className="text-sm text-muted">Email in needs a mail service connected (INBOUND_EMAIL_SECRET, and INBOUND_EMAIL_MAILBOX or INBOUND_EMAIL_DOMAIN). Once it is, your private address will show here.</p>
           )}
         </Card>
       )}

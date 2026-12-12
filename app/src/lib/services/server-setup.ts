@@ -211,11 +211,12 @@ export function serverSteps(status: Awaited<ReturnType<typeof readStatus>>, req:
     how: [{ text: "Create an application at developer.squareup.com, set SQUARE_APPLICATION_ID and SQUARE_APPLICATION_SECRET, and in its OAuth settings set the Redirect URL to:" }, { code: `${appUrl || "https://books.yourdomain.com"}/api/square/callback` }, editEnv, apply],
   });
   steps.push({
-    key: "inbound", title: "Email in (receipts by email)", required: false, state: env.INBOUND_EMAIL_DOMAIN && env.INBOUND_EMAIL_SECRET ? "done" : "optional",
-    found: env.INBOUND_EMAIL_DOMAIN ? `Receipts sent to @${env.INBOUND_EMAIL_DOMAIN} land in Expenses, Inbox.` : "Not set up. You can still upload receipts.",
-    how: [{ text: "Make a Postmark inbound server, point an MX record (e.g. for in.yourdomain.com) at it, and set its webhook to:" },
-      { code: `https://inbound:<INBOUND_EMAIL_SECRET>@${appHost ?? "books.yourdomain.com"}/api/webhooks/inbound-email` },
-      { text: "Then set INBOUND_EMAIL_DOMAIN." }, editEnv, apply],
+    key: "inbound", title: "Email in (receipts by email)", required: false, state: (env.INBOUND_EMAIL_MAILBOX || env.INBOUND_EMAIL_DOMAIN) && env.INBOUND_EMAIL_SECRET ? "done" : "optional",
+    found: env.INBOUND_EMAIL_MAILBOX ? `Receipts sent to your bills address arrive in ${env.INBOUND_EMAIL_MAILBOX}, and the Google script passes them to Expenses, Inbox.`
+      : env.INBOUND_EMAIL_DOMAIN ? `Receipts sent to @${env.INBOUND_EMAIL_DOMAIN} land in Expenses, Inbox.` : "Not set up. You can still upload receipts.",
+    how: [
+      { text: "With Gmail or Google Workspace: set INBOUND_EMAIL_MAILBOX to your Google address, then add the script in deploy/google. SELF-HOSTING.md has the steps." },
+      { text: "Otherwise: set INBOUND_EMAIL_DOMAIN to a subdomain, like in.yourdomain.com, and point it at Cloudflare Email Routing or Postmark." }, editEnv, apply],
   });
   return steps;
 }

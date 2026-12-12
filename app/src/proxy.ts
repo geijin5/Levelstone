@@ -26,6 +26,7 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // everything except Next's own files and static assets
-  matcher: ["/((?!_next/|favicon\.ico|.*\.(?:png|jpg|jpeg|svg|webp|ico|woff2?)$).*)"],
+  // everything except Next's own files and static assets, and webhooks: those are never redirected, and
+  // Next cuts a request that passes through here off at 10 MB, which would spoil a large emailed receipt
+  matcher: ["/((?!_next/|api/webhooks/|favicon\.ico|.*\.(?:png|jpg|jpeg|svg|webp|ico|woff2?)$).*)"],
 };

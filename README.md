@@ -175,7 +175,7 @@ cd app/deploy && docker compose up -d --build                             # data
 | `EMAIL_FROM`, `SMTP_URL` / `POSTMARK_SERVER_TOKEN` | Sending email |
 | `STRIPE_*`, `SQUARE_*` | Optional: card payments on invoices, and a direct Square feed |
 | `ANTHROPIC_API_KEY` | Optional: read the total, date and vendor from receipt photos |
-| `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | Optional: receipts by email (Postmark inbound) |
+| `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | Optional: receipts by email (Cloudflare Email Routing or Postmark inbound). With Gmail or Google Workspace, set `INBOUND_EMAIL_MAILBOX` instead of the domain |
 | `COMPOSE_FILE`, `NAS_*` | Optional: copy backups to a NAS |
 | `CRON_SCHEDULE`, `BACKUP_SCHEDULE`, `BACKUP_KEEP_DAYS`, `NAS_KEEP_DAYS` | When jobs run and how long backups are kept |
 

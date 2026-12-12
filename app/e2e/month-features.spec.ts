@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, asDemo, asViewer, label, seen, expectAccessible } from "./fixtures";
 
@@ -124,6 +128,45 @@ test.describe("as an admin", () => {
     await expect(page.getByRole("link", { name: /receipt\.pdf/ }).first()).toBeVisible();
     await page.goto("/expenses/inbox?show=done");
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+  });
+
+  test("INBOX-2 the Cloudflare script hands over a raw email, with a file over 10 MB whole", async ({ page, baseURL }) => {
+    await page.goto("/expenses/inbox");
+    const address = await page.getByRole("textbox", { name: "Bills address" }).inputValue();
+    // the script exactly as it's pasted into Cloudflare, with only the address changed
+    const source = fs.readFileSync(path.join(__dirname, "..", "deploy", "cloudflare", "email-worker.js"), "utf8");
+    expect(source).toContain('"https://books.example.com"');
+    const file = path.join(test.info().outputPath(), "worker.mjs");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, source.replace("https://books.example.com", baseURL!).replace("body: message.raw,", 'body: message.raw, duplex: "half",')); // Node needs duplex to send a stream
+    const run = (to: string, raw: string, secret: string) => {
+      const mail = `${file}.eml`;
+      fs.writeFileSync(mail, raw);
+      const js = `import fs from "node:fs"; import w from ${JSON.stringify(pathToFileURL(file).href)};
+        let rejected = null;
+        try { await w.email({ to: ${JSON.stringify(to)}, raw: new Blob([fs.readFileSync(${JSON.stringify(mail)})]).stream(), setReject: (r) => { rejected = r; } }, { INBOUND_EMAIL_SECRET: ${JSON.stringify(secret)} }); console.log("rejected=" + rejected); }
+        catch (e) { console.log("threw=" + e.message); }`;
+      return execFileSync(process.execPath, ["--input-type=module", "-e", js], { encoding: "utf8" });
+    };
+    const subject = `Scan ${uniq()}`;
+    const pdf = Buffer.concat([Buffer.from(PDF, "base64"), Buffer.alloc(11 * 1024 * 1024, 0x20)]);
+    const raw = [
+      "From: Shop <billing@shop.test>", `To: ${address}`, `Subject: ${subject}`, `Message-ID: <${uniq()}@shop.test>`, "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="b1"', "", "--b1", "Content-Type: text/plain; charset=utf-8", "", "Total: $31.75", "--b1",
+      'Content-Type: application/pdf; name="scan.pdf"', 'Content-Disposition: attachment; filename="scan.pdf"', "Content-Transfer-Encoding: base64", "",
+      pdf.toString("base64").replace(/.{76}/g, "$&\r\n"), "--b1--", "",
+    ].join("\r\n");
+    expect(run(address, raw, "e2e-inbound-secret")).toContain("Levelstone: saved\nrejected=null");
+    expect(run(address, raw, "e2e-inbound-secret")).toContain("Levelstone: duplicate\nrejected=null"); // sent again after a failed delivery
+    expect(run("nobody@in.example.test", raw, "e2e-inbound-secret")).toContain("rejected=No such address");
+    expect(run(address, raw, "wrong")).toContain("threw=Levelstone answered 401");
+
+    await page.reload();
+    const form = page.getByRole("form", { name: `Add ${subject}` });
+    await expect(form).toHaveCount(1);
+    await expect(form.getByRole("textbox", { name: "Amount" })).toHaveValue("31.75");
+    const href = await page.getByRole("link", { name: /scan\.pdf/ }).first().getAttribute("href");
+    expect((await (await page.request.get(href!)).body()).equals(pdf)).toBe(true);
   });
 });
 

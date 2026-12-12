@@ -1,7 +1,8 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { BaseDb, Db, Queryable } from "@/lib/db/core";
+import { parseMail } from "@/lib/email/mime";
 import { UserError } from "./lists";
 import { attachFiles, saveAttachment } from "./attachments";
 import { createBill, createExpense } from "./purchases";
@@ -11,8 +12,8 @@ import { createBill, createExpense } from "./purchases";
  * vendor send there) and it lands in Expenses, Inbox with its attachments, a guessed vendor and
  * amount. Turning it into an expense or bill attaches the files; nothing posts until then.
  *
- * Mail arrives at /api/webhooks/inbound-email from the mail service (Postmark's inbound JSON;
- * other services can be shaped to it). The address's random part is the key, so only someone
+ * Mail arrives at /api/webhooks/inbound-email: Postmark's inbound JSON, or the email as it was sent
+ * (from the scripts in deploy/google and deploy/cloudflare). The address's random part is the key, so only someone
  * who knows it can add to the inbox, and a day's mail is capped.
  */
 export const INBOUND_DAILY_CAP = 200;
@@ -21,6 +22,23 @@ const MAX_FILES = 10;
 const PUBLIC_MAIL = ["gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "msn.com", "comcast.net"];
 
 export const inboundDomain = () => process.env.INBOUND_EMAIL_DOMAIN?.trim().toLowerCase() || null;
+
+/**
+ * Receiving through a mailbox you already have (deploy/google): with INBOUND_EMAIL_MAILBOX=you@shop.com the
+ * company's address is you+<its random part>@shop.com, which Gmail delivers to you.
+ */
+function inboundMailbox(): { user: string; domain: string } | null {
+  const m = process.env.INBOUND_EMAIL_MAILBOX?.trim().toLowerCase().match(/^([^@\s+]+)@([^@\s]+)$/);
+  return m ? { user: m[1], domain: m[2] } : null;
+}
+
+/** the random part of an address, or null when it isn't one of ours */
+function localPart(address: string): string | null {
+  const [local, d] = address.split("@");
+  const box = inboundMailbox(), domain = inboundDomain();
+  if (box && d === box.domain && local.startsWith(`${box.user}+`)) return local.slice(box.user.length + 1);
+  return !domain || d === domain ? local.split("+")[0] : null;
+}
 
 /** the company's address (made on first ask); null domain: no mail service is connected yet */
 export async function inboundAddress(db: Queryable, companyId: string): Promise<{ local: string; address: string | null }> {
@@ -33,8 +51,8 @@ export async function inboundAddress(db: Queryable, companyId: string): Promise<
     )).rows[0]?.local_part;
     if (!local) throw new UserError("Only someone who can add expenses can set up email in.");
   }
-  const d = inboundDomain();
-  return { local, address: d ? `${local}@${d}` : null };
+  const box = inboundMailbox(), d = inboundDomain();
+  return { local, address: box ? `${box.user}+${local}@${box.domain}` : d ? `${local}@${d}` : null };
 }
 
 export type InboundEmail = {
@@ -58,6 +76,21 @@ export function fromPostmark(j: Record<string, unknown>): InboundEmail {
     text: ((j.TextBody as string) || (j.StrippedTextReply as string) || "").slice(0, 20000) || null,
     messageId: (j.MessageID as string) ?? null,
     attachments: list(j.Attachments).map((a) => ({ name: String(a.Name ?? "file"), contentType: a.ContentType as string, bytes: Buffer.from(String(a.Content ?? ""), "base64") })),
+  };
+}
+
+/** an email as it was sent → InboundEmail. `to` is the address it was delivered to, which the To line may not show. */
+export function fromRawEmail(raw: Buffer, to: string): InboundEmail {
+  const m = parseMail(raw);
+  return {
+    to: [to.trim().toLowerCase()],
+    from: m.from.email,
+    fromName: m.from.name,
+    subject: m.subject,
+    text: m.text?.slice(0, 20000) || null,
+    // mail is sent again after a failed delivery, so every email needs an id to spot repeats by
+    messageId: m.messageId?.slice(0, 500) ?? `sha256:${createHash("sha256").update(raw).digest("hex")}`,
+    attachments: m.files.map((f) => ({ name: f.name, contentType: f.contentType, bytes: f.bytes })),
   };
 }
 
@@ -88,8 +121,7 @@ export function guessDate(text: string): string | null {
 
 /** the webhook: file one email into its company's inbox. Returns what happened, for the log. */
 export async function receiveEmail(base: BaseDb, mail: InboundEmail): Promise<{ status: "saved" | "duplicate" | "unknown_address" | "over_cap"; itemId?: string; files?: number }> {
-  const domain = inboundDomain();
-  const locals = mail.to.map((a) => a.split("@")).filter(([, d]) => !domain || d === domain).map(([l]) => l.split("+")[0]);
+  const locals = mail.to.map(localPart).filter((l): l is string => !!l);
   const co = locals.length
     ? (await base.query<{ company_id: string }>(`select company_id from inbound_addresses where local_part = any($1::text[]) limit 1`, [locals])).rows[0]
     : undefined;

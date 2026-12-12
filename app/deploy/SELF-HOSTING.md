@@ -161,10 +161,18 @@ That first account is the owner. Add other people from **Settings → Users**. W
   - At [developer.squareup.com](https://developer.squareup.com/apps), create an application. Under **OAuth** (Production), set the **Redirect URL** to `https://books.yourdomain.com/api/square/callback`.
   - Copy its **Application ID** and **Application secret** into `SQUARE_APPLICATION_ID` and `SQUARE_APPLICATION_SECRET`.
   - Then, in Levelstone, go to **Banking → Square connection → Connect Square** and sign in on Square's page. Sales, fees, refunds and payouts come in to review, and update every day or when you press **Refresh**.
-- **Email in (Expenses → Inbox):** needs a Postmark *inbound* server.
-  - Point an inbound domain's MX record at Postmark, for example `in.yourdomain.com`.
-  - Set its webhook to `https://inbound:<INBOUND_EMAIL_SECRET>@books.yourdomain.com/api/webhooks/inbound-email`.
-  - Set `INBOUND_EMAIL_DOMAIN=in.yourdomain.com`.
+- **Email in (Expenses → Inbox):** forward receipts to a private address and they wait there to be added. Check that `INBOUND_EMAIL_SECRET` is filled in in `.env`, then use one of these:
+  - **Gmail or Google Workspace (no DNS changes):**
+    1. Set `INBOUND_EMAIL_MAILBOX=you@yourdomain.com` in `.env`, with the Google address that should receive receipts, and run `docker compose up -d`. **Expenses → Inbox** then shows your bills address, like `you+b1a2c3@yourdomain.com`. Mail sent to it arrives in that mailbox.
+    2. Signed in to Google as that address, make a project at [script.google.com](https://script.google.com), replace its code with `deploy/google/receipts.gs`, and change the two lines at the top to yours.
+    3. In **Project Settings → Script properties**, add `INBOUND_EMAIL_SECRET` with the value from `.env`.
+    4. Choose `setup` at the top of the editor, press **Run**, and allow access. It then checks for new receipts every five minutes. Google emails you if a run fails.
+  - **Cloudflare (free, only if your domain has no other email):** set `INBOUND_EMAIL_DOMAIN=in.yourdomain.com` in `.env`. Cloudflare won't set this up while your main domain's mail goes to Google, Microsoft or anyone else. Don't delete those MX records: they deliver your normal email.
+    1. In **Workers & Pages**, create a Worker, replace its code with `deploy/cloudflare/email-worker.js`, and change the address at the top to yours.
+    2. In the Worker's **Settings → Variables and Secrets**, add a secret named `INBOUND_EMAIL_SECRET` with the value from `.env`.
+    3. In **Compute → Email Service → Email Routing**, choose your domain, then **Settings → Subdomains**, and add `in.yourdomain.com`.
+    4. Under **Routing Rules**, add a rule for your bills address (it's in **Expenses → Inbox**) with the action **Send to a Worker**. A catch-all rule doesn't work on a subdomain, so each set of books needs its own rule.
+  - **Postmark (a plan with inbound email):** set `INBOUND_EMAIL_DOMAIN=in.yourdomain.com` in `.env`, point the MX record of `in.yourdomain.com` at `inbound.postmarkapp.com`, and set the webhook to `https://inbound:<INBOUND_EMAIL_SECRET>@books.yourdomain.com/api/webhooks/inbound-email`.
 - **Reaching it on your own network** without Cloudflare: uncomment the `ports` lines under `app` in `docker-compose.yml`. Signing in still needs HTTPS, so use the domain for that.
 
 After changing `.env`, run `docker compose up -d` to apply it.
