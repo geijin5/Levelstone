@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { BaseDb } from "@/lib/db/core";
 import {
   changePassword, cleanupAuth, confirmEmailLink, createSession, deleteAccount, deletionPlan, endAllSessions, endSession,
-  requestPasswordReset, requestSignInLink, resetPassword, sessionUser, signInWithPassword, signUp, type AuthCtx,
+  requestPasswordReset, requestSignInLink, resetPassword, sessionUser, setIdleMinutes, signInWithPassword, signUp, type AuthCtx,
 } from "@/lib/auth/service";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { RateLimited } from "@/lib/auth/rate-limit";
@@ -146,6 +146,34 @@ describe("sessions", () => {
     expect(await sessionUser(db, await createSession(db, unverified))).toBeNull();
     await db.query(`update app_auth.sessions set expires_at = now() - interval '1 minute' where user_id = $1`, [id]);
     expect((await cleanupAuth(db)).sessions).toBeGreaterThanOrEqual(0);
+  });
+
+  const idleFor = (userId: string, mins: number) =>
+    db.query(`update app_auth.sessions set last_seen_at = now() - make_interval(mins => $2) where user_id = $1`, [userId, mins]);
+
+  it("ends after the user's own inactivity limit; using it starts the clock again", async () => {
+    const id = await makeUser(db);
+    const token = await createSession(db, id);
+    expect((await sessionUser(db, token))?.idleMinutes).toBe(30);
+    await idleFor(id, 29);
+    expect(await sessionUser(db, token)).not.toBeNull();
+    const seen = (await db.query<{ recent: boolean }>(`select last_seen_at > now() - interval '1 minute' as recent from app_auth.sessions where user_id = $1`, [id])).rows[0];
+    expect(seen.recent).toBe(true);
+    await idleFor(id, 33);
+    expect(await sessionUser(db, token)).toBeNull();
+    expect((await cleanupAuth(db)).sessions).toBeGreaterThanOrEqual(1);
+
+    await setIdleMinutes(db, id, 5);
+    const short = await createSession(db, id);
+    await idleFor(id, 8);
+    expect(await sessionUser(db, short)).toBeNull();
+    await setIdleMinutes(db, id, 0); // a longer limit doesn't bring a timed-out session back
+    expect(await sessionUser(db, short)).toBeNull();
+
+    const never = await createSession(db, id);
+    await idleFor(id, 10_000);
+    expect(await sessionUser(db, never)).not.toBeNull();
+    for (const bad of [7, -5, NaN]) await expect(setIdleMinutes(db, id, bad)).rejects.toThrow("Pick one of the times");
   });
 });
 

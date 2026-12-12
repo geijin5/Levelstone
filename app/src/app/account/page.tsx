@@ -13,6 +13,8 @@ import { getCompany } from "@/lib/services/company";
 import { getCompanySettings } from "@/lib/services/accounting";
 import { can } from "@/lib/auth/permissions";
 import { loadLogo, logoDataUrl } from "@/lib/services/logo";
+import { IdleGuard } from "@/components/app/idle-guard";
+import { IdleForm } from "./idle-form";
 import { LogoUpload } from "@/components/app/logo-upload";
 
 export const metadata: Metadata = { title: "Your account" };
@@ -46,6 +48,7 @@ async function Body() {
         )}
       </Card>
       <Card title="Password"><ChangePasswordForm /></Card>
+      <Card title="Sign out when inactive"><IdleForm minutes={user.idleMinutes} /></Card>
       <Card title="Devices">
         <div className="flex flex-col items-start gap-3 text-sm">
           <p className="text-muted">Lost a phone or used a shared computer? This signs out every device, including this one.</p>
@@ -83,6 +86,7 @@ export default function AccountPage() {
         <h1 className="text-xl font-semibold">Your account</h1>
         <p className="mt-1 mb-6 text-sm text-muted">Login, business logo, password and devices</p>
         <Suspense fallback={<div className="h-96 animate-pulse rounded-lg bg-bg" />}><Body /></Suspense>
+        <Suspense fallback={null}><IdleGuard /></Suspense>
       </main>
     </div>
   );

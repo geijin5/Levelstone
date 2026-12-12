@@ -7,6 +7,7 @@ import type { Transport } from "@/lib/email/transport";
 import { hashPassword, verifyPassword, PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, looksLikeToken, newToken } from "./tokens";
 import { hit, LIMITS } from "./rate-limit";
+import { IDLE_CHOICES, IDLE_GRACE_SECONDS, IDLE_TOUCH_SECONDS } from "./idle";
 import { removeFile } from "@/lib/storage/files";
 import { plaid, type PlaidApi } from "@/lib/banking/plaid";
 import { tokensOf } from "@/lib/services/bank-connections";
@@ -42,7 +43,7 @@ export const passwordSchema = z
   .max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`)
   .refine((p) => p.trim().length >= PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`);
 
-export type SessionUser = { id: string; email: string; sessionId: string };
+export type SessionUser = { id: string; email: string; sessionId: string; /** 0: never */ idleMinutes: number };
 
 type UserRow = { id: string; email: string; password_hash: string | null; email_verified_at: Date | null };
 
@@ -232,19 +233,30 @@ export async function createSession(db: Queryable, userId: string, userAgent?: s
   return token;
 }
 
+/** SQL: session `s` of user `u` has been unused for longer than that user allows */
+const IDLE_OUT = `(u.idle_minutes > 0 and s.last_seen_at < now() - make_interval(mins => u.idle_minutes, secs => ${IDLE_GRACE_SECONDS}))`;
+
 export async function sessionUser(db: Queryable, token: string | undefined): Promise<SessionUser | null> {
   if (!token || !looksLikeToken(token)) return null;
   const id = hashToken(token);
-  const r = await db.query<{ id: string; email: string }>(
-    `select u.id, u.email from app_auth.sessions s join app_auth.users u on u.id = s.user_id
-      where s.id = $1 and s.expires_at > now() and u.email_verified_at is not null`,
+  const r = await db.query<{ id: string; email: string; idle_minutes: number }>(
+    `select u.id, u.email, u.idle_minutes from app_auth.sessions s join app_auth.users u on u.id = s.user_id
+      where s.id = $1 and s.expires_at > now() and u.email_verified_at is not null and not ${IDLE_OUT}`,
     [id],
   );
   const u = r.rows[0];
   if (!u) return null;
-  // last_seen at most once an hour, so reads stay cheap
-  await db.query(`update app_auth.sessions set last_seen_at = now() where id = $1 and last_seen_at < now() - interval '1 hour'`, [id]);
-  return { id: u.id, email: u.email, sessionId: id };
+  // last_seen at most every half minute, so reads stay cheap
+  await db.query(`update app_auth.sessions set last_seen_at = now() where id = $1 and last_seen_at < now() - make_interval(secs => $2)`, [id, IDLE_TOUCH_SECONDS]);
+  return { id: u.id, email: u.email, sessionId: id, idleMinutes: u.idle_minutes };
+}
+
+/** how long this person's sessions may sit unused; 0 is never */
+export async function setIdleMinutes(db: Db, userId: string, minutes: number): Promise<void> {
+  if (!IDLE_CHOICES.some((c) => c.minutes === minutes)) throw new UserError("Pick one of the times in the list", "minutes");
+  // sessions already timed out must stay that way: a longer limit would otherwise bring them back
+  await db.query(`delete from app_auth.sessions s using app_auth.users u where u.id = s.user_id and u.id = $1 and ${IDLE_OUT}`, [userId]);
+  await db.query(`update app_auth.users set idle_minutes = $2, updated_at = now() where id = $1`, [userId, minutes]);
 }
 
 export const endSession = (db: Queryable, sessionId: string) => db.query(`delete from app_auth.sessions where id = $1`, [sessionId]);
@@ -330,7 +342,7 @@ export async function deleteAccount(ctx: AuthCtx, user: SessionUser, password: s
 export async function cleanupAuth(db: Queryable) {
   const q = async (sql: string) => (await db.query<{ n: number }>(`with d as (${sql} returning 1) select count(*)::int as n from d`)).rows[0].n;
   return {
-    sessions: await q(`delete from app_auth.sessions where expires_at < now()`),
+    sessions: await q(`delete from app_auth.sessions s using app_auth.users u where u.id = s.user_id and (s.expires_at < now() or ${IDLE_OUT})`),
     tokens: await q(`delete from app_auth.tokens where expires_at < now() - interval '1 day'`),
     rateLimits: await q(`delete from app_auth.rate_limits where window_start < now() - interval '1 day'`),
     webhookEvents: await q(`delete from webhook_events where processed_at is not null and received_at < now() - interval '90 days'`),

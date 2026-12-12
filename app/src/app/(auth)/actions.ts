@@ -1,10 +1,11 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { UserError } from "@/lib/services/lists";
 import {
   changePassword, confirmEmailLink, deleteAccount, endAllSessions, requestPasswordReset, requestSignInLink,
-  resetPassword, signInWithPassword, signUp,
+  resetPassword, setIdleMinutes, signInWithPassword, signUp,
 } from "@/lib/auth/service";
 import { authCtx, requireUser, safeNext, startSession, stopSession } from "@/lib/auth/session";
 import { cookies } from "next/headers";
@@ -113,6 +114,17 @@ export async function changePasswordAction(_: FormState, f: FormData): Promise<F
   } catch (e) {
     return fail(e);
   }
+  return { done: true };
+}
+
+export async function setIdleAction(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const user = await requireUser();
+    await setIdleMinutes((await authCtx()).db, user.id, Number(str(f, "minutes") || NaN));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/", "layout"); // the timer in every layout reads it
   return { done: true };
 }
 

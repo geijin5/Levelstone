@@ -27,7 +27,7 @@ export default function PrivacyPage() {
       <h2>What we keep</h2>
       <ul>
         <li><strong>Your account:</strong> your email address and your password, stored only as a one-way hash we can’t read back.</li>
-        <li><strong>Your sign-ins:</strong> a random token in a cookie on your device. On our side we keep a hash of it and the browser description your device sends (its user agent), to help spot misuse. A session ends after 30 days, when you sign out, or when you use “Sign out everywhere” on your Account page.</li>
+        <li><strong>Your sign-ins:</strong> a random token in a cookie on your device. On our side we keep a hash of it and the browser description your device sends (its user agent), to help spot misuse. A session ends after a period with no activity that you choose on your Account page (30 minutes unless you change it), after 30 days at most, when you sign out, or when you use “Sign out everywhere” on your Account page.</li>
         <li><strong>Your books:</strong> everything you enter, such as invoices, bills, bank lines and the chart of accounts, and the names, emails and addresses of your customers and vendors. Also the files you attach, and a log of who changed what, and when.</li>
         <li><strong>Bank statements you upload:</strong> the lines in them, saved as bank lines for you to review.</li>
         <li><strong>Banks you connect:</strong> the accounts you chose to bring in (their names and last four digits), their balances, and their transactions. We also keep the access key Plaid gives us to read them, encrypted. You sign in to your bank in Plaid’s window: we never see or keep your bank password, and the connection can only read, never move money.</li>

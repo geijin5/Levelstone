@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { AccountMenu } from "@/components/app/account-menu";
+import { IdleGuard } from "@/components/app/idle-guard";
 import { appContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
 import { companiesOf } from "@/lib/services/members";
@@ -26,6 +27,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     >
       {children}
     </AppShell>
+    <Suspense fallback={null}><IdleGuard /></Suspense>
     </Toaster>
   );
 }

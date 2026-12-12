@@ -10,6 +10,7 @@ import { signOutAction } from "@/app/(auth)/actions";
 import { getCompany } from "@/lib/services/company";
 import { SetupForm } from "./setup-form";
 import { betaPlaces } from "@/lib/beta";
+import { IdleGuard } from "@/components/app/idle-guard";
 import { BetaFullNotice } from "@/components/app/beta-full";
 import { Banner } from "@/components/ui/feedback";
 
@@ -64,6 +65,7 @@ export default function SetupPage() {
       <Suspense fallback={<div className="h-96 animate-pulse rounded-lg bg-surface" />}>
         <Gate />
       </Suspense>
+      <Suspense fallback={null}><IdleGuard /></Suspense>
     </main>
   );
 }

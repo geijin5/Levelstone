@@ -175,6 +175,8 @@ async function main() {
     await base.query(`insert into company_members (company_id, user_id, role) values ($1, $2, $3)`, [co, uid, role]);
   }
 
+  // the e2e suite reuses sign-ins for longer than the default inactivity limit
+  if (process.env.SEED_IDLE_MINUTES) await base.query(`update app_auth.users set idle_minutes = $1`, [Number(process.env.SEED_IDLE_MINUTES)]);
   console.log(`Seeded "${process.env.SEED_COMPANY ?? "Juniper Lane Design Co."}" (today is ${today} in America/Chicago).`);
   console.log(`Sign in as ${email} with password: ${password}`);
   await base.close();

@@ -106,6 +106,12 @@ Then go through **Settings**:
 **Settings → Users → Invite.** Give each person the smallest role that does the job (for example,
 view-only for your accountant until they need more).
 
+### Choose when Levelstone signs you out
+
+After **30 minutes** with no clicks, typing or scrolling you're signed out, with a warning a minute
+before. Change the time, or turn it off, under your account menu → **Account and password → Sign out
+when inactive**. Each person sets their own.
+
 ---
 
 ## Part 4. Make one account for every real bank, card and payment account
