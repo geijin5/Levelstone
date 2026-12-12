@@ -363,8 +363,8 @@ export function InvoiceForm({
                   <Th className="w-10">#</Th>
                   <Th className="min-w-56">Product or service</Th>
                   <Th className="min-w-56">Description</Th>
-                  <Th numeric className="w-24">Qty</Th>
-                  <Th numeric className="w-36">Rate</Th>
+                  <Th numeric className="w-24 min-w-24">Qty</Th>
+                  <Th numeric className="w-36 min-w-32">Rate</Th>
                   <Th numeric className="w-32">Amount</Th>
                   <Th className="w-12"><span className="sr-only">Remove</span></Th>
                 </tr>
@@ -405,32 +405,33 @@ export function InvoiceForm({
             </Table>
             <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border p-3">
               <Button variant="secondary" size="sm" onClick={addLine}><Plus aria-hidden className="size-4" />Add line</Button>
-              <div className="flex w-full max-w-sm flex-col gap-2 sm:pr-14" aria-live="polite">
+              <div className="flex w-full max-w-sm flex-col gap-2 sm:max-w-md sm:pr-14" aria-live="polite">
                 {adjustable && (
                   <>
                     <div className="flex items-baseline justify-between gap-6">
                       <span className="text-sm text-muted">Subtotal</span>
                       <span className="num">{formatMoney(subtotal)}</span>
                     </div>
+                    {/* on a phone the amount goes under the boxes: all three side by side are wider than the screen */}
                     <div className="flex items-center justify-between gap-3">
                       <label htmlFor="discount" className="text-sm text-muted">Discount</label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
                         <Select aria-label="Discount as" className="w-20" value={discountMode} onChange={(e) => setDiscountMode(e.target.value as "percent" | "amount")}>
                           <option value="percent">%</option>
                           <option value="amount">$</option>
                         </Select>
                         <Input id="discount" inputMode="decimal" className="num w-24 text-right" placeholder="0" value={discountText} aria-invalid={discountBad || fieldError("discount") ? true : undefined}
                           aria-describedby={fieldError("discount") ? "discount-err" : undefined} onChange={(e) => setDiscountText(e.target.value)} />
-                        <span className="num w-24 text-right">{discountCents ? formatMoney(-discountCents) : ""}</span>
+                        <span className="num w-full text-right empty:hidden sm:w-24 sm:empty:inline">{discountCents ? formatMoney(-discountCents) : ""}</span>
                       </div>
                     </div>
                     {fieldError("discount") && <p id="discount-err" className="text-right text-xs text-danger">{fieldError("discount")}</p>}
                     <div className="flex items-center justify-between gap-3">
                       <label htmlFor="shipping" className="text-sm text-muted">Shipping</label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
                         <Input id="shipping" inputMode="decimal" className="num w-24 text-right" placeholder="0.00" value={shippingText} aria-invalid={shippingBad || fieldError("shippingCents") ? true : undefined}
                           aria-describedby={fieldError("shippingCents") ? "shipping-err" : undefined} onChange={(e) => setShippingText(e.target.value)} />
-                        <span className="num w-24 text-right">{shippingCents ? formatMoney(shippingCents) : ""}</span>
+                        <span className="num w-full text-right empty:hidden sm:w-24 sm:empty:inline">{shippingCents ? formatMoney(shippingCents) : ""}</span>
                       </div>
                     </div>
                     {fieldError("shippingCents") && <p id="shipping-err" className="text-right text-xs text-danger">{fieldError("shippingCents")}</p>}
