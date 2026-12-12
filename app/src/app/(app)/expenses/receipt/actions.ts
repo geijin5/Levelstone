@@ -22,5 +22,5 @@ export async function saveReceiptExpense(input: z.input<typeof expenseInput>, fi
     console.error(e);
     return { ok: false, message: "That didn’t save. It’s safe to try again." };
   }
-  redirect(then === "new" ? "/expenses/receipt?saved=1" : `/expenses/expenses/${id}?saved=1`);
+  redirect(then === "new" ? `/expenses/receipt?saved=${id}` : `/expenses/expenses/${id}?saved=1`);
 }

@@ -6,19 +6,20 @@ import { Send } from "lucide-react";
 import { Amount, Banner, Button, Card, Checkbox, Field, Input, formatDate, useToast } from "@/components/ui";
 import type { ReminderSettings } from "@/lib/services/reminders";
 import type { EstTaxFigures, EstTaxSettings, Installment } from "@/lib/services/estimated-tax";
-import { saveEstTax, saveReminders, sendEstTaxNow } from "./actions";
+import { saveEstTax, saveReminders, saveWeekly, sendEstTaxNow, sendWeeklyNow } from "./actions";
 
 type Recent = { subject: string; to_emails: string[]; status: string; sent_at: string | null; transaction_id: string }[];
 const QUARTER = ["", "First", "Second", "Third", "Fourth"];
 
-export function AutomationForm({ reminders, est, inst, figures, recent, recipients, nonprofit, canManage }: {
-  reminders: ReminderSettings; est: EstTaxSettings; inst: Installment; figures: EstTaxFigures; recent: Recent;
+export function AutomationForm({ reminders, weekly, est, inst, figures, recent, recipients, nonprofit, canManage }: {
+  reminders: ReminderSettings; weekly: boolean; est: EstTaxSettings; inst: Installment; figures: EstTaxFigures; recent: Recent;
   recipients: { to: string[]; source: "business" | "admins" }; nonprofit: boolean; canManage: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [remOn, setRemOn] = React.useState(reminders.enabled);
   const [days, setDays] = React.useState(reminders.days.join(", "));
+  const [weekOn, setWeekOn] = React.useState(weekly);
   const [estOn, setEstOn] = React.useState(est.enabled);
   const [percent, setPercent] = React.useState(String(est.percent));
   const [error, setError] = React.useState<string | null>(null);
@@ -62,6 +63,22 @@ export function AutomationForm({ reminders, est, inst, figures, recent, recipien
                   <li key={i}><Link className="text-accent underline underline-offset-2" href={`/sales/invoices/${m.transaction_id}`}>{m.subject}</Link>: {m.status === "sent" && m.sent_at ? `sent ${formatDate(m.sent_at)} to ${m.to_emails.join(", ")}` : "not delivered"}</li>
                 ))}
               </ul>
+            </div>
+          )}
+        </form>
+      </Card>
+
+      <Card title="Weekly summary">
+        <form className="flex flex-col gap-4 text-sm" onSubmit={(e) => { e.preventDefault(); run("week", () => saveWeekly(weekOn), () => "Weekly summary saved"); }}>
+          <p className="text-muted">
+            Every Monday, an email about the week before: income and profit against the previous week, each location’s income, what’s in the bank, overdue invoices and bank lines waiting for review.
+          </p>
+          <Checkbox checked={weekOn} onCheckedChange={(v) => setWeekOn(v === true)} disabled={!canManage} label="Email me a summary every Monday" />
+          <p className="break-all text-xs text-muted">Sent to {recipients.to.length ? recipients.to.join(", ") : "nobody yet"} ({recipients.source === "business" ? "your business email" : "every admin, because no business email is set"}).</p>
+          {canManage && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="secondary" loading={busy === "week" && pending}>Save</Button>
+              <Button type="button" variant="secondary" loading={busy === "weekNow" && pending} onClick={() => run("weekNow", () => sendWeeklyNow(), (d) => `Last week’s summary sent to ${d?.to.join(", ")}`)}><Send aria-hidden className="size-4" />Send last week’s now</Button>
             </div>
           )}
         </form>

@@ -1,11 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { AccountMenu } from "@/components/app/account-menu";
 import { IdleGuard } from "@/components/app/idle-guard";
+import { INSTALLABLE } from "@/lib/pwa";
 import { appContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
 import { companiesOf } from "@/lib/services/members";
 import { Toaster } from "@/components/ui";
+
+export const metadata: Metadata = INSTALLABLE;
 
 async function CompanyName() {
   const { company } = await appContext();

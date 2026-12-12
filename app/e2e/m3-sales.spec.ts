@@ -158,9 +158,12 @@ test.describe("invoice edit, send and the customer view", () => {
     const pdf = await cp.request.get(`${link}/pdf`);
     expect(pdf.headers()["content-type"]).toBe("application/pdf");
 
+    // the invoice was open on the owner's screen all along, and catches up by itself
+    await expect(seen(page, "Viewed")).toBeVisible({ timeout: 40_000 });
+    await expect(seen(page, /Opened by the customer .* at \d+:\d\d [AP]M/)).toBeVisible();
+    await page.goto("/sales");
+    await expect(page.getByRole("row").filter({ has: page.locator(`a[href="/sales/invoices/${id}"]`) }).getByText("Viewed")).toBeVisible();
     await page.goto(`/sales/invoices/${id}`);
-    await expect(seen(page, "Viewed")).toBeVisible();
-    await expect(seen(page, /Opened/)).toBeVisible();
 
     await page.getByRole("button", { name: "Send again" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Send" }).click();

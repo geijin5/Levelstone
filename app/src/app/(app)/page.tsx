@@ -12,7 +12,7 @@ import { MoneyBarLinks } from "@/components/app/money-bar-links";
 import { can } from "@/lib/auth/permissions";
 import { cashForecast } from "@/lib/services/cashflow";
 import { homeTodos, topCustomers } from "@/lib/services/dashboard";
-import { AlertTriangle, ArrowRight, Info, Server } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Info, Server } from "lucide-react";
 import { serverSetupFor } from "@/lib/services/server-request";
 import { progress } from "@/lib/services/server-setup";
 import { Amount, cn, formatDate } from "@/components/ui";
@@ -66,6 +66,9 @@ async function Dashboard() {
   const expenses = pl.rows.find((r) => r.kind === "total" && r.label === "Total expenses");
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {can(company.role, "write") && (
+        <Link href="/expenses/receipt" className={cn(buttonStyles({ variant: "secondary" }), "h-12 text-base sm:hidden")}><Camera aria-hidden className="size-5" />Snap a receipt</Link>
+      )}
       {todos.length > 0 && (
         <Card title="Needs attention" className="lg:col-span-3">
           <ul className="grid gap-2 sm:grid-cols-2">

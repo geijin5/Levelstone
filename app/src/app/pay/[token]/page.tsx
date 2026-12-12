@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Download } from "lucide-react";
 import { getBaseDb } from "@/lib/db/client";
 import { currentUser } from "@/lib/auth/session";
-import { docByToken, fmtAddress, markViewed } from "@/lib/services/sales";
+import { docByToken, fmtAddress, isLinkPreview, markViewed } from "@/lib/services/sales";
 import { payableAccount, pendingOnline } from "@/lib/payments/connect";
 import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { PayButton } from "./pay-button";
@@ -35,7 +36,7 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
   // a member of these books previewing the link isn't the customer opening it
   const me = await currentUser();
   const isMember = me ? (await base.query(`select 1 from company_members where company_id = $1 and user_id = $2`, [d.company_id, me.id])).rows.length > 0 : false;
-  if (!isMember && !d.voided) await markViewed(base, d.id);
+  if (!isMember && !d.voided && !isLinkPreview((await headers()).get("user-agent"))) await markViewed(base, d.id);
 
   const paid = d.balance_cents === 0 && d.total_cents > 0;
   const [payable, onTheWay, logo] = await Promise.all([payableAccount(base, d), pendingOnline(base, d.id), loadLogo(d.company_logo_path)]);

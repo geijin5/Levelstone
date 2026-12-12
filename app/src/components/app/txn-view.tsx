@@ -19,6 +19,7 @@ import { ApplyCredits } from "./apply-credits";
 import { ReconciledNotice } from "./reconciled-notice";
 import { JobPicker } from "./job-picker";
 import { LocationPicker } from "./location-picker";
+import { LiveRefresh } from "./live-refresh";
 import { Attachments } from "./attachments";
 import { EstimateControls } from "./estimate-controls";
 import { can } from "@/lib/auth/permissions";
@@ -39,18 +40,20 @@ const NEW: Partial<Record<ViewKind, { href: string; label: string }>> = {
 const HAS_PDF = new Set(["invoice", "estimate", "sales_receipt", "credit_memo", "payment"]);
 
 /** one place for what a saved sales document's status reads as */
-export function docStatus(t: { txn_type: string; status: string; is_overdue: boolean; viewed_at?: string | null; expires_on?: string | null }, today?: string): { status: Status; label?: string } {
+export function docStatus(t: { txn_type: string; status: string; is_overdue: boolean; viewed?: boolean; expires_on?: string | null }, today?: string): { status: Status; label?: string; detail?: string } {
   if (t.status === "voided") return { status: "voided" };
   if (t.txn_type === "estimate") {
     if (t.status === "closed") return { status: "closed", label: "Converted" };
     if (t.status === "rejected") return { status: "rejected", label: "Declined" };
     if (t.status === "accepted") return { status: "accepted" };
     if (today && t.expires_on && t.expires_on < today) return { status: "overdue", label: "Expired" };
-    return { status: "pending", label: t.viewed_at ? "Pending · viewed" : "Pending" };
+    return { status: "pending", label: t.viewed ? "Pending · viewed" : "Pending" };
   }
   if (t.txn_type === "invoice") {
-    if (t.is_overdue) return { status: "overdue" };
-    if ((t.status === "sent" || t.status === "open") && t.viewed_at) return { status: "viewed" };
+    const detail = t.viewed ? "viewed" : undefined;
+    if (t.is_overdue) return { status: "overdue", detail };
+    if (t.status === "partial") return { status: "partial", detail };
+    if ((t.status === "sent" || t.status === "open") && t.viewed) return { status: "viewed" };
     return { status: t.status as Status };
   }
   if (t.txn_type === "payment" || t.txn_type === "sales_receipt") return t.status === "deposited" ? { status: "deposited" } : { status: "open", label: "Not deposited" };
@@ -67,7 +70,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
   if (!/^[0-9a-f-]{36}$/i.test(id)) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
   const t = await getTransaction(db, company.id, id, today);
   if (!t || t.txn_type !== expect) return <Missing what="transaction" back={{ href: "/sales", label: "Sales" }} />;
-  const st = docStatus(t, today);
+  const st = docStatus({ ...t, viewed: !!t.viewed_at }, today);
   // a card dispute is recorded like a refund, but it's the customer's bank that took the money back
   const isDispute = t.txn_type === "refund_receipt" && t.stripe_source === "dispute";
   const title = `${isDispute ? "Card dispute" : TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
@@ -131,6 +134,7 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
         }
       />
       <PageBody className="flex max-w-5xl flex-col gap-6">
+        {(isInvoice || isEstimate) && t.sent_at && !t.viewed_at && !voided && <LiveRefresh />}
         {voided && <Banner tone="warning" title={`${title} is void`}>Its amounts are out of your books. It stays here for the record.</Banner>}
         {saved && isEstimate && <Banner tone="success" title={`${title} saved`}>An estimate isn’t in your books: nothing is owed until you convert it to an invoice. Nothing was sent to anyone.</Banner>}
         {isEstimate && t.customer_response && (
@@ -161,11 +165,11 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
         <ReconciledNotice db={db} companyId={company.id} id={t.id} voided={voided} />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card title="Status">
-            <StatusPill status={st.status} label={st.label} detail={t.is_overdue && t.due_date ? `due ${formatDate(t.due_date)}` : undefined} />
+            <StatusPill status={st.status} label={st.label} detail={[t.is_overdue && t.due_date && `due ${formatDate(t.due_date)}`, st.detail].filter(Boolean).join(" · ") || undefined} />
             {(isInvoice || isEstimate) && (t.sent_at || t.viewed_at) && (
               <p className="mt-2 text-xs text-muted">
                 {t.sent_at && <>Sent {formatDate(t.sent_at)}</>}
-                {t.viewed_at && <>{t.sent_at ? " · " : ""}Opened {formatDate(t.viewed_at)}</>}
+                {t.viewed_at && <>{t.sent_at ? " · " : ""}Opened by the customer {formatDate(t.viewed_at)} at {t.viewed_time}</>}
               </p>
             )}
             {isPayment && lastReceipt?.sent_at && <p className="mt-2 text-xs text-muted">Receipt emailed {formatDate(lastReceipt.sent_at)} to {lastReceipt.to_emails.join(", ")}</p>}

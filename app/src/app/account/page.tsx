@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { requireUser } from "@/lib/auth/session";
 import { getBaseDb } from "@/lib/db/client";
 import { deletionPlan } from "@/lib/auth/service";
+import { APP_NAME } from "@/lib/brand";
 import { Banner, Button, Card } from "@/components/ui";
 import { ChangePasswordForm, DeleteAccountForm } from "@/app/(auth)/forms";
 import { signOutEverywhereAction } from "@/app/(auth)/actions";
@@ -14,10 +15,11 @@ import { getCompanySettings } from "@/lib/services/accounting";
 import { can } from "@/lib/auth/permissions";
 import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { IdleGuard } from "@/components/app/idle-guard";
+import { INSTALLABLE } from "@/lib/pwa";
 import { IdleForm } from "./idle-form";
 import { LogoUpload } from "@/components/app/logo-upload";
 
-export const metadata: Metadata = { title: "Your account" };
+export const metadata: Metadata = { ...INSTALLABLE, title: "Your account" };
 
 async function Body() {
   await connection();
@@ -48,6 +50,13 @@ async function Body() {
         )}
       </Card>
       <Card title="Password"><ChangePasswordForm /></Card>
+      <Card title="On your phone">
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-muted">Put {APP_NAME} on your home screen and it opens like an app.</p>
+          <p><strong>iPhone:</strong> open this page in Safari, tap Share, then Add to Home Screen.</p>
+          <p><strong>Android:</strong> open this page in Chrome, tap the ⋮ menu, then Add to Home screen. Press and hold the icon to go straight to Snap a receipt.</p>
+        </div>
+      </Card>
       <Card title="Sign out when inactive"><IdleForm minutes={user.idleMinutes} /></Card>
       <Card title="Devices">
         <div className="flex flex-col items-start gap-3 text-sm">

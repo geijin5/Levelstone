@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Download } from "lucide-react";
 import { getBaseDb } from "@/lib/db/client";
 import { currentUser } from "@/lib/auth/session";
-import { fmtAddress, markViewed } from "@/lib/services/sales";
+import { fmtAddress, isLinkPreview, markViewed } from "@/lib/services/sales";
 import { estimateByToken } from "@/lib/services/estimates";
 import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { Amount, Banner, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate, formatMoney } from "@/components/ui";
@@ -28,7 +29,7 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
   }
   const me = await currentUser();
   const isMember = me ? (await base.query(`select 1 from company_members where company_id = $1 and user_id = $2`, [d.company_id, me.id])).rows.length > 0 : false;
-  if (!isMember && !d.voided) await markViewed(base, d.id);
+  if (!isMember && !d.voided && !isLinkPreview((await headers()).get("user-agent"))) await markViewed(base, d.id);
   const logo = await loadLogo(d.company_logo_path);
   const expired = !!d.expires_on && d.expires_on < d.today;
   const open = !d.voided && d.status !== "closed" && !expired;

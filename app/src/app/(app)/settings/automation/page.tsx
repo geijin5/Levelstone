@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { getBaseDb } from "@/lib/db/client";
 import { recentReminders, remindersOf } from "@/lib/services/reminders";
 import { estTaxFigures, estTaxOf, nextInstallment } from "@/lib/services/estimated-tax";
+import { weeklyOf } from "@/lib/services/weekly-summary";
 import { yearEndRecipients } from "@/lib/services/year-end";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { AutomationForm } from "./automation-form";
@@ -24,6 +25,7 @@ async function Loaded() {
   return (
     <AutomationForm
       reminders={remindersOf(c.settings)}
+      weekly={weeklyOf(c.settings).enabled}
       est={est}
       inst={inst}
       figures={figures}
@@ -38,7 +40,7 @@ async function Loaded() {
 export default function AutomationPage() {
   return (
     <>
-      <PageHeader title="Automatic emails" description="Reminders to customers about overdue invoices, and to you about quarterly estimated tax." />
+      <PageHeader title="Automatic emails" description="Reminders to customers about overdue invoices, and to you about your week and quarterly estimated tax." />
       <PageBody><Suspense fallback={<TableSkeleton rows={8} />}><Loaded /></Suspense></PageBody>
     </>
   );

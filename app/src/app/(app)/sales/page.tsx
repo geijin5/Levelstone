@@ -7,6 +7,7 @@ import { listSales, salesMoneyBar } from "@/lib/services/transactions";
 import { Amount, Button, EmptyState, Field, Input, Select, StatusPill, Table, TBody, Td, Th, THead, Tr, buttonStyles, formatDate } from "@/components/ui";
 import { NewSaleMenu } from "./new-sale-menu";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
+import { LiveRefresh } from "@/components/app/live-refresh";
 import { MoneyBarLinks } from "@/components/app/money-bar-links";
 import { TYPE_LABEL, docStatus, txnHref } from "@/components/app/txn-view";
 import { isIsoDate } from "@/lib/util/periods";
@@ -43,6 +44,7 @@ async function SalesList({ searchParams }: { searchParams: SP }) {
   const [rows, bar] = await Promise.all([listSales(db, company.id, { today, status, type, from, to, q }), salesMoneyBar(db, company.id, today)]);
   return (
     <div className="flex flex-col gap-6">
+      <LiveRefresh />
       <MoneyBarLinks
         base="/sales"
         active={status}
@@ -96,7 +98,7 @@ async function SalesList({ searchParams }: { searchParams: SP }) {
                   <Td className="num whitespace-nowrap">{r.due_date ? formatDate(r.due_date) : ""}</Td>
                   <Td numeric><Amount cents={r.balance_cents} tone={r.balance_cents ? "default" : "muted"} /></Td>
                   <Td numeric><Amount cents={r.total_cents} /></Td>
-                  <Td>{(() => { const st = docStatus({ txn_type: r.txn_type, status: r.status, is_overdue: r.is_overdue, expires_on: r.expires_on }, today); return <StatusPill status={st.status} label={st.label} />; })()}</Td>
+                  <Td>{(() => { const st = docStatus({ txn_type: r.txn_type, status: r.status, is_overdue: r.is_overdue, expires_on: r.expires_on, viewed: r.viewed }, today); return <StatusPill status={st.status} label={st.label} detail={st.detail} />; })()}</Td>
                 </Tr>
               ))}
             </TBody>

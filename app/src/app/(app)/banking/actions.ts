@@ -8,6 +8,7 @@ import {
   acceptSuggestions, addFromFeed, deleteRule, excludeLines, importStatement, matchFromFeed, matchOptions, moveRule, restoreLines, saveRule, setRuleActive, undoLine,
   type addInput, type ImportResult, type matchInput, type RuleInput,
 } from "@/lib/services/banking";
+import { checkStatement, type StatementWarning } from "@/lib/services/statement-check";
 import type { CsvMapping } from "@/lib/banking/parse";
 import type { z } from "zod";
 import { toResult, type ActionResult } from "@/lib/actions/result";
@@ -21,9 +22,25 @@ const done = () => revalidatePath("/banking");
 
 // S07 -----------------------------------------------------------------------
 
-export async function importStatementAction(input: { accountId: string; fileName: string; text: string; mapping: CsvMapping | null }): Promise<ActionResult<ImportResult>> {
+type StatementFile = { accountId: string; fileName: string; text: string; mapping: CsvMapping | null };
+
+/** does this file look like it belongs to the account picked? */
+export async function checkStatementAction(input: StatementFile): Promise<ActionResult<StatementWarning[]>> {
   try {
     const { db, companyId } = await actionContext("write");
+    return { ok: true, data: await checkStatement(db, companyId, input) };
+  } catch (e) {
+    return toResult(e);
+  }
+}
+
+/** `confirmed`: the person saw the warnings and said to import anyway */
+export async function importStatementAction(input: StatementFile, confirmed = false): Promise<ActionResult<ImportResult>> {
+  try {
+    const { db, companyId } = await actionContext("write");
+    if (!confirmed && (await checkStatement(db, companyId, input)).some((w) => w.tone === "stop")) {
+      return { ok: false, message: "Check the warning above, then import.", field: "confirm" };
+    }
     const r = await importStatement(db, companyId, input);
     done();
     return { ok: true, data: r };

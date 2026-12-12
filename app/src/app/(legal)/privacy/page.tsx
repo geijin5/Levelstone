@@ -61,6 +61,7 @@ export default function PrivacyPage() {
           <tr><td>Supabase</td><td>our database and file storage</td><td>everything listed under “What we keep”</td></tr>
           <tr><td>Postmark</td><td>delivers email</td><td>the address and contents of each email we send</td></tr>
           <tr><td>Stripe</td><td>takes card payments on your invoices, if you set them up, into a Stripe account that belongs to your business</td><td>your business name when you set it up; for each payment, the invoice number, the amount, and your customer’s email address so Stripe can send a receipt. We read back each payment’s fee, refunds, disputes and payouts to record them in your books. Stripe gets the rest of your business details and your customers’ card details directly, under its own privacy policy</td></tr>
+          <tr><td>Anthropic</td><td>reads receipt photos to fill in the expense for you, if whoever runs this site has switched that on</td><td>the photo or PDF you add in Snap a receipt, and nothing else from your books</td></tr>
           <tr><td>Plaid</td><td>connects to your bank, if you choose to</td><td>what you type into its window to sign in to your bank. It sends us the accounts and transactions you chose. Plaid’s own <a href="https://plaid.com/legal/#end-user-privacy-policy">End User Privacy Policy</a> covers what it collects</td></tr>
         </tbody>
       </table>

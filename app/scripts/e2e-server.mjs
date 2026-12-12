@@ -19,6 +19,9 @@ const server = spawn(process.execPath, [path.join("node_modules", "next", "dist"
   env: {
     ...env,
     APP_URL: `http://localhost:${port}`,
+    // turns receipt reading on; the specs answer its requests themselves, so nothing is sent
+    ANTHROPIC_API_KEY: "e2e-not-a-key",
+    ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
     EMAIL_TRANSPORT: "outbox",
     OUTBOX_DIR: outbox,
     STRIPE_WEBHOOK_SECRET: "whsec_e2e_test_only",

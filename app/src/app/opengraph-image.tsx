@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { Stones } from "@/components/app/stones";
 import { APP_NAME, BRAND_COLORS as C } from "@/lib/brand";
 
 /**
@@ -9,19 +10,6 @@ import { APP_NAME, BRAND_COLORS as C } from "@/lib/brand";
 export const alt = `${APP_NAME}: bookkeeping that stays where you left it`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-function Stones({ unit }: { unit: number }) {
-  const stone = (w: number, opacity: number) => (
-    <div style={{ width: w * unit, height: 5 * unit, borderRadius: 2.5 * unit, background: C.onAccent, opacity, marginTop: unit }} />
-  );
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 32 * unit, height: 32 * unit, borderRadius: 7 * unit, background: C.accent }}>
-      {stone(9, 0.7)}
-      {stone(14, 0.85)}
-      {stone(18, 1)}
-    </div>
-  );
-}
 
 export default function OpengraphImage() {
   return new ImageResponse(

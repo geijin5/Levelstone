@@ -74,20 +74,20 @@ async function Detail({ params, searchParams }: Props) {
                   <THead><tr><Th>Date</Th><Th>Type</Th><Th className="hidden md:table-cell">No.</Th><Th className="hidden md:table-cell">Due</Th><Th numeric className="hidden sm:table-cell">Total</Th><Th numeric>Balance</Th><Th className="hidden sm:table-cell">Status</Th></tr></THead>
                   <TBody>
                     {txns.map((t) => {
-                      const st = docStatus({ txn_type: t.txn_type, status: t.status, is_overdue: t.overdue });
+                      const st = docStatus({ txn_type: t.txn_type, status: t.status, is_overdue: t.overdue, viewed: t.viewed });
                       const shows = t.txn_type === "invoice" || t.txn_type === "credit_memo" || t.txn_type === "payment";
                       return (
                         <Tr key={t.id}>
                           <Td className="num whitespace-nowrap">{formatDate(t.txn_date)}</Td>
                           <Td>
                             <Link href={txnHref(t.txn_type, t.id)} className="text-accent underline-offset-2 hover:underline">{TYPE_LABEL[t.txn_type] ?? t.txn_type}<span className="md:hidden">{t.doc_number ? ` ${t.doc_number}` : ""}</span></Link>
-                            <StatusPill status={st.status} label={st.label} className="mt-1 sm:hidden" />
+                            <StatusPill status={st.status} label={st.label} detail={st.detail} className="mt-1 sm:hidden" />
                           </Td>
                           <Td className="num hidden md:table-cell">{t.doc_number}</Td>
                           <Td className="num hidden whitespace-nowrap md:table-cell">{t.due_date ? formatDate(t.due_date) : ""}</Td>
                           <Td numeric className="hidden sm:table-cell"><Amount cents={Number(t.total_cents)} /></Td>
                           <Td numeric>{shows ? <Amount cents={Number(t.balance_cents)} tone={Number(t.balance_cents) ? "default" : "muted"} /> : ""}</Td>
-                          <Td className="hidden sm:table-cell"><StatusPill status={st.status} label={st.label} /></Td>
+                          <Td className="hidden sm:table-cell"><StatusPill status={st.status} label={st.label} detail={st.detail} /></Td>
                         </Tr>
                       );
                     })}

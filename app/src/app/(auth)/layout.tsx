@@ -1,5 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { INSTALLABLE } from "@/lib/pwa";
 import { APP_NAME } from "@/lib/brand";
+
+export const metadata: Metadata = INSTALLABLE;
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (

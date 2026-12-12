@@ -287,6 +287,8 @@ export type SalesRow = {
   status: string;
   is_overdue: boolean;
   expires_on: string | null;
+  /** the customer has opened its link */
+  viewed: boolean;
 };
 
 export async function listSales(
@@ -299,7 +301,7 @@ export async function listSales(
             t.total_cents, t.balance_cents,
             case when t.voided_at is not null then 'voided' else t.status end as status,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $2::date) as is_overdue,
-            t.expires_on::text as expires_on
+            t.expires_on::text as expires_on, t.viewed_at is not null as viewed
        from transactions t join contacts c on c.id = t.contact_id
       where t.company_id = $1 and t.txn_type in ('invoice','payment','sales_receipt','credit_memo','estimate')
         and ($3::text is null or t.txn_type = $3)
@@ -351,6 +353,8 @@ export type TxnDetail = {
   terms_id: string | null;
   sent_at: string | null;
   viewed_at: string | null;
+  /** the time of day, where the business is */
+  viewed_time: string | null;
   payment_method: string | null;
   account_id: string | null;
   ref_no: string | null;
@@ -379,7 +383,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
             t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
-            t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
+            t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, to_char(t.viewed_at at time zone co.timezone, 'FMHH12:MI AM') as viewed_time, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue
        from transactions t
        left join contacts c on c.id = t.contact_id

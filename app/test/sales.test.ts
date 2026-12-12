@@ -3,11 +3,11 @@ import type { BaseDb, Db } from "@/lib/db/core";
 import { asUser, captureTransport, freshDb, makeUser } from "./helpers";
 import { createCompany, systemAccountId } from "@/lib/services/company";
 import { listAccounts } from "@/lib/services/lists";
-import { createInvoice, createPayment, getTransaction } from "@/lib/services/transactions";
+import { createInvoice, createPayment, getTransaction, listSales } from "@/lib/services/transactions";
 import { deleteTransaction, voidTransaction } from "@/lib/services/accounting";
 import {
   applyOpenCredits, createCreditMemo, createDeposit, createSalesReceipt, customerTransactions, docByToken, getCustomer, listItemsFull,
-  markViewed, pendingDeposits, saveCustomer, saveItem, setCustomerActive, updateCreditMemo, updateInvoice, updateSalesReceipt,
+  isLinkPreview, markViewed, pendingDeposits, saveCustomer, saveItem, setCustomerActive, updateCreditMemo, updateInvoice, updateSalesReceipt,
 } from "@/lib/services/sales";
 import { docPdfData, sendInvoice } from "@/lib/services/documents";
 import { renderDocPdf } from "@/lib/pdf/invoice";
@@ -141,6 +141,9 @@ describe("send and the customer view (S22)", () => {
     const after = await getTransaction(db, co, inv, today);
     expect(after?.status).toBe("sent");
     expect(after?.viewed_at).toBeTruthy();
+    expect(after?.viewed_time).toMatch(/^\d{1,2}:\d\d [AP]M$/);
+    expect((await listSales(db, co, { today })).find((r) => r.id === inv)?.viewed).toBe(true);
+    expect((await customerTransactions(db, co, cust, today)).find((r) => r.id === inv)?.viewed).toBe(true);
     const log = await db.query<{ status: string }>(`select status from email_messages where transaction_id = $1`, [inv]);
     expect(log.rows.map((r) => r.status)).toEqual(["sent"]);
     await sendInvoice(db, co, inv, { to: "zoe@example.test", subject: "Again" }, { appUrl: "https://books.example.test", today, transport: t });
@@ -220,5 +223,12 @@ describe("edit sales receipts and credit memos", () => {
     await expect(updateSalesReceipt(other, co, r, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "999")] })).rejects.toThrow(/no longer exists/);
     await voidTransaction(db, co, r);
     await expect(updateSalesReceipt(db, co, r, { customerId: cust, txnDate: "2026-11-25", depositToAccountId: checking, lines: [line("1", "100")] })).rejects.toThrow(/void/);
+  });
+});
+
+describe("who counts as opening an invoice", () => {
+  it("is a person with a browser, not an app fetching a preview of the link", () => {
+    for (const ua of ["Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"]) expect(isLinkPreview(ua)).toBe(false);
+    for (const ua of ["Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1 Facebot Twitterbot/1.0", "WhatsApp/2.23", "Mozilla/5.0 (compatible; Googlebot/2.1)", "", null]) expect(isLinkPreview(ua)).toBe(true);
   });
 });

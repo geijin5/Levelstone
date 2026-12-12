@@ -40,7 +40,7 @@ async function List({ searchParams }: { searchParams: SP }) {
               {rows.map((a) => (
                 <Tr key={a.id}>
                   <Td className="max-w-80">
-                    <a href={`/api/attachments/${a.id}`} download className="text-accent wrap-anywhere underline-offset-2 hover:underline">{a.file_name}</a>
+                    <a href={`/api/attachments/${a.id}`} download className="text-accent wrap-anywhere underline underline-offset-2">{a.file_name}</a>
                     <span className="block text-xs text-muted md:hidden">{a.links.length ? a.links.map((l) => `${TYPE_LABEL[l.txn_type]}${l.doc_number ? ` ${l.doc_number}` : ""}`).join(", ") : "Not attached"}</span>
                   </Td>
                   <Td className="hidden md:table-cell">

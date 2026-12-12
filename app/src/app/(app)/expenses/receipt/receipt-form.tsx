@@ -6,17 +6,20 @@ import { Camera, FileText, RotateCcw } from "lucide-react";
 import { Banner, Button, Combobox, Field, Input, Select, buttonStyles, formatMoney } from "@/components/ui";
 import { sendFile } from "@/components/app/upload";
 import { deleteAttachmentAction } from "@/components/app/attachment-actions";
+import { forReading } from "@/lib/receipts/shrink";
+import type { ReceiptSuggestion } from "@/lib/receipts/suggest";
 import type { PurchaseFormData } from "../purchase-form";
 import { moneyToCents } from "../purchase-form";
 import { saveReceiptExpense } from "./actions";
 
+type Reading = { state: "reading" } | { state: "done"; filled: string[]; note: string | null } | { state: "failed"; message: string };
 type Photo = { id: string; name: string; url: string | null };
 
 /**
  * Snap a receipt: the phone's camera opens straight away (capture="environment"); the photo uploads
  * while the rest is filled in, and saving makes an expense with it attached. A PDF works too.
  */
-export function ReceiptForm({ data, saved }: { data: PurchaseFormData; saved: boolean }) {
+export function ReceiptForm({ data, saved, canRead }: { data: PurchaseFormData; saved: boolean; /** the server can read receipts */ canRead: boolean }) {
   const router = useRouter();
   const input = React.useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = React.useState<Photo | null>(null);
@@ -30,6 +33,37 @@ export function ReceiptForm({ data, saved }: { data: PurchaseFormData; saved: bo
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
 
+  const [reading, setReading] = React.useState<Reading | null>(null);
+  // a photo retaken while the last one is being read: only the newest answer counts
+  const readNo = React.useRef(0);
+  // never overwrite something the person typed or chose
+  const touched = React.useRef(new Set<string>());
+  const touch = (f: string) => touched.current.add(f);
+
+  async function read(f: File) {
+    const n = ++readNo.current;
+    setReading({ state: "reading" });
+    const fail = (message: string) => { if (n === readNo.current) setReading({ state: "failed", message }); };
+    const blob = await forReading(f);
+    if (!blob) return fail("This photo can’t be read automatically. Fill it in yourself.");
+    let s: ReceiptSuggestion;
+    try {
+      const r = await fetch("/api/receipts/read", { method: "POST", redirect: "manual", headers: { "Content-Type": blob.type }, body: blob });
+      if (!r.ok) return fail(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "Couldn’t read it just now. Fill it in yourself.");
+      s = (await r.json()) as ReceiptSuggestion;
+    } catch {
+      return fail("Couldn’t read it just now. Fill it in yourself.");
+    }
+    if (n !== readNo.current) return;
+    const filled: string[] = [], t = touched.current;
+    if (s.totalCents && !t.has("amount")) { setAmount((s.totalCents / 100).toFixed(2)); filled.push("total"); }
+    if (s.date && !t.has("date")) { setDate(s.date); filled.push("date"); }
+    if (s.vendor && !t.has("vendor") && data.payees.some((p) => p.value === s.vendor!.id)) { setVendor(s.vendor.id); filled.push("vendor"); }
+    else if (s.merchant && !s.vendor && !t.has("note")) { setNote(s.merchant); filled.push("note"); }
+    if (s.categoryId && !t.has("category") && data.categories.some((c) => c.value === s.categoryId)) { setCategory(s.categoryId); filled.push("category"); }
+    setReading({ state: "done", filled, note: s.note });
+  }
+
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -37,6 +71,16 @@ export function ReceiptForm({ data, saved }: { data: PurchaseFormData; saved: bo
     setError(null);
     if (photo) void deleteAttachmentAction(photo.id);
     setPhoto(null);
+    if (canRead) {
+      // what the last photo filled in belongs to the last photo
+      const t = touched.current;
+      if (!t.has("amount")) setAmount("");
+      if (!t.has("date")) setDate(data.today);
+      if (!t.has("vendor")) setVendor(null);
+      if (!t.has("category")) setCategory(null);
+      if (!t.has("note")) setNote("");
+      void read(f);
+    }
     setUpload("Uploading…");
     const r = await sendFile(f, null, (p) => setUpload(`Uploading… ${Math.round(p * 100)}%`));
     if (r.error != null) { setUpload(null); setError({ message: r.error, field: "photo" }); return; }
@@ -85,14 +129,21 @@ export function ReceiptForm({ data, saved }: { data: PurchaseFormData; saved: bo
           {!upload && <span className="text-xs font-normal text-muted">or choose a photo or PDF</span>}
         </button>
       )}
+      <div aria-live="polite" className="empty:hidden">
+        {reading?.state === "reading" && <p className="text-sm text-muted">Reading the receipt…</p>}
+        {reading?.state === "failed" && <p className="text-sm text-muted">{reading.message}</p>}
+        {reading?.state === "done" && (reading.filled.length > 0
+          ? <Banner tone="info" title="Filled in from the receipt">Check the {reading.filled.join(", ")} before you save.{reading.note && ` ${reading.note}`}</Banner>
+          : <p className="text-sm text-muted">{reading.note ?? "Nothing on it was clear enough to fill in."}</p>)}
+      </div>
       {fe("photo") && <p className="text-sm text-danger">{fe("photo")}</p>}
 
       <Field label="Total" required error={fe("amount")}>
-        <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="num text-lg" />
+        <Input inputMode="decimal" value={amount} onChange={(e) => { touch("amount"); setAmount(e.target.value); }} placeholder="0.00" className="num text-lg" />
       </Field>
-      <Field label="Date" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="num" /></Field>
+      <Field label="Date" required><Input type="date" value={date} onChange={(e) => { touch("date"); setDate(e.target.value); }} className="num" /></Field>
       <Field label="What was it for?" required error={fe("category")}>
-        <Combobox label="What was it for?" options={data.categories} value={category} onChange={setCategory} placeholder="Choose a category, e.g. Propane" />
+        <Combobox label="What was it for?" options={data.categories} value={category} onChange={(v) => { touch("category"); setCategory(v); }} placeholder="Choose a category, e.g. Propane" />
       </Field>
       <Field label="Paid from" required error={fe("payFrom")} help={acct ? `Balance ${formatMoney(acct.balanceCents)}${acct.isCard ? " owed" : ""}` : undefined}>
         <Select value={payFrom} onChange={(e) => setPayFrom(e.target.value)}>
@@ -100,14 +151,15 @@ export function ReceiptForm({ data, saved }: { data: PurchaseFormData; saved: bo
         </Select>
       </Field>
       <Field label="Vendor (optional)">
-        <Combobox label="Vendor (optional)" options={data.payees} value={vendor} onChange={setVendor} placeholder="Who you paid" />
+        <Combobox label="Vendor (optional)" options={data.payees} value={vendor} onChange={(v) => { touch("vendor"); setVendor(v); }} placeholder="Who you paid" />
       </Field>
-      <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} /></Field>
+      <Field label="Note (optional)"><Input value={note} onChange={(e) => { touch("note"); setNote(e.target.value); }} maxLength={4000} /></Field>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button onClick={() => save("new")} loading={pending} disabled={!!upload} className="h-12 text-base">Save and snap another</Button>
         <Button variant="secondary" onClick={() => save("view")} disabled={pending || !!upload} className="h-12">Save and view</Button>
       </div>
+      {canRead && <p className="text-xs text-muted">To fill this in for you, the photo is sent to Anthropic’s Claude to be read.</p>}
       <p className="text-xs text-muted">Need more than one category, a check number or a bill to pay later? Use the <Link className="text-accent underline underline-offset-2" href="/expenses/expenses/new">full expense form</Link>.</p>
       <Link href="/expenses" className={buttonStyles({ variant: "ghost" })}>Cancel</Link>
     </div>

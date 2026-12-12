@@ -22,13 +22,14 @@ reconciliation, reports and taxes, in a web app you can host yourself on your ow
 
 **Expenses**
 - Expenses, bills, bill payments and vendor credits
-- Snap a receipt: take a photo on your phone, enter the total, and it's saved as an expense with the photo attached
+- Snap a receipt: take a photo on your phone and it's saved as an expense with the photo attached. Optionally, the total, date and vendor are read from the photo (needs an Anthropic API key)
 - An email inbox: forward receipts and bills to your own address and they're waiting under Expenses, Inbox
 - Mileage log at the IRS standard rate (or your own), and jobs, to see profit by job
 - 1099 summary for contractors (tax IDs are encrypted)
 
 **Banking and accounting**
 - Bank feeds through Plaid, or CSV and statement uploads
+- A check that a statement belongs to the account you picked, before it's imported
 - Bank rules that categorize transactions automatically
 - Reconciliation, chart of accounts, journal entries and transfers
 - Recurring transactions
@@ -42,6 +43,8 @@ reconciliation, reports and taxes, in a web app you can host yourself on your ow
 - A Home dashboard: what needs attention, cash for the next 90 days, top customers, and this month against last month
 - Several businesses per account, and users with roles (admin, standard, accountant, reports only)
 - Audit log of every change
+- A weekly summary by email, if you turn it on
+- Installs on a phone's home screen
 - Card payments on invoices through Stripe Connect (optional)
 - Accessible (WCAG 2.1 AA), and works on phones
 
@@ -171,6 +174,7 @@ cd app/deploy && docker compose up -d --build                             # data
 | `CLOUDFLARE_TUNNEL_TOKEN` | Your Cloudflare Tunnel |
 | `EMAIL_FROM`, `SMTP_URL` / `POSTMARK_SERVER_TOKEN` | Sending email |
 | `STRIPE_*`, `PLAID_*`, `SQUARE_*` | Optional: card payments on invoices, bank feeds, and a direct Square feed |
+| `ANTHROPIC_API_KEY` | Optional: read the total, date and vendor from receipt photos |
 | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | Optional: receipts by email (Postmark inbound) |
 | `COMPOSE_FILE`, `NAS_*` | Optional: copy backups to a NAS |
 | `CRON_SCHEDULE`, `BACKUP_SCHEDULE`, `BACKUP_KEEP_DAYS`, `NAS_KEEP_DAYS` | When jobs run and how long backups are kept |

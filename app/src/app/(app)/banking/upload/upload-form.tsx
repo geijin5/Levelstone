@@ -10,7 +10,8 @@ import {
   applyMapping, detectKind, guessMapping, MAX_STATEMENT_BYTES, parseCsv, parseOfx, STATEMENT_ACCEPT, type CsvMapping, type DateOrder, type ParseResult,
 } from "@/lib/banking/parse";
 import type { ImportResult } from "@/lib/services/banking";
-import { importStatementAction } from "../actions";
+import type { StatementWarning } from "@/lib/services/statement-check";
+import { checkStatementAction, importStatementAction } from "../actions";
 
 type Acct = { id: string; name: string; isCard: boolean; lastImport: string | null };
 type Loaded = { name: string; text: string; kind: "csv" | "ofx"; rows: string[][] };
@@ -27,6 +28,8 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<ImportResult | null>(null);
+  const [warnings, setWarnings] = React.useState<StatementWarning[]>([]);
+  const [confirmed, setConfirmed] = React.useState(false);
   const acct = accounts.find((a) => a.id === account);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { if (step > 0) headingRef.current?.focus(); }, [step]);
@@ -55,6 +58,22 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
     return mapping ? applyMapping(file.rows, mapping) : null;
   }, [file, mapping]);
 
+  // does the file belong to this account? Asked again when the account or the columns change.
+  const [checkAgain, setCheckAgain] = React.useState(0);
+  React.useEffect(() => {
+    if (step !== 1 || !file || !account) return;
+    let current = true;
+    const t = setTimeout(async () => {
+      const r = await checkStatementAction({ accountId: account, fileName: file.name, text: file.text, mapping: file.kind === "csv" ? mapping : null });
+      if (!current) return;
+      setWarnings(r.ok ? r.data ?? [] : []); // a failed check is asked again by the import itself
+      setConfirmed(false);
+    }, 150);
+    return () => { current = false; clearTimeout(t); };
+  }, [step, file, account, mapping, checkAgain]);
+  const mustConfirm = warnings.some((w) => w.tone === "stop");
+  const suggested = warnings.find((w) => w.suggested)?.suggested;
+
   const next = () => {
     if (!account) return setError({ message: "Choose the account this statement is for", field: "account" });
     if (!file) return setError({ message: "Choose a file", field: "file" });
@@ -67,8 +86,9 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
     if (parsed.lines.length === 0) return setError({ message: "None of the rows can be read with these columns. Check the date and amount columns." });
     setBusy(true);
     setError(null);
-    const r = await importStatementAction({ accountId: account, fileName: file.name, text: file.text, mapping: file.kind === "csv" ? mapping : null });
+    const r = await importStatementAction({ accountId: account, fileName: file.name, text: file.text, mapping: file.kind === "csv" ? mapping : null }, confirmed);
     setBusy(false);
+    if (!r.ok && r.field === "confirm") setCheckAgain((n) => n + 1);
     if (!r.ok) return setError({ message: r.message, field: r.field });
     setResult(r.data!);
     setStep(2);
@@ -118,6 +138,15 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
           <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
             {file.kind === "csv" ? "Tell us what each column holds" : "Check these look right"}
           </h2>
+          {warnings.map((w) => (
+            <Banner key={w.key} tone={w.tone === "stop" ? "warning" : "info"} title={w.title}>{w.detail}</Banner>
+          ))}
+          {mustConfirm && (
+            <div className="flex flex-col items-start gap-3">
+              {suggested && <Button variant="secondary" onClick={() => { setAccount(suggested.id); setWarnings([]); setConfirmed(false); setError(null); }}>Use {suggested.name} instead</Button>}
+              <Checkbox label={`I’ve checked: import it into ${acct?.name} anyway`} checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} />
+            </div>
+          )}
           {file.kind === "csv" && mapping && (
             <fieldset className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <legend className="sr-only">Columns</legend>
@@ -179,8 +208,8 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
           )}
           {error && <Banner tone="danger" title="Not imported">{error.message}</Banner>}
           <div className="flex flex-wrap gap-3">
-            <Button onClick={submit} loading={busy} disabled={parsed.lines.length === 0}>Import {parsed.lines.length} {parsed.lines.length === 1 ? "line" : "lines"}</Button>
-            <Button variant="secondary" onClick={() => { setStep(0); setError(null); }} disabled={busy}>Back</Button>
+            <Button onClick={submit} loading={busy} disabled={parsed.lines.length === 0 || (mustConfirm && !confirmed)}>Import {parsed.lines.length} {parsed.lines.length === 1 ? "line" : "lines"}</Button>
+            <Button variant="secondary" onClick={() => { setStep(0); setError(null); setWarnings([]); }} disabled={busy}>Back</Button>
           </div>
         </div>
       )}
@@ -199,7 +228,7 @@ export function UploadForm({ accounts, accountId }: { accounts: Acct[]; accountI
           </ul>
           <div className="flex flex-wrap gap-3">
             <Link href={`/banking?account=${account}`} className={buttonStyles()}>Review transactions</Link>
-            <Button variant="secondary" onClick={() => { setStep(0); setFile(null); setMapping(null); setResult(null); }}>Upload another</Button>
+            <Button variant="secondary" onClick={() => { setStep(0); setFile(null); setMapping(null); setResult(null); setWarnings([]); }}>Upload another</Button>
           </div>
         </div>
       )}

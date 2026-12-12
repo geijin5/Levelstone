@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { NoAccess } from "@/components/app/missing";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { purchaseFormData } from "../form-data";
+import { receiptReadingOn } from "@/lib/receipts/read";
 import { ReceiptForm } from "./receipt-form";
 
 export const metadata: Metadata = { title: "Snap a receipt" };
@@ -15,7 +16,8 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   const { db, company, today } = await appContext();
   if (!can(company.role, "write")) return <NoAccess what="record expenses" back={{ href: "/expenses", label: "Expenses" }} />;
   const [data, sp] = await Promise.all([purchaseFormData(db, company.id, today), searchParams]);
-  return <ReceiptForm key={sp.saved ?? "new"} data={data} saved={sp.saved === "1"} />;
+  // the saved expense's id is the key, so every save starts an empty form
+  return <ReceiptForm key={sp.saved ?? "new"} data={data} saved={!!sp.saved} canRead={receiptReadingOn()} />;
 }
 
 export default function ReceiptPage({ searchParams }: { searchParams: SP }) {

@@ -112,6 +112,28 @@ After **30 minutes** with no clicks, typing or scrolling you're signed out, with
 before. Change the time, or turn it off, under your account menu → **Account and password → Sign out
 when inactive**. Each person sets their own.
 
+### Put Levelstone on your phone
+
+Open your Levelstone address on the phone and add it to the home screen: in **Safari** tap Share →
+**Add to Home Screen**; in **Chrome** tap ⋮ → **Add to Home screen**. On Android, press and hold the
+icon for **Snap a receipt**. On an iPhone, the button is at the top of Home.
+
+### Get a weekly summary
+
+**Settings → Automatic emails → Weekly summary.** Tick it, and each Monday you get last week's
+income and profit, each location's income, what's in the bank, and what needs attention.
+
+### Have receipts read for you (optional)
+
+Snap a receipt can fill in the total, date and vendor from the photo, and the category you last used
+for that vendor. Photos are sent to Anthropic's Claude to be read, and you pay Anthropic by use.
+
+1. Make an API key at [platform.claude.com](https://platform.claude.com) and set a spending limit there.
+2. On the server, in the deploy folder, put it in `.env` as `ANTHROPIC_API_KEY=` and run
+   `docker compose up -d`.
+
+Leave it blank and photos are never sent. Always check the total before you save.
+
 ---
 
 ## Part 4. Make one account for every real bank, card and payment account
@@ -170,6 +192,8 @@ has those sales; a file of the same sales doubles them.
 2. **Banking → Upload transactions**, choose the file and **the matching account**: Downtown's
    statement into `Downtown`, never into `Square` or another location.
 3. Check the column mapping in the preview and import.
+4. If Levelstone warns that the file looks like another account's, or that the account already fills
+   itself from a feed, stop and check. **Use … instead** switches to the account it fits.
 
 Upload the same file again later and only the new lines come in; ones already imported are skipped.
 Overlapping date ranges are fine.

@@ -55,6 +55,7 @@ test.describe("as an admin", () => {
   });
 
   test("SNAP-1 snap a receipt: the photo is attached to a new expense", async ({ page }) => {
+    await page.route("**/api/receipts/read", (r) => r.fulfill({ json: { merchant: null, totalCents: null, date: null, vendor: null, categoryId: null, note: null } }));
     await page.goto("/expenses");
     await page.getByRole("main").getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: "Snap a receipt" }).click();

@@ -124,12 +124,12 @@ export async function getCustomer(db: Queryable, companyId: string, id: string, 
   return c ? { ...c, open_cents: Number(c.open_cents), overdue_cents: Number(c.overdue_cents), credit_cents: Number(c.credit_cents) } : null;
 }
 
-export type CustomerTxn = { id: string; txn_type: string; doc_number: string | null; txn_date: string; due_date: string | null; total_cents: number; balance_cents: number; status: string; overdue: boolean };
+export type CustomerTxn = { id: string; txn_type: string; doc_number: string | null; txn_date: string; due_date: string | null; total_cents: number; balance_cents: number; status: string; overdue: boolean; viewed: boolean };
 export async function customerTransactions(db: Queryable, companyId: string, id: string, today: string): Promise<CustomerTxn[]> {
   const r = await db.query<CustomerTxn>(
     `select t.id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, t.total_cents, t.balance_cents,
             case when t.voided_at is not null then 'voided' else t.status end as status,
-            (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as overdue
+            (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as overdue, t.viewed_at is not null as viewed
        from transactions t where t.company_id = $1 and t.contact_id = $2
       order by t.txn_date desc, t.created_at desc limit 500`,
     [companyId, id, today],
@@ -617,6 +617,10 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
     subtotal_cents: Number(d.subtotal_cents), discount_cents: Number(d.discount_cents), shipping_cents: Number(d.shipping_cents),
   };
 }
+
+/** a messaging app or search engine fetching the link to show a preview, not the customer opening it */
+export const isLinkPreview = (userAgent: string | null) =>
+  /(?<!cu)bot\b|crawler|spider|preview|facebookexternalhit|whatsapp|skype|embedly|safelinks|proofpoint|mimecast|barracuda|^curl|^python|^$/i.test(userAgent ?? "");
 
 /** first view only; the owner sees "Viewed" on the invoice */
 export async function markViewed(base: Queryable, id: string) {

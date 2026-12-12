@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Db, Queryable } from "@/lib/db/core";
 import { applyMapping, detectKind, fingerprintInputs, guessPayee, MAX_STATEMENT_BYTES, normalizeText, parseCsv, parseOfx, type CsvMapping, type StatementLine } from "@/lib/banking/parse";
+import { statementFacts } from "@/lib/banking/facts";
 import { putFile } from "@/lib/storage/files";
 import { UserError } from "./lists";
 import { createTransfer, deleteTransaction, type Override } from "./accounting";
@@ -151,6 +152,9 @@ export async function importStatement(db: DbWithTx, companyId: string, raw: z.in
       if (parsed.balance) {
         await tx.query(`update bank_accounts set bank_balance_cents = $2, bank_balance_at = coalesce($3::date, current_date)::timestamptz where id = $1`, [bank.id, bank.account_type === "credit_card" ? -parsed.balance.cents : parsed.balance.cents, parsed.balance.date]);
       }
+      // remember which account number these files carry, for the next one's check (statement-check.ts)
+      const { last4 } = statementFacts(input.text, kind === "csv" ? parseCsv(input.text) : null, (input.mapping ?? null) as CsvMapping | null, parsed);
+      if (last4) await tx.query(`update bank_accounts set mask = $2 where id = $1 and connection_id is null`, [bank.id, last4]);
       await tx.query(`update import_jobs set status = 'done', imported_count = $2 where id = $1`, [jobId, newIds.length]);
       const autoAdded = await suggestNewLines(tx, companyId, newIds);
       return { jobId, added: newIds.length, duplicates: parsed.lines.length - newIds.length, errors: parsed.errors, autoAdded, skippedBefore: 0 };
