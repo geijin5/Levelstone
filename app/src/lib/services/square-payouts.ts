@@ -35,7 +35,9 @@ export type PayoutRow = {
   sales: { count: number; cents: number };
   fees: number;
   refunds: { count: number; cents: number };
-  /** adjustments and anything Square listed that isn't a sale, fee or refund in the feed */
+  /** what Square kept to repay a loan */
+  loan: number;
+  /** adjustments and anything Square listed that isn't a sale, fee, refund or loan repayment */
   other: number;
   transferId: string | null;
   /** the bank side: the line in another account, settled or waiting */
@@ -70,11 +72,11 @@ export async function squarePayouts(db: Queryable, companyId: string, opts: { li
   for (const c of conns) {
     const pos = (await db.query<{
       id: string; external_id: string; posted_date: string; amount_cents: string; location: string | null; status: string;
-      resolved_transaction_id: string | null; txn_type: string | null; payout_read_at: string | null; payout_other_cents: string | null;
+      resolved_transaction_id: string | null; txn_type: string | null; payout_read_at: string | null; payout_other_cents: string | null; payout_loan_cents: string | null;
       sales_n: number; sales: string; fees: string; refunds_n: number; refunds: string;
     }>(
       `select po.id, po.external_id, po.posted_date::text, po.amount_cents, lo.name as location, po.status, po.resolved_transaction_id,
-              t.txn_type, po.payout_read_at::text, po.payout_other_cents,
+              t.txn_type, po.payout_read_at::text, po.payout_other_cents, po.payout_loan_cents,
               count(x.id) filter (where x.external_id like 'square:pay:%')::int as sales_n,
               coalesce(sum(x.amount_cents) filter (where x.external_id like 'square:pay:%'), 0) as sales,
               coalesce(sum(x.amount_cents) filter (where x.external_id like 'square:fee:%' or x.external_id like 'square:reffee:%'), 0) as fees,
@@ -133,12 +135,12 @@ export async function squarePayouts(db: Queryable, companyId: string, opts: { li
         if (d) deposit = { lineId: d.id, account: d.account, accountId: d.account_id, date: d.posted_date, description: d.description, transactionId: d.resolved_transaction_id, txnType: d.txn_type };
         state = !d ? "no_deposit" : d.status === "for_review" ? "deposit_found" : "counted_as_income";
       }
-      const sales = Number(p.sales), fees = Number(p.fees), refunds = Number(p.refunds);
+      const sales = Number(p.sales), fees = Number(p.fees), refunds = Number(p.refunds), loan = Number(p.payout_loan_cents ?? 0);
       payouts.push({
         lineId: p.id, date: p.posted_date, cents, location: p.location, state, read: !!p.payout_read_at,
         sales: { count: p.sales_n, cents: sales }, fees, refunds: { count: p.refunds_n, cents: refunds },
         // what the payout holds beyond the lines here: Square's own adjustments, or sales from before the feed's start
-        other: p.payout_read_at ? cents - (sales + fees + refunds) : 0,
+        loan, other: p.payout_read_at ? cents - (sales + fees + refunds) + loan : 0,
         transferId: isTransfer ? p.resolved_transaction_id : null, deposit,
       });
     }

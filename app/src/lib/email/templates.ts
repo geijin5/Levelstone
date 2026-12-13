@@ -3,7 +3,7 @@ import { APP_NAME, BRAND_COLORS as C } from "@/lib/brand";
  * Account emails. Plain words, one action each, text + simple HTML. Written for this app.
  * No tracking pixels in account mail.
  */
-export type AuthTemplate = "verify_email" | "sign_in" | "reset_password" | "account_exists" | "password_changed" | "account_deleted";
+export type AuthTemplate = "verify_email" | "sign_in" | "reset_password" | "account_exists" | "password_changed" | "account_deleted" | "two_step_on" | "two_step_off";
 
 export type Rendered = { subject: string; text: string; html: string };
 
@@ -53,6 +53,14 @@ export function render(t: AuthTemplate, v: { url?: string; resetUrl?: string }):
     case "password_changed":
       return { subject: `Your ${name} password was changed`, ...layout(
         ["Your password was just changed, and every other device was signed out.", "If you didn't do this, reset your password now and check who has access to your email."],
+        v.url ? { label: "Reset my password", url: v.url } : undefined) };
+    case "two_step_on":
+      return { subject: `Two-step sign-in is on for ${name}`, ...layout(
+        ["Signing in now takes your password and a code from your authenticator app. Every other device was signed out.", "Keep your backup codes somewhere safe: they get you in if you lose your phone.", "If you didn't do this, reset your password now and tell whoever runs the server."],
+        v.url ? { label: "Reset my password", url: v.url } : undefined) };
+    case "two_step_off":
+      return { subject: `Two-step sign-in is off for ${name}`, ...layout(
+        ["Signing in now takes only your password.", "If you didn't do this, reset your password now, then turn two-step sign-in back on from your account page."],
         v.url ? { label: "Reset my password", url: v.url } : undefined) };
     case "account_deleted":
       return { subject: `Your ${name} account is deleted`, ...layout(

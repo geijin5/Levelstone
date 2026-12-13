@@ -10,6 +10,7 @@ import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-heade
 import { CopyText } from "@/components/app/copy-text";
 import { ExpensesTabs } from "../tabs";
 import { purchaseFormData } from "../form-data";
+import { findReceiptMatches } from "@/lib/services/receipt-match";
 import { InboxCard } from "./inbox-item";
 import { TestEmail } from "./test-email";
 
@@ -25,6 +26,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
     listInbox(db, company.id, show),
     purchaseFormData(db, company.id, today),
   ]);
+  // the same amount and date the form starts with, so nothing is asked again on loading
+  const found = new Map(canWrite && show === "new" ? await Promise.all(items.map(async (i) => [i.id, i.amount_guess_cents
+    ? await findReceiptMatches(db, company.id, { amountCents: i.amount_guess_cents, date: i.date_guess && i.date_guess <= today ? i.date_guess : i.received_at.slice(0, 10), vendorId: i.vendor_guess_id }) : []] as const)) : []);
   const tab = (key: typeof show, label: string) => (
     <Link href={key === "new" ? "/expenses/inbox" : `/expenses/inbox?show=${key}`} aria-current={show === key ? "page" : undefined}
       className={cn("rounded-md px-3 py-1.5 text-sm", show === key ? "bg-surface-sunken font-semibold" : "text-muted hover:text-fg")}>{label}</Link>
@@ -48,7 +52,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
         <EmptyState icon={<Inbox />} title={show === "new" ? "Nothing to add" : show === "done" ? "Nothing added from email yet" : "Nothing dismissed"} body="Emails sent to your bills address appear here." />
       ) : (
         <div className="flex flex-col gap-4">
-          {items.map((i) => <InboxCard key={i.id} item={i} canWrite={canWrite} today={today}
+          {items.map((i) => <InboxCard key={i.id} item={i} canWrite={canWrite} today={today} found={found.get(i.id) ?? []}
             lists={{ vendors: lists.vendors.map((v) => ({ value: v.value, label: v.label })), categories: lists.categories.map((c) => ({ value: c.value, label: c.label })), payFrom: lists.payFrom.map((a) => ({ id: a.id, name: a.name })) }} />)}
         </div>
       )}

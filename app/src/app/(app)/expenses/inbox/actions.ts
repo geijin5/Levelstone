@@ -7,6 +7,8 @@ import { getBaseDb } from "@/lib/db/client";
 import { UserError } from "@/lib/services/lists";
 import { PostingError } from "@/lib/ledger/post";
 import { inboundAddress, inboxToTransaction, receiveEmail, setInboxStatus, type inboxToTxnInput } from "@/lib/services/inbox";
+import { attachInboxItem } from "@/lib/services/receipt-match";
+import { txnHref } from "@/lib/util/txn-labels";
 import type { z } from "zod";
 
 type R<T = undefined> = { ok: true; data?: T } | { ok: false; message: string; field?: string };
@@ -25,6 +27,16 @@ export async function addFromInbox(itemId: string, input: z.input<typeof inboxTo
     const r = await inboxToTransaction(db, companyId, itemId, input);
     revalidatePath("/expenses/inbox");
     return { ok: true, data: { href: `/expenses/${r.kind === "bill" ? "bills" : "expenses"}/${r.id}` } };
+  } catch (e) { return fail(e); }
+}
+
+/** the email is the receipt for something already in the books */
+export async function attachFromInbox(itemId: string, transactionId: string): Promise<R<{ href: string; files: number }>> {
+  try {
+    const { db, companyId } = await actionContext("write");
+    const r = await attachInboxItem(db, companyId, itemId, transactionId);
+    revalidatePath("/expenses/inbox");
+    return { ok: true, data: { href: txnHref(r.txn_type, r.id), files: r.files } };
   } catch (e) { return fail(e); }
 }
 

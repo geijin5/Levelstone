@@ -64,8 +64,8 @@ Get into the container from the Proxmox shell with `pct enter <container-id>`, t
 grep DATA_ENCRYPTION_KEY /opt/levelstone/app/deploy/.env
 ```
 
-Put that value in a password manager. It encrypts saved tax IDs; without it they can't be read,
-even from a backup. **Never put `.env` in Git, a chat, or a screenshot.** It holds every password
+Put that value in a password manager. It encrypts saved tax IDs and two-step sign-in; without it they
+can't be read, even from a backup. **Never put `.env` in Git, a chat, or a screenshot.** It holds every password
 and key of your installation.
 
 ---
@@ -111,6 +111,27 @@ view-only for your accountant until they need more).
 After **30 minutes** with no clicks, typing or scrolling you're signed out, with a warning a minute
 before. Change the time, or turn it off, under your account menu → **Account and password → Sign out
 when inactive**. Each person sets their own.
+
+### Turn on two-step sign-in
+
+Your books are on the internet, so a stolen password shouldn't be enough to open them. Under your
+account menu → **Account and password → Two-step sign-in**:
+
+1. Enter your password and choose **Set it up**.
+2. Scan the code with an authenticator app on your phone (Google Authenticator, Microsoft
+   Authenticator, 1Password, or Passwords on an iPhone), then type the six digits it shows.
+3. **Save the ten backup codes** somewhere that isn't your phone. Each one signs you in once if you
+   lose it. They're shown only then; you can make new ones later.
+
+From then on, signing in takes your password and a code. Tick **Don't ask again on this device for
+30 days** on a computer only you use. Each person turns it on for themselves.
+
+Lost the phone and the backup codes? Whoever runs the server can turn it off for that person. Run this
+in `/opt/levelstone/app/deploy`, with their sign-in email:
+
+```bash
+docker compose exec db psql -U levelstone -d levelstone -c "update app_auth.users set totp_enabled_at = null, totp_secret_enc = null where email = 'you@example.com'"
+```
 
 ### Put Levelstone on your phone
 
@@ -214,6 +235,13 @@ once. Suggestions, strongest first:
 | **Rule: …** | One of your bank rules | Accept |
 | A category | Levelstone's best guess from past lines | Check it, then accept |
 
+### A receipt for something already in your books
+
+Often the bank line is filed first and the receipt turns up later. When you open an emailed receipt in
+**Expenses → Inbox**, or use **Snap a receipt**, Levelstone looks for an expense or bill of the same
+amount around that date and shows **Already in your books?** Choose **Attach to this** and the file goes
+onto that one. Adding it as a new expense would count the money twice.
+
 ### Bank rules
 
 **Banking → Rules** files repeat lines for you: "money in containing STRIPE → Product sales",
@@ -257,10 +285,21 @@ the `Square` account.
 
 - File the loan deposit to a **liability** account (`Square Loan`, type *Other current liability*),
   not income. Borrowed money isn't income.
-- Record what Square kept as repayments: a journal entry from `Square` to `Square Loan`, plus the
-  loan's fee (usually 10–16% of the loan) to an expense, `Square Loan fees`.
+- What Square keeps is part loan and part fee (usually 10–16% of the loan). The fee is an expense,
+  `Square Loan fees`.
 
-The clean-up script does all of this from your own data (Part 10, `--square-loans`).
+**Banking → Square loans** does all of this:
+
+1. **Add the loan:** the amount that arrived, Square's fee (it's in your loan agreement) and the date.
+   If the deposit is in Banking, it's offered to you.
+2. **File it as borrowed money:** one click, even if it was filed as income.
+3. **Record the repayments:** Square says how much it kept from each payout. When there's something
+   new, the page shows it; one click makes a journal entry for each month.
+4. **Match Square's balance:** if what's owed here isn't what your Square Dashboard says, enter
+   Square's number and the difference is recorded.
+
+Repayments already in your books, from the clean-up script or by hand, are found and counted when you
+add the loan. Use this page or the script (Part 10, `--square-loans`) for a loan, not both.
 
 ### 7.3 Your own money moving in and out
 

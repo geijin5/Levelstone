@@ -3,14 +3,15 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, FileText, RotateCcw } from "lucide-react";
-import { Banner, Button, Combobox, Field, Input, Select, buttonStyles } from "@/components/ui";
+import { Banner, Button, Combobox, Field, Input, Select, buttonStyles, useToast } from "@/components/ui";
 import { sendFile } from "@/components/app/upload";
 import { deleteAttachmentAction } from "@/components/app/attachment-actions";
 import { forReading } from "@/lib/receipts/shrink";
 import type { ReceiptSuggestion } from "@/lib/receipts/suggest";
 import type { PurchaseFormData } from "../purchase-form";
 import { moneyToCents, payFromHelp } from "../purchase-form";
-import { saveReceiptExpense } from "./actions";
+import { ReceiptMatches, useReceiptMatches } from "../receipt-matches";
+import { attachReceiptAction, saveReceiptExpense } from "./actions";
 
 type Reading = { state: "reading" } | { state: "done"; filled: string[]; note: string | null } | { state: "failed"; message: string };
 type Photo = { id: string; name: string; url: string | null };
@@ -21,6 +22,7 @@ type Photo = { id: string; name: string; url: string | null };
  */
 export function ReceiptForm({ data, saved, presetPayFrom, canRead }: { data: PurchaseFormData; saved: boolean; presetPayFrom: string | null; /** the server can read receipts */ canRead: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const input = React.useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = React.useState<Photo | null>(null);
   const [upload, setUpload] = React.useState<string | null>(null);
@@ -104,6 +106,16 @@ export function ReceiptForm({ data, saved, presetPayFrom, canRead }: { data: Pur
       else router.refresh();
     });
   }
+  const matches = useReceiptMatches({ amountCents: moneyToCents(amount), date, vendorId: vendor });
+  function attach(id: string) {
+    setError(null);
+    if (!photo) return setError({ message: "Take a photo of the receipt first", field: "photo" });
+    start(async () => {
+      const r = await attachReceiptAction(id, [photo.id]);
+      if (r && !r.ok) setError({ message: r.message, field: r.field });
+      else toast({ tone: "success", title: "Receipt attached" });
+    });
+  }
   const fe = (f: string) => (error?.field === f ? error.message : undefined);
   const acct = data.payFrom.find((a) => a.id === payFrom);
 
@@ -142,6 +154,7 @@ export function ReceiptForm({ data, saved, presetPayFrom, canRead }: { data: Pur
         <Input inputMode="decimal" value={amount} onChange={(e) => { touch("amount"); setAmount(e.target.value); }} placeholder="0.00" className="num text-lg" />
       </Field>
       <Field label="Date" required><Input type="date" value={date} onChange={(e) => { touch("date"); setDate(e.target.value); }} className="num" /></Field>
+      <ReceiptMatches matches={matches} busy={pending || !!upload} onUse={(m) => attach(m.id)} />
       <Field label="What was it for?" required error={fe("category")}>
         <Combobox label="What was it for?" options={data.categories} value={category} onChange={(v) => { touch("category"); setCategory(v); }} placeholder="Choose a category, e.g. Propane" />
       </Field>

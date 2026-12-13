@@ -32,6 +32,7 @@ function Contents({ p }: { p: PayoutRow }) {
       <span>{parts || "No sales in the feed"}</span>
       <span className="text-muted">
         <Amount cents={p.sales.cents} /> sales{p.fees ? <>, <Amount cents={p.fees} /> fees</> : null}{p.refunds.cents ? <>, <Amount cents={p.refunds.cents} /> refunds</> : null}
+        {p.loan ? <>, <Amount cents={-p.loan} /> loan repayment</> : null}
         {p.other ? <>, <Amount cents={p.other} /> other</> : null}
       </span>
     </span>

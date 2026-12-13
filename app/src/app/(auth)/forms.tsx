@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Banner, Button, Field, Input } from "@/components/ui";
 import {
   changePasswordAction, confirmLinkAction, deleteAccountAction, forgotPasswordAction, resetPasswordAction,
-  signInAction, signInLinkAction, signUpAction, type FormState,
+  signInAction, signInLinkAction, signUpAction, twoStepAction, type FormState,
 } from "./actions";
 
 const err = (s: FormState, field: string) => (s.field === field ? s.error : undefined);
@@ -45,6 +45,33 @@ export function SignInForm({ next }: { next?: string }) {
         <Link className="text-accent hover:underline" href="/forgot-password">Forgot your password?</Link>
       </div>
       <p className="text-sm text-muted">New here? <Link className="text-accent underline underline-offset-2" href="/sign-up">Create an account</Link></p>
+    </form>
+  );
+}
+
+/** the second step of signing in */
+export function TwoStepForm({ next }: { next: string }) {
+  const [s, act, pending] = useActionState(twoStepAction, {});
+  if (s.field === "ticket") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Banner tone="warning" title={s.error!} />
+        <Link className="text-sm text-accent hover:underline" href="/sign-in">Back to sign in</Link>
+      </div>
+    );
+  }
+  return (
+    <form action={act} className="flex flex-col gap-4" noValidate>
+      {topError(s, ["code"]) && <Banner tone="danger" title={topError(s, ["code"])!} />}
+      <input type="hidden" name="next" value={next} />
+      <Field label="Code" required error={err(s, "code")} help="Lost your phone? Enter one of your backup codes instead.">
+        <Input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} autoFocus required maxLength={20} className="num text-lg tracking-widest" />
+      </Field>
+      <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
+        <input type="checkbox" name="remember" className="size-4 accent-(--ds-color-accent)" />Don’t ask again on this device for 30 days
+      </label>
+      <Button type="submit" loading={pending}>Continue</Button>
+      <Link className="text-sm text-accent hover:underline" href="/sign-in">Back to sign in</Link>
     </form>
   );
 }

@@ -14,6 +14,7 @@ const TABLES = [
   "contacts", "items", "bundle_components", "jobs", "recurring_templates", "form_styles",
   "transactions", "transaction_lines", "ledger_entries", "transaction_links",
   "bank_accounts", "bank_rules", "bank_feed_txns", "bank_feed_matches", "reconciliations", "cleared_items",
+  "loans", "loan_transactions",
   "tax_returns", "attachments", "attachment_links", "time_activities", "trips", "budgets", "budget_lines", "saved_reports",
 ];
 const HIDDEN = /(_enc|_hash|token|secret|password|storage_path|^tax_id$|^public_token)/;

@@ -17,6 +17,8 @@ import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { IdleGuard } from "@/components/app/idle-guard";
 import { INSTALLABLE } from "@/lib/pwa";
 import { IdleForm } from "./idle-form";
+import { TwoStepCard } from "./two-step";
+import { twoStepStatus } from "@/lib/auth/two-step";
 import { LogoUpload } from "@/components/app/logo-upload";
 
 export const metadata: Metadata = { ...INSTALLABLE, title: "Your account" };
@@ -25,7 +27,7 @@ async function Body() {
   await connection();
   const user = await requireUser();
   const base = await getBaseDb();
-  const [plan, company] = await Promise.all([deletionPlan(base, user.id), getCompany(userDb(base, user.id))]);
+  const [plan, company, twoStep] = await Promise.all([deletionPlan(base, user.id), getCompany(userDb(base, user.id)), twoStepStatus(base, user.id)]);
   const logo = company ? await loadLogo((await getCompanySettings(userDb(base, user.id), company.id))?.logo_path) : null;
   const logoUrl = logo ? logoDataUrl(logo) : null;
   return (
@@ -50,6 +52,7 @@ async function Body() {
         )}
       </Card>
       <Card title="Password"><ChangePasswordForm /></Card>
+      <Card title="Two-step sign-in"><TwoStepCard {...twoStep} /></Card>
       <Card title="On your phone">
         <div className="flex flex-col gap-2 text-sm">
           <p className="text-muted">Put {APP_NAME} on your home screen and it opens like an app.</p>

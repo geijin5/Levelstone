@@ -7,6 +7,7 @@ import type { Transport } from "@/lib/email/transport";
 import { hashPassword, verifyPassword, PASSWORD_MAX, PASSWORD_MIN } from "./password";
 import { hashToken, looksLikeToken, newToken } from "./tokens";
 import { hit, LIMITS } from "./rate-limit";
+import { forgetDevices } from "./two-step";
 import { IDLE_CHOICES, IDLE_GRACE_SECONDS, IDLE_TOUCH_SECONDS } from "./idle";
 import { removeFile } from "@/lib/storage/files";
 import { squareTokensOf } from "@/lib/services/square-feed";
@@ -20,7 +21,9 @@ import { square, type SquareApi } from "@/lib/banking/square";
  * - responses never reveal whether an email has an account (sign up, magic link and reset all say
  *   "check your email"; sign-in failures are one generic message);
  * - one-time tokens are stored hashed, expire, and are consumed with a single UPDATE;
- * - a password reset or change signs out every other session.
+ * - a password reset or change signs out every other session;
+ * - whoever calls these signs the person in through beginSession (session.ts), which asks for the
+ *   second step when they have one (two-step.ts).
  */
 
 export type AuthCtx = {
@@ -196,6 +199,7 @@ export async function resetPassword(ctx: AuthCtx, token: string, newPassword: st
     );
     await tx.query(`delete from app_auth.sessions where user_id = $1`, [id]);
     await tx.query(`delete from app_auth.tokens where user_id = $1 and used_at is null`, [id]);
+    await forgetDevices(tx, id);
     return id;
   });
   if (userId) await notifyPasswordChanged(ctx, userId);
@@ -209,6 +213,7 @@ export async function changePassword(ctx: AuthCtx, user: SessionUser, current: s
   const password = passwordSchema.parse(next);
   await ctx.db.query(`update app_auth.users set password_hash = $2, password_changed_at = now(), updated_at = now() where id = $1`, [user.id, await hashPassword(password)]);
   await ctx.db.query(`delete from app_auth.sessions where user_id = $1 and id <> $2`, [user.id, user.sessionId]);
+  await forgetDevices(ctx.db, user.id);
   await notifyPasswordChanged(ctx, user.id);
 }
 
@@ -258,7 +263,10 @@ export async function setIdleMinutes(db: Db, userId: string, minutes: number): P
 }
 
 export const endSession = (db: Queryable, sessionId: string) => db.query(`delete from app_auth.sessions where id = $1`, [sessionId]);
-export const endAllSessions = (db: Queryable, userId: string) => db.query(`delete from app_auth.sessions where user_id = $1`, [userId]);
+export async function endAllSessions(db: Queryable, userId: string) {
+  await db.query(`delete from app_auth.sessions where user_id = $1`, [userId]);
+  await forgetDevices(db, userId);
+}
 
 // ---------------------------------------------------------------------------------------------
 // account deletion: actually deletes
@@ -339,6 +347,7 @@ export async function cleanupAuth(db: Queryable) {
   return {
     sessions: await q(`delete from app_auth.sessions s using app_auth.users u where u.id = s.user_id and (s.expires_at < now() or ${IDLE_OUT})`),
     tokens: await q(`delete from app_auth.tokens where expires_at < now() - interval '1 day'`),
+    trustedDevices: await q(`delete from app_auth.trusted_devices where expires_at < now()`),
     rateLimits: await q(`delete from app_auth.rate_limits where window_start < now() - interval '1 day'`),
     webhookEvents: await q(`delete from webhook_events where processed_at is not null and received_at < now() - interval '90 days'`),
   };

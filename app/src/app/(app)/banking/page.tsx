@@ -59,7 +59,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
     <div className="flex flex-col gap-5">
       {connections.length > 0 && (
         <p className="text-sm text-muted">
-          Square payouts are transfers to your bank, not income. <Link href="/banking/square-payouts" className="text-accent underline underline-offset-2">Match each payout to its deposit</Link>.
+          Square payouts are transfers to your bank, not income. <Link href="/banking/square-payouts" className="text-accent underline underline-offset-2">Match each payout to its deposit</Link>. Borrowed from Square? <Link href="/banking/square-loans" className="text-accent underline underline-offset-2">Track the loan</Link>.
         </p>
       )}
       {trouble.length > 0 && (

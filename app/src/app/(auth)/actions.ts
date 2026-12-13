@@ -7,9 +7,10 @@ import {
   changePassword, confirmEmailLink, deleteAccount, endAllSessions, requestPasswordReset, requestSignInLink,
   resetPassword, setIdleMinutes, signInWithPassword, signUp,
 } from "@/lib/auth/service";
-import { authCtx, requireUser, safeNext, startSession, stopSession } from "@/lib/auth/session";
+import { authCtx, beginSession, rememberDevice, requireUser, safeNext, SESSION_COOKIE, startSession, stopSession, TICKET_COOKIE } from "@/lib/auth/session";
+import { confirmTwoStep, finishTwoStep, renewBackupCodes, startTwoStep, stopTwoStep } from "@/lib/auth/two-step";
+import { qrPath } from "@/lib/util/qr";
 import { cookies } from "next/headers";
-import { SESSION_COOKIE } from "@/lib/auth/session";
 
 export type FormState = { error?: string; field?: string; email?: string; done?: boolean };
 
@@ -35,6 +36,7 @@ export async function signUpAction(_: FormState, f: FormData): Promise<FormState
 
 export async function signInAction(_: FormState, f: FormData): Promise<FormState> {
   const email = str(f, "email");
+  let to: string;
   try {
     const r = await signInWithPassword(await authCtx(), { email, password: str(f, "password") });
     if (!r.ok) {
@@ -42,9 +44,22 @@ export async function signInAction(_: FormState, f: FormData): Promise<FormState
         ? { error: "Confirm your email first. We just sent you a new link.", email }
         : { error: "That email and password don't match an account.", email };
     }
-    await startSession(r.userId);
+    to = await beginSession(r.userId, safeNext(f.get("next")));
   } catch (e) {
     return fail(e, email);
+  }
+  redirect(to);
+}
+
+/** the second step: a code from the app, or a backup code */
+export async function twoStepAction(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const userId = await finishTwoStep(await authCtx(), (await cookies()).get(TICKET_COOKIE)?.value, str(f, "code"));
+    if (!userId) return { error: "That took too long, so you’ll need to sign in again.", field: "ticket" };
+    if (f.get("remember")) await rememberDevice(userId);
+    await startSession(userId);
+  } catch (e) {
+    return fail(e);
   }
   redirect(safeNext(f.get("next")));
 }
@@ -72,26 +87,28 @@ export async function forgotPasswordAction(_: FormState, f: FormData): Promise<F
 /** the button on /auth/confirm: a POST, so link scanners that open emails can't use the token up */
 export async function confirmLinkAction(_: FormState, f: FormData): Promise<FormState> {
   const kind = str(f, "kind") === "sign_in" ? "sign_in" : "verify_email";
+  let to: string;
   try {
     const userId = await confirmEmailLink(await authCtx(), str(f, "token"), kind);
     if (!userId) return { error: "This link has expired or was already used." };
-    await startSession(userId);
+    to = await beginSession(userId);
   } catch (e) {
     return fail(e);
   }
-  redirect("/");
+  redirect(to);
 }
 
 export async function resetPasswordAction(_: FormState, f: FormData): Promise<FormState> {
   if (str(f, "password") !== str(f, "confirm")) return { error: "The two passwords don't match", field: "confirm" };
+  let to: string;
   try {
     const userId = await resetPassword(await authCtx(), str(f, "token"), str(f, "password"));
     if (!userId) return { error: "This reset link has expired or was already used. Ask for a new one." };
-    await startSession(userId);
+    to = await beginSession(userId);
   } catch (e) {
     return fail(e);
   }
-  redirect("/");
+  redirect(to);
 }
 
 export async function signOutAction() {
@@ -125,6 +142,45 @@ export async function setIdleAction(_: FormState, f: FormData): Promise<FormStat
     return fail(e);
   }
   revalidatePath("/", "layout"); // the timer in every layout reads it
+  return { done: true };
+}
+
+// two-step sign-in, on the Account page ------------------------------------------------------
+
+export type TwoStepState = FormState & { /** to scan, or type in */ setup?: { secret: string; path: string; size: number }; /** shown once */ codes?: string[] };
+
+export async function startTwoStepAction(_: TwoStepState, f: FormData): Promise<TwoStepState> {
+  try {
+    const { secret, url } = await startTwoStep(await authCtx(), await requireUser(), str(f, "password"));
+    return { setup: { secret, ...qrPath(url) } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function confirmTwoStepAction(_: TwoStepState, f: FormData): Promise<TwoStepState> {
+  try {
+    return { codes: await confirmTwoStep(await authCtx(), await requireUser(), str(f, "code")) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function renewCodesAction(_: TwoStepState, f: FormData): Promise<TwoStepState> {
+  try {
+    return { codes: await renewBackupCodes(await authCtx(), await requireUser(), str(f, "code")) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function stopTwoStepAction(_: TwoStepState, f: FormData): Promise<TwoStepState> {
+  try {
+    await stopTwoStep(await authCtx(), await requireUser(), str(f, "password"), str(f, "code"));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/account");
   return { done: true };
 }
 

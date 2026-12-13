@@ -4,24 +4,30 @@ import { useRouter } from "next/navigation";
 import { Paperclip } from "lucide-react";
 import { Banner, Button, Card, Field, Input, MoneyInput, Select, formatDate, useToast } from "@/components/ui";
 import type { InboxItem } from "@/lib/services/inbox";
-import { addFromInbox, inboxStatusAction } from "./actions";
+import type { ReceiptMatch } from "@/lib/services/receipt-match";
+import { ReceiptMatches, useReceiptMatches } from "../receipt-matches";
+import { addFromInbox, attachFromInbox, inboxStatusAction } from "./actions";
 
 type Opt = { value: string; label: string };
 export type InboxLists = { vendors: Opt[]; categories: Opt[]; payFrom: { id: string; name: string }[] };
 
-export function InboxCard({ item, lists, today, canWrite }: { item: InboxItem; lists: InboxLists; today: string; canWrite: boolean }) {
+/** the date the form starts with: the receipt's, or the day it arrived */
+const inboxDate = (item: InboxItem, today: string) => (item.date_guess && item.date_guess <= today ? item.date_guess : item.received_at.slice(0, 10));
+
+export function InboxCard({ item, lists, today, canWrite, found }: { item: InboxItem; lists: InboxLists; today: string; canWrite: boolean; /** already in the books, for the amount and date it starts with */ found: ReceiptMatch[] }) {
   const router = useRouter();
   const toast = useToast();
   const n = item.id.slice(0, 8);
   const [kind, setKind] = React.useState<"expense" | "bill">("expense");
   const [vendorId, setVendor] = React.useState(item.vendor_guess_id ?? "");
-  const [date, setDate] = React.useState(item.date_guess && item.date_guess <= today ? item.date_guess : item.received_at.slice(0, 10));
+  const [date, setDate] = React.useState(inboxDate(item, today));
   const [due, setDue] = React.useState("");
   const [payFrom, setPayFrom] = React.useState(lists.payFrom[0]?.id ?? "");
   const [accountId, setAccount] = React.useState("");
   const [amount, setAmount] = React.useState<number | null>(item.amount_guess_cents);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
+  const matches = useReceiptMatches({ amountCents: amount, date, vendorId: vendorId || null }, found);
   const err = (f: string) => (error?.field === f ? error.message : undefined);
   const title = item.subject || "(no subject)";
   return (
@@ -48,6 +54,13 @@ export function InboxCard({ item, lists, today, canWrite }: { item: InboxItem; l
             });
           }}>
             {error && !["accountId", "amountCents", "vendorId", "paymentAccountId"].includes(error.field ?? "") && <Banner tone="danger" title="Not added">{error.message}</Banner>}
+            <ReceiptMatches matches={matches} busy={pending} onUse={(m) => start(async () => {
+              setError(null);
+              const r = await attachFromInbox(item.id, m.id);
+              if (!r.ok) { setError(r); return; }
+              toast({ tone: "success", title: r.data!.files ? "Receipt attached" : "Marked as added", description: r.data!.files ? undefined : "The email had no files to attach." });
+              router.push(r.data!.href);
+            })} />
             <fieldset className="flex gap-4 text-sm">
               <legend className="sr-only">What is it</legend>
               <label className="flex items-center gap-2"><input type="radio" name={`kind-${n}`} checked={kind === "expense"} onChange={() => setKind("expense")} className="accent-(--ds-color-accent)" />Already paid (expense)</label>

@@ -83,6 +83,7 @@ export const SCREENS: Screen[] = [
   { id: "S70", title: "Close the month", path: "/accounting/close", purpose: "Month-end checklist and locking the period", milestone: "M8", built: true },
   { id: "S71", title: "Inbox", path: "/expenses/inbox", purpose: "Bills and receipts emailed in", milestone: "M8", built: true },
   { id: "S72", title: "Server setup", path: "/settings/server", purpose: "Self-hosting checklist for the server's owner", milestone: "M8", built: true },
+  { id: "S73", title: "Square loans", path: "/banking/square-loans", purpose: "What you borrowed from Square and what’s left to repay", milestone: "M8", built: true },
   { id: "S57", title: "Customize profit and loss", path: "/reports/[key]/customize", purpose: "Choose what the profit and loss shows", milestone: "M8", built: true },
 ];
 
@@ -95,6 +96,7 @@ export function screenForPath(pathname: string): Screen | undefined {
   });
 }
 
+/** the menus list only what works: a page that isn't built yet stays out until it is (test/menus.test.ts) */
 export const NAV: { label?: string; items: { label: string; href: string; icon: string }[] }[] = [
   { items: [{ label: "Home", href: "/", icon: "home" }] },
   {
@@ -115,7 +117,6 @@ export const NAV: { label?: string; items: { label: string; href: string; icon: 
       { label: "Chart of accounts", href: "/accounting/accounts", icon: "list" },
       { label: "Reconcile", href: "/reconcile", icon: "check" },
       { label: "Close the month", href: "/accounting/close", icon: "close" },
-      { label: "Sales tax", href: "/taxes", icon: "percent" },
     ],
   },
 ];
@@ -134,7 +135,6 @@ export const CREATE_MENU = [
   ] },
   { heading: "Other", items: [
     { label: "Bank deposit", href: "/sales/deposits/new" }, { label: "Transfer", href: "/accounting/transfers/new" },
-    { label: "Journal entry", href: "/accounting/journal-entries/new" }, { label: "Time entry", href: "/time/new" },
-    { label: "Inventory adjustment", href: "/inventory/adjustments/new" },
+    { label: "Journal entry", href: "/accounting/journal-entries/new" },
   ] },
 ];

@@ -5,7 +5,14 @@ import { redirect } from "next/navigation";
 import { getBaseDb } from "@/lib/db/client";
 import { createSession, endSession, sessionUser, SESSION_DAYS, type AuthCtx, type SessionUser } from "./service";
 
+import { deviceTrusted, issueTicket, TICKET_SECONDS, TRUST_DAYS, trustDevice, twoStepOn } from "./two-step";
+
 export const SESSION_COOKIE = "ledger_session";
+/** between the password and the code */
+export const TICKET_COOKIE = "ledger_two_step";
+/** "don't ask on this device" */
+export const DEVICE_COOKIE = "ledger_device";
+const cookieOptions = (maxAge: number) => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge });
 
 /**
  * Links in emails are built from APP_URL, never from the request's Host header (a forged Host
@@ -45,17 +52,33 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
+/**
+ * The first step is proven (password, emailed link or reset). Signs the person in, or sends them to
+ * enter a code if they have two-step sign-in on. Returns where to go. Every sign-in goes through here.
+ */
+export async function beginSession(userId: string, next = "/"): Promise<string> {
+  const db = await getBaseDb();
+  const jar = await cookies();
+  if ((await twoStepOn(db, userId)) && !(await deviceTrusted(db, userId, jar.get(DEVICE_COOKIE)?.value))) {
+    jar.set(TICKET_COOKIE, await issueTicket(db, userId), cookieOptions(TICKET_SECONDS));
+    return next === "/" ? "/sign-in/code" : `/sign-in/code?next=${encodeURIComponent(next)}`;
+  }
+  await startSession(userId);
+  return next;
+}
+
+/** remember this browser for 30 days, so it isn't asked for a code */
+export async function rememberDevice(userId: string) {
+  (await cookies()).set(DEVICE_COOKIE, await trustDevice(await getBaseDb(), userId), cookieOptions(TRUST_DAYS * 24 * 3600));
+}
+
 /** server actions and route handlers only (cookies can't be set while rendering) */
 export async function startSession(userId: string) {
   const ua = (await headers()).get("user-agent");
   const token = await createSession(await getBaseDb(), userId, ua);
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 3600,
-  });
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, cookieOptions(SESSION_DAYS * 24 * 3600));
+  jar.delete(TICKET_COOKIE);
 }
 
 export async function stopSession() {

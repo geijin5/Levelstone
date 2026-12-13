@@ -193,8 +193,8 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
 
     const lines: Line[] = [];
     const names: Record<string, string> = {};
-    /** payout line id → the feed line ids it paid out, and the net of anything else in it */
-    const contents = new Map<string, { ids: string[]; other: number }>();
+    /** payout line id → the feed line ids it paid out, the net of anything else in it, and how much of that Square kept for a loan */
+    const contents = new Map<string, { ids: string[]; other: number; loan: number }>();
     try {
       const token = await liveToken(tx, c.id, c.access_token_enc, api);
       for (const { id: loc, name } of await api.locations(token)) {
@@ -226,19 +226,29 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
       // doesn't hold one sync up. If Square won't list them, the payout still comes in.
       const pos = lines.filter((l) => l.id.startsWith("square:po:")).map((l) => l.id);
       const read = new Set((await tx.query<{ external_id: string }>(
-        `select external_id from bank_feed_txns where bank_account_id = $1 and external_id = any($2::text[]) and payout_read_at is not null`, [feed.id, pos],
+        `select external_id from bank_feed_txns where bank_account_id = $1 and external_id = any($2::text[]) and payout_loan_cents is not null`, [feed.id, pos],
       )).rows.map((r) => r.external_id));
-      for (const id of pos.filter((p) => !read.has(p)).slice(0, PAYOUTS_PER_SYNC)) {
+      // then older ones not read yet, or read before loan repayments were noted
+      const older = (await tx.query<{ external_id: string }>(
+        `select external_id from bank_feed_txns where bank_account_id = $1 and external_id like 'square:po:%' and payout_loan_cents is null and not external_id = any($2::text[]) and status <> 'removed'
+          order by posted_date desc limit $3`, [feed.id, pos, PAYOUTS_PER_SYNC],
+      )).rows.map((r) => r.external_id);
+      for (const id of [...pos.filter((p) => !read.has(p)), ...older].slice(0, PAYOUTS_PER_SYNC)) {
         try {
           const ids: string[] = [];
-          let other = 0;
+          let other = 0, loan = 0;
           for (const e of await api.payoutEntries(token, id.slice("square:po:".length))) {
             const pay = e.type_charge_details?.payment_id, ref = e.type_refund_details?.refund_id;
             if (e.type === "CHARGE" && pay) ids.push(`square:pay:${pay}`, `square:fee:${pay}`);
             else if (e.type === "REFUND" && ref) ids.push(`square:ref:${ref}`, `square:reffee:${ref}`);
-            else other += e.net_amount_money && mine(e.net_amount_money) ? e.net_amount_money.amount : 0;
+            else {
+              const net = e.net_amount_money && mine(e.net_amount_money) ? e.net_amount_money.amount : 0;
+              other += net;
+              // repayments come out (negative); Square gives some back when a sale is refunded
+              if (e.type === "SQUARE_CAPITAL_PAYMENT" || e.type === "SQUARE_CAPITAL_REVERSED_PAYMENT") loan -= net;
+            }
           }
-          contents.set(id, { ids, other });
+          contents.set(id, { ids, other, loan });
         } catch (e) {
           if (e instanceof SquareError && e.reauth) throw e;
           console.error(`square payout entries ${id} not read: ${(e as Error).message}`);
@@ -268,9 +278,9 @@ export async function syncSquare(base: BaseDb, connectionId: string, api: Square
       );
       if (r.rows[0]?.inserted) newIds.push(r.rows[0].id);
     }
-    for (const [po, { ids, other }] of contents) {
+    for (const [po, { ids, other, loan }] of contents) {
       await tx.query(`update bank_feed_txns set square_payout = $2 where bank_account_id = $1 and external_id = any($3::text[])`, [feed.id, po, ids]);
-      await tx.query(`update bank_feed_txns set payout_read_at = now(), payout_other_cents = $3 where bank_account_id = $1 and external_id = $2`, [feed.id, po, other]);
+      await tx.query(`update bank_feed_txns set payout_read_at = now(), payout_other_cents = $3, payout_loan_cents = $4 where bank_account_id = $1 and external_id = $2`, [feed.id, po, other, loan]);
     }
     const autoAdded = await suggestNewLines(tx, c.company_id, newIds);
     await tx.query(`update bank_connections set sync_cursor = $2, last_synced_at = now(), status = 'ok', error_code = null, location_names = $3::jsonb where id = $1`, [c.id, end, JSON.stringify(names)]);

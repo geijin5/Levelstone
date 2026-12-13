@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <ul>
         <li>We keep what you put in your books, so we can show it back to you. That’s the whole business.</li>
         <li>We don’t sell your data, show ads, or use advertising or cross-site tracking cookies.</li>
-        <li>Our only cookie keeps you signed in. Square’s sign-in page and Stripe’s payment page are run by those companies, under their own policies.</li>
+        <li>Our only cookies keep you signed in, and remember a device you’ve told us not to ask for a sign-in code. Square’s sign-in page and Stripe’s payment page are run by those companies, under their own policies.</li>
         <li>Deleting your account deletes the books only you could open, including your uploaded files, straight away.</li>
       </ul>
 

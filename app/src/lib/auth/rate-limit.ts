@@ -7,6 +7,8 @@ export type Limit = { key: string; max: number; windowSec: number };
 export const LIMITS = {
   signInPerEmail: (email: string): Limit => ({ key: `signin:email:${email}`, max: 10, windowSec: 15 * 60 }),
   signInPerIp: (ip: string): Limit => ({ key: `signin:ip:${ip}`, max: 30, windowSec: 15 * 60 }),
+  // a six-digit code can be guessed if you may guess forever; this allows a few typos
+  twoStepPerUser: (userId: string): Limit => ({ key: `two-step:user:${userId}`, max: 8, windowSec: 15 * 60 }),
   signUpPerIp: (ip: string): Limit => ({ key: `signup:ip:${ip}`, max: 10, windowSec: 60 * 60 }),
   emailPerAddress: (email: string): Limit => ({ key: `email:to:${email}`, max: 5, windowSec: 60 * 60 }),
   emailPerIp: (ip: string): Limit => ({ key: `email:ip:${ip}`, max: 20, windowSec: 60 * 60 }),
