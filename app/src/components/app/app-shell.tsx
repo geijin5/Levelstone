@@ -84,7 +84,7 @@ export function AppShell({ company, account, children }: { company: React.ReactN
           <PopoverTrigger asChild>
             <Button size="sm"><Plus aria-hidden className="size-4" />New</Button>
           </PopoverTrigger>
-          <PopoverContent className="max-h-[80dvh] overflow-auto border-0 p-0 shadow-none">
+          <PopoverContent collisionPadding={8} className="max-h-[min(80dvh,var(--radix-popover-content-available-height))] overflow-auto border-0 p-0 shadow-none">
             <CreateMenuPanel columns={CREATE_MENU} />
           </PopoverContent>
         </Popover>

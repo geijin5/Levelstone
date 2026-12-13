@@ -3,9 +3,20 @@ import type { Queryable } from "@/lib/db/core";
 import { ACCOUNT_TYPE_LABEL, listAccounts, listContacts, listPaymentMethods, listTerms } from "@/lib/services/lists";
 import { byName } from "@/lib/util/sort";
 import { formatMoney } from "@/components/ui";
-import type { PurchaseFormData } from "./purchase-form";
+import { ownMoneyAccount } from "@/lib/util/own-money";
+import type { PayFrom, PurchaseFormData } from "./purchase-form";
 
 const NOT_A_CATEGORY = new Set(["accounts_receivable", "accounts_payable"]);
+
+/** what something can be paid from: the bank accounts and cards, then the owner's own money */
+export function payFromOptions(accounts: Awaited<ReturnType<typeof listAccounts>>, keepId?: string | null): PayFrom[] {
+  const own = ownMoneyAccount(accounts);
+  return [
+    ...accounts.filter((a) => a.id !== own?.id && ((a.is_active && (a.account_type === "bank" || a.account_type === "credit_card")) || a.id === keepId))
+      .map((a) => ({ id: a.id, name: a.name, isCard: a.account_type === "credit_card", own: a.account_type === "equity", balanceCents: a.balance_cents })),
+    ...(own ? [{ id: own.id, name: `My own money (${own.name})`, isCard: false, own: true, balanceCents: own.balance_cents }] : []),
+  ];
+}
 
 /** everything the bill, expense and vendor credit forms need to choose from */
 export async function purchaseFormData(db: Queryable, companyId: string, today: string): Promise<PurchaseFormData> {
@@ -36,7 +47,7 @@ export async function purchaseFormData(db: Queryable, companyId: string, today: 
     vendorTerms: Object.fromEntries(vendors.filter((v) => v.terms_id).map((v) => [v.id, v.terms_id!])),
     categories: categories.map((a) => ({ value: a.id, label: a.name, hint: ACCOUNT_TYPE_LABEL[a.account_type] })),
     expenseAccounts: expenseAccounts.map((a) => ({ id: a.id, name: a.name })),
-    payFrom: accounts.filter((a) => a.is_active && (a.account_type === "bank" || a.account_type === "credit_card")).map((a) => ({ id: a.id, name: a.name, isCard: a.account_type === "credit_card", balanceCents: a.balance_cents })),
+    payFrom: payFromOptions(accounts),
     paymentMethods: methods.map((m) => ({ id: m.id, name: m.name })),
     items: items.rows.sort(byName((i) => i.name)).map((i) => ({ id: i.id, name: i.name, description: i.purchase_description, costCents: i.purchase_cost_cents })),
     terms: terms.map((t) => ({ id: t.id, name: t.name, dueDays: t.due_days, dayOfMonthDue: t.day_of_month_due })),

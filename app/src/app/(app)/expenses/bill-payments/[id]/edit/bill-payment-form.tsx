@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   Amount, Banner, Button, DatePicker, EmptyState, Field, FormShell, Input, MoneyInput, Select, Table, TBody, Td, Th, THead, Tr, Textarea, buttonStyles, formatDate, formatMoney,
 } from "@/components/ui";
+import type { PayFrom } from "../../../purchase-form";
 import { saveBillPaymentEdit } from "../../../actions";
 
 export type EditableBill = { id: string; doc_number: string | null; txn_date: string; due_date: string | null; total_cents: number; open_cents: number; paid_here: number };
@@ -16,7 +17,7 @@ export function BillPaymentForm({
   vendor: string;
   /** the vendor's bills, with `open_cents` as it would be without this payment */
   bills: EditableBill[];
-  payFrom: { id: string; name: string; isCard: boolean }[];
+  payFrom: PayFrom[];
   methods: { id: string; name: string }[];
   initial: { version: number; accountId: string; txnDate: string; methodId: string | null; checkNo: string; memo: string; lockedReason: string | null };
   today: string;
@@ -85,7 +86,7 @@ export function BillPaymentForm({
                 {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </Select>
             </Field>
-            {!acct?.isCard && (
+            {!acct?.isCard && !acct?.own && (
               <Field label="Check no." help="Leave empty for a transfer">
                 <Input value={checkNo} onChange={(e) => setCheckNo(e.target.value)} inputMode="numeric" maxLength={21} />
               </Field>

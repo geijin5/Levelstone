@@ -3,13 +3,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, FileText, RotateCcw } from "lucide-react";
-import { Banner, Button, Combobox, Field, Input, Select, buttonStyles, formatMoney } from "@/components/ui";
+import { Banner, Button, Combobox, Field, Input, Select, buttonStyles } from "@/components/ui";
 import { sendFile } from "@/components/app/upload";
 import { deleteAttachmentAction } from "@/components/app/attachment-actions";
 import { forReading } from "@/lib/receipts/shrink";
 import type { ReceiptSuggestion } from "@/lib/receipts/suggest";
 import type { PurchaseFormData } from "../purchase-form";
-import { moneyToCents } from "../purchase-form";
+import { moneyToCents, payFromHelp } from "../purchase-form";
 import { saveReceiptExpense } from "./actions";
 
 type Reading = { state: "reading" } | { state: "done"; filled: string[]; note: string | null } | { state: "failed"; message: string };
@@ -19,7 +19,7 @@ type Photo = { id: string; name: string; url: string | null };
  * Snap a receipt: the phone's camera opens straight away (capture="environment"); the photo uploads
  * while the rest is filled in, and saving makes an expense with it attached. A PDF works too.
  */
-export function ReceiptForm({ data, saved, canRead }: { data: PurchaseFormData; saved: boolean; /** the server can read receipts */ canRead: boolean }) {
+export function ReceiptForm({ data, saved, presetPayFrom, canRead }: { data: PurchaseFormData; saved: boolean; presetPayFrom: string | null; /** the server can read receipts */ canRead: boolean }) {
   const router = useRouter();
   const input = React.useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = React.useState<Photo | null>(null);
@@ -28,7 +28,7 @@ export function ReceiptForm({ data, saved, canRead }: { data: PurchaseFormData; 
   const [date, setDate] = React.useState(data.today);
   const [vendor, setVendor] = React.useState<string | null>(null);
   const [category, setCategory] = React.useState<string | null>(null);
-  const [payFrom, setPayFrom] = React.useState(data.payFrom[0]?.id ?? "");
+  const [payFrom, setPayFrom] = React.useState(presetPayFrom ?? data.payFrom[0]?.id ?? "");
   const [note, setNote] = React.useState("");
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = React.useTransition();
@@ -145,7 +145,7 @@ export function ReceiptForm({ data, saved, canRead }: { data: PurchaseFormData; 
       <Field label="What was it for?" required error={fe("category")}>
         <Combobox label="What was it for?" options={data.categories} value={category} onChange={(v) => { touch("category"); setCategory(v); }} placeholder="Choose a category, e.g. Propane" />
       </Field>
-      <Field label="Paid from" required error={fe("payFrom")} help={acct ? `Balance ${formatMoney(acct.balanceCents)}${acct.isCard ? " owed" : ""}` : undefined}>
+      <Field label="Paid from" required error={fe("payFrom")} help={payFromHelp(acct)}>
         <Select value={payFrom} onChange={(e) => setPayFrom(e.target.value)}>
           {data.payFrom.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </Select>

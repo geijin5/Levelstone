@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import {
   Amount, Banner, Button, Checkbox, Combobox, DatePicker, Field, FormShell, IconButton, Input, MoneyInput,
-  Table, TBody, Td, TFoot, Th, THead, Tr, Textarea, buttonStyles, formatMoney, type ComboOption,
+  Table, TBody, Td, TFoot, Th, THead, Tr, Textarea, buttonStyles, cn, formatMoney, type ComboOption,
 } from "@/components/ui";
 import { saveJournalEdit, saveJournalEntry } from "../../actions";
 
@@ -103,28 +103,28 @@ export function JournalForm({ accounts, contacts, today, savedNumber, initial }:
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border">
-            <Table density="compact" className="min-w-[48rem]">
+            <Table stack density="compact" className="md:min-w-[48rem]">
               <caption className="sr-only">Journal lines</caption>
               <THead><tr><Th className="w-8">#</Th><Th>Account</Th><Th numeric>Debit</Th><Th numeric>Credit</Th><Th>Description</Th><Th>Name</Th><Th><span className="sr-only">Remove</span></Th></tr></THead>
               <TBody>
                 {lines.map((l, i) => (
-                  <Tr key={l.key}>
+                  <Tr key={l.key} className="max-md:grid-cols-[1.5rem_1fr_1fr_2.25rem]">
                     <Td className="num text-muted">{i + 1}</Td>
-                    <Td className="min-w-48" aria-invalid={lineError(i, "accountId") || undefined}>
+                    <Td className="min-w-48 max-md:col-span-2" aria-invalid={lineError(i, "accountId") || undefined}>
                       <Combobox label={`Line ${i + 1} account`} options={accounts} value={l.accountId} onChange={(v) => chooseAccount(l.key, v)} placeholder="Choose an account" />
                     </Td>
-                    <Td className="w-36"><MoneyInput aria-label={`Line ${i + 1} debit`} aria-invalid={lineError(i, "debitCents") || undefined} value={l.debit} onValueChange={(c) => update(l.key, { debit: c, credit: c ? null : l.credit })} /></Td>
-                    <Td className="w-36"><MoneyInput aria-label={`Line ${i + 1} credit`} value={l.credit} onValueChange={(c) => update(l.key, { credit: c, debit: c ? null : l.debit })} /></Td>
-                    <Td><Input aria-label={`Line ${i + 1} description`} value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} maxLength={1000} /></Td>
-                    <Td className="min-w-40" aria-invalid={lineError(i, "contactId") || undefined}>
+                    <Td data-label="Debit" className="w-36 max-md:col-start-2 max-md:row-start-2"><MoneyInput aria-label={`Line ${i + 1} debit`} aria-invalid={lineError(i, "debitCents") || undefined} value={l.debit} onValueChange={(c) => update(l.key, { debit: c, credit: c ? null : l.credit })} /></Td>
+                    <Td data-label="Credit" className="w-36 max-md:col-span-2 max-md:row-start-2"><MoneyInput aria-label={`Line ${i + 1} credit`} value={l.credit} onValueChange={(c) => update(l.key, { credit: c, debit: c ? null : l.debit })} /></Td>
+                    <Td data-label="Description" className="max-md:col-span-3 max-md:col-start-2"><Input aria-label={`Line ${i + 1} description`} value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} maxLength={1000} /></Td>
+                    <Td data-label="Name" className="min-w-40 max-md:col-span-3 max-md:col-start-2" aria-invalid={lineError(i, "contactId") || undefined}>
                       <Combobox label={`Line ${i + 1} name`} options={contacts} value={l.contactId} onChange={(v) => update(l.key, { contactId: v })} placeholder="Optional" />
                     </Td>
-                    <Td><IconButton label={`Remove line ${i + 1}`} icon={<Trash2 />} onClick={() => setLines((ls) => (ls.length > 2 ? ls.filter((x) => x.key !== l.key) : ls.map((x) => (x.key === l.key ? blank() : x))))} /></Td>
+                    <Td className="max-md:col-start-4 max-md:row-start-1"><IconButton label={`Remove line ${i + 1}`} icon={<Trash2 />} onClick={() => setLines((ls) => (ls.length > 2 ? ls.filter((x) => x.key !== l.key) : ls.map((x) => (x.key === l.key ? blank() : x))))} /></Td>
                   </Tr>
                 ))}
               </TBody>
               <TFoot>
-                <tr><Td /><Td>Total</Td><Td numeric><Amount cents={debits} /></Td><Td numeric><Amount cents={credits} /></Td><Td colSpan={3} className={diff ? "text-danger" : "text-muted"}>{diff ? `Off by ${formatMoney(Math.abs(diff))}` : "Debits equal credits"}</Td></tr>
+                <tr className="max-md:grid-cols-2"><Td className="max-md:hidden" /><Td className="max-md:hidden">Total</Td><Td numeric data-label="Total debits"><Amount cents={debits} /></Td><Td numeric data-label="Total credits"><Amount cents={credits} /></Td><Td colSpan={3} className={cn("max-md:col-span-2 max-md:text-right", diff ? "text-danger" : "text-muted")}>{diff ? `Off by ${formatMoney(Math.abs(diff))}` : "Debits equal credits"}</Td></tr>
               </TFoot>
             </Table>
           </div>

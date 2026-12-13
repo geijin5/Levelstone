@@ -267,6 +267,7 @@ The clean-up script does all of this from your own data (Part 10, `--square-loan
 | What happened | Record it as |
 |---|---|
 | You move personal money into the business (Venmo, a personal card, cash) | **Owner investment** (equity), never income |
+| You pay for something for the business with your own card or cash | **New → Paid with my own money**: an expense, with the money counted as *Owner investment*. No bank balance changes. If a bill or expense was put on the business bank by mistake, edit its payment and change **Paid from** to **My own money** |
 | You take business money for yourself | **Owner draws** (equity), never an expense |
 | A customer paid the business, but the money went to your personal account | Record the payment on the invoice into **Payments to deposit**, then a journal entry: *Owner draws* debit, *Payments to deposit* credit |
 

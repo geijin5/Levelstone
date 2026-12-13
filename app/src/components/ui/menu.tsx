@@ -33,19 +33,19 @@ export const DropdownMenuLabel = ({ children }: { children: React.ReactNode }) =
 );
 
 /**
- * "+ New" create menu (S03): columns of links. A grid of real links in a popover (not role=menu),
+ * "+ New" create menu (S03): columns of links; on a phone, the groups stack and fill the screen's width. A grid of real links in a popover (not role=menu),
  * because it is navigation with headings, and screen readers handle grouped links better than a 20-item menu.
  */
 export function CreateMenuPanel({ columns }: { columns: { heading: string; items: { label: string; href: string }[] }[] }) {
   return (
-    <nav aria-label="Create new" className={cn(popoverPanelStyles, "grid gap-6 p-5")} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(140px, 1fr))` }}>
+    <nav aria-label="Create new" className={cn(popoverPanelStyles, "grid gap-4 p-4 max-md:w-[calc(100vw-1rem)] md:grid-cols-[repeat(var(--cols),minmax(140px,1fr))] md:gap-6 md:p-5")} style={{ "--cols": columns.length } as React.CSSProperties}>
       {columns.map((c) => (
         <section key={c.heading} aria-labelledby={`cm-${c.heading}`}>
-          <h3 id={`cm-${c.heading}`} className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{c.heading}</h3>
-          <ul className="flex flex-col gap-0.5">
+          <h3 id={`cm-${c.heading}`} className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase md:mb-2">{c.heading}</h3>
+          <ul className="grid grid-cols-2 gap-x-2 md:flex md:flex-col md:gap-0.5">
             {c.items.map((i) => (
               <li key={i.href}>
-                <a href={i.href} className="block rounded-sm px-2 py-1 text-sm text-fg hover:bg-surface-sunken focus-visible:bg-surface-sunken focus-visible:outline-none">
+                <a href={i.href} className="flex items-center rounded-sm px-2 py-1 text-sm max-md:min-h-11 text-fg hover:bg-surface-sunken focus-visible:bg-surface-sunken focus-visible:outline-none">
                   {i.label}
                 </a>
               </li>

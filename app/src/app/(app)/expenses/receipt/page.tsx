@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { appContext } from "@/lib/context";
+import { isUuid } from "@/lib/util/periods";
 import { can } from "@/lib/auth/permissions";
 import { NoAccess } from "@/components/app/missing";
 import { PageBody, PageHeader } from "@/components/app/page-header";
@@ -17,7 +18,10 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   if (!can(company.role, "write")) return <NoAccess what="record expenses" back={{ href: "/expenses", label: "Expenses" }} />;
   const [data, sp] = await Promise.all([purchaseFormData(db, company.id, today), searchParams]);
   // the saved expense's id is the key, so every save starts an empty form
-  return <ReceiptForm key={sp.saved ?? "new"} data={data} saved={!!sp.saved} canRead={receiptReadingOn()} />;
+  // a pile of receipts paid with your own money: the next one starts the same way
+  const own = data.payFrom.find((a) => a.own);
+  const lastOwn = !!own && isUuid(sp.saved) && (await db.query(`select 1 from transactions where id = $1 and company_id = $2 and account_id = $3`, [sp.saved, company.id, own.id])).rows.length > 0;
+  return <ReceiptForm key={sp.saved ?? "new"} data={data} saved={!!sp.saved} presetPayFrom={lastOwn ? own.id : null} canRead={receiptReadingOn()} />;
 }
 
 export default function ReceiptPage({ searchParams }: { searchParams: SP }) {

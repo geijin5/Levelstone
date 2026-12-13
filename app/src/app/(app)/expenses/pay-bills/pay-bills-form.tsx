@@ -5,7 +5,7 @@ import {
   Amount, Banner, Button, Checkbox, DatePicker, Field, FormShell, Input, Select, StatusPill, buttonStyles, formatDate, formatMoney,
 } from "@/components/ui";
 import type { OpenBill } from "@/lib/services/purchases";
-import { moneyToCents } from "../purchase-form";
+import { moneyToCents, payFromHelp, type PayFrom } from "../purchase-form";
 import { savePayBills } from "../actions";
 
 type Row = { on: boolean; pay: string };
@@ -19,7 +19,7 @@ export function PayBillsForm({
 }: {
   bills: OpenBill[];
   credits: Record<string, number>;
-  payFrom: { id: string; name: string; isCard: boolean; balanceCents: number }[];
+  payFrom: PayFrom[];
   methods: { id: string; name: string }[];
   today: string;
   vendorId: string | null;
@@ -61,7 +61,7 @@ export function PayBillsForm({
   const ticked = bills.filter((b) => rows[b.id]?.on);
   const totalPay = ticked.reduce((s, b) => s + (payFor(b) ?? 0), 0);
   const totalCredit = ticked.reduce((s, b) => s + (creditFor[b.id] ?? 0), 0);
-  const short = acct && !acct.isCard && totalPay > acct.balanceCents;
+  const short = acct && !acct.isCard && !acct.own && totalPay > acct.balanceCents;
   const allShown = shown.length > 0 && shown.every((b) => rows[b.id]?.on);
   const setRow = (id: string, p: Partial<Row>) => setRows((rs) => ({ ...rs, [id]: { ...rs[id], ...p } }));
 
@@ -87,7 +87,7 @@ export function PayBillsForm({
     start(async () => {
       const r = await savePayBills(
         {
-          paymentAccountId: accountId, txnDate: date, paymentMethodId: methodId || null, startingCheckNo: acct?.isCard ? null : checkNo.trim() || null,
+          paymentAccountId: accountId, txnDate: date, paymentMethodId: methodId || null, startingCheckNo: acct?.isCard || acct?.own ? null : checkNo.trim() || null,
           bills: ticked.map((b) => ({ billId: b.id, payCents: payFor(b)!, creditCents: creditFor[b.id] ?? 0 })),
         },
         needsPassword ? password : null,
@@ -111,7 +111,7 @@ export function PayBillsForm({
       >
         <div className="flex flex-col gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Pay from" required error={error?.field === "paymentAccountId" ? error.message : undefined} help={acct ? `Balance ${formatMoney(acct.balanceCents)}${acct.isCard ? " owed" : ""}` : undefined}>
+            <Field label="Pay from" required error={error?.field === "paymentAccountId" ? error.message : undefined} help={payFromHelp(acct)}>
               <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 {payFrom.length === 0 && <option value="">No bank or card accounts yet</option>}
                 {payFrom.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isCard ? " (card)" : ""}</option>)}
@@ -124,7 +124,7 @@ export function PayBillsForm({
                 {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </Select>
             </Field>
-            {!acct?.isCard && (
+            {!acct?.isCard && !acct?.own && (
               <Field label="First check no." help="Optional. Each vendor's payment takes the next number.">
                 <Input inputMode="numeric" value={checkNo} onChange={(e) => setCheckNo(e.target.value.replace(/\D/g, ""))} maxLength={12} />
               </Field>

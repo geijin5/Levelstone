@@ -85,7 +85,7 @@ export function DepositForm({ pending, banks, today, initial }: { pending: Pendi
                       <Th className="w-10">
                         <Checkbox aria-label="Select all" checked={all ? true : chosen.size ? "indeterminate" : false} onCheckedChange={(c) => setChosen(c === true ? new Set(pending.map((p) => p.id)) : new Set())} />
                       </Th>
-                      <Th>Date</Th><Th className="hidden md:table-cell">Type</Th><Th className="hidden md:table-cell">No.</Th><Th>Customer</Th><Th className="hidden md:table-cell">Method</Th><Th numeric>Amount</Th>
+                      <Th className="hidden md:table-cell">Date</Th><Th className="hidden md:table-cell">Type</Th><Th className="hidden md:table-cell">No.</Th><Th>Customer</Th><Th className="hidden md:table-cell">Method</Th><Th numeric>Amount</Th>
                     </tr>
                   </THead>
                   <TBody>
@@ -94,10 +94,10 @@ export function DepositForm({ pending, banks, today, initial }: { pending: Pendi
                       return (
                         <Tr key={p.id}>
                           <Td><Checkbox aria-label={label} checked={chosen.has(p.id)} onCheckedChange={(c) => toggle(p.id, c === true)} /></Td>
-                          <Td className="num whitespace-nowrap">{formatDate(p.date)}</Td>
+                          <Td className="num hidden whitespace-nowrap md:table-cell">{formatDate(p.date)}</Td>
                           <Td className="hidden md:table-cell">{p.kind}</Td>
                           <Td className="num hidden md:table-cell">{p.number}</Td>
-                          <Td className="max-w-56 truncate" title={p.customer ?? undefined}>{p.customer}</Td>
+                          <Td className="max-w-[36vw] truncate max-md:py-1 md:max-w-56" title={p.customer ?? undefined}>{p.customer}<span className="num block text-xs text-muted md:hidden">{formatDate(p.date)}</span></Td>
                           <Td className="hidden text-muted md:table-cell">{p.method}</Td>
                           <Td numeric><Amount cents={p.cents} /></Td>
                         </Tr>

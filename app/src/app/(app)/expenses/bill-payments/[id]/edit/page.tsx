@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/util/periods";
 import { listAccounts, listPaymentMethods } from "@/lib/services/lists";
 import { getTransaction } from "@/lib/services/transactions";
 import { Missing, NoAccess } from "@/components/app/missing";
+import { payFromOptions } from "../../../form-data";
 import { BillPaymentForm, type EditableBill } from "./bill-payment-form";
 
 export const metadata: Metadata = { title: "Edit bill payment" };
@@ -42,7 +43,6 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       [id],
     ).then((r) => r.rows[0]),
   ]);
-  const payFrom = accounts.filter((a) => (a.is_active && (a.account_type === "bank" || a.account_type === "credit_card")) || a.id === t.account_id);
   const lockedReason = flags.reconciled ? "This payment is reconciled, so its total, date and account stay as they were. You can move the amount between bills and change its notes."
     : flags.from_bank ? "This matches a line on your bank statement, so its total and account follow the bank. You can move the amount between bills."
     : null;
@@ -52,7 +52,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
       id={t.id}
       vendor={t.contact.display_name}
       bills={bills}
-      payFrom={payFrom.map((a) => ({ id: a.id, name: a.name, isCard: a.account_type === "credit_card" }))}
+      payFrom={payFromOptions(accounts, t.account_id)}
       methods={methods.map((m) => ({ id: m.id, name: m.name }))}
       initial={{ version: t.version, accountId: t.account_id ?? "", txnDate: t.txn_date, methodId: flags.payment_method_id, checkNo: t.doc_number ?? "", memo: t.private_note ?? "", lockedReason }}
       today={today}

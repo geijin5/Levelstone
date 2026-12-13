@@ -357,7 +357,7 @@ export function InvoiceForm({
           </div>
 
           <div className="rounded-lg border border-border bg-bg">
-            <Table>
+            <Table stack>
               <THead>
                 <tr>
                   <Th className="w-10">#</Th>
@@ -374,9 +374,9 @@ export function InvoiceForm({
                   const a = amounts[i];
                   const n = i + 1;
                   return (
-                    <Tr key={l.key}>
+                    <Tr key={l.key} className="max-md:grid-cols-[1.5rem_2fr_3fr_2.25rem]">
                       <Td className="num text-muted">{n}</Td>
-                      <Td>
+                      <Td className="max-md:col-span-2">
                         <Combobox
                           label={`Line ${n} product or service`}
                           options={itemOptions}
@@ -387,15 +387,15 @@ export function InvoiceForm({
                           onAddNew={(typed) => { setItemError(null); setItemDialog({ lineKey: l.key, name: typed }); }}
                         />
                       </Td>
-                      <Td><Input aria-label={`Line ${n} description`} value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} /></Td>
-                      <Td numeric>
+                      <Td className="max-md:col-span-3 max-md:col-start-2 max-md:row-start-2"><Input aria-label={`Line ${n} description`} placeholder="Description" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} /></Td>
+                      <Td numeric data-label="Qty" className="max-md:col-start-2 max-md:row-start-3">
                         <Input aria-label={`Line ${n} quantity`} inputMode="decimal" className="num text-right" value={l.qty} aria-invalid={l.qty !== "" && !validQty(l.qty) ? true : undefined} onChange={(e) => update(l.key, { qty: e.target.value })} />
                       </Td>
-                      <Td numeric>
+                      <Td numeric data-label="Rate" className="max-md:col-span-2 max-md:col-start-3 max-md:row-start-3">
                         <Input aria-label={`Line ${n} rate`} inputMode="decimal" className="num text-right" placeholder="0.00" value={l.rate} aria-invalid={l.rate !== "" && dollarsToCents(l.rate) == null ? true : undefined} onChange={(e) => update(l.key, { rate: e.target.value })} />
                       </Td>
-                      <Td numeric>{a == null ? <span className="text-muted">—</span> : <Amount cents={a} />}</Td>
-                      <Td>
+                      <Td numeric data-label="Amount" className="max-md:col-span-3 max-md:col-start-2 max-md:row-start-4 max-md:flex max-md:items-baseline max-md:justify-between">{a == null ? <span className="text-muted">—</span> : <Amount cents={a} />}</Td>
+                      <Td className="max-md:col-start-4 max-md:row-start-1">
                         <IconButton label={`Remove line ${n}`} icon={<Trash2 />} onClick={() => removeLine(l.key)} disabled={lines.length === 1} />
                       </Td>
                     </Tr>

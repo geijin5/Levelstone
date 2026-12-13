@@ -15,13 +15,19 @@ import type { ActionResult } from "@/lib/actions/result";
 /** money_in: a card credit or bank deposit filed from a bank line, split by category (edit only) */
 export type PurchaseKind = "bill" | "expense" | "credit" | "money_in";
 
+/** own: the owner's own money, not a bank account or card of the business */
+export type PayFrom = { id: string; name: string; isCard: boolean; own: boolean; balanceCents: number };
+/** under a "Paid from" box */
+export const payFromHelp = (a: PayFrom | undefined) =>
+  !a ? undefined : a.own ? "Your personal card or cash. No business bank balance changes." : `Balance ${formatMoney(a.balanceCents)}${a.isCard ? " owed" : ""}`;
+
 export type PurchaseFormData = {
   vendors: ComboOption[];
   payees: ComboOption[];
   vendorTerms: Record<string, string>;
   categories: ComboOption[];
   expenseAccounts: { id: string; name: string }[];
-  payFrom: { id: string; name: string; isCard: boolean; balanceCents: number }[];
+  payFrom: PayFrom[];
   paymentMethods: { id: string; name: string }[];
   items: { id: string; name: string; description: string | null; costCents: string | null }[];
   terms: { id: string; name: string; dueDays: number | null; dayOfMonthDue: number | null }[];
@@ -77,7 +83,7 @@ function itemCents(l: ItemLine): number | null {
  * S30 bill, S32 expense / check / card charge, S33 vendor credit. Lines are categories (an account
  * and an amount: rent, fuel) or products you buy (qty × cost). On a phone each line stacks.
  */
-export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial }: { kind: PurchaseKind; data: PurchaseFormData; presetVendorId: string | null; savedNotice: string | null; initial?: PurchaseInitial }) {
+export function PurchaseForm({ kind, data, presetVendorId, presetPayFrom, savedNotice, initial }: { kind: PurchaseKind; data: PurchaseFormData; presetVendorId: string | null; presetPayFrom?: string | null; savedNotice: string | null; initial?: PurchaseInitial }) {
   const ini = initial;
   const copy = COPY[kind];
   const moneyIn = kind === "money_in";
@@ -91,7 +97,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
   const [dueTouched, setDueTouched] = React.useState(!!ini);
   const [dueDate, setDueDate] = React.useState<string | null>(ini?.dueDate ?? null);
   const [docNumber, setDocNumber] = React.useState(ini?.docNumber ?? "");
-  const [payFrom, setPayFrom] = React.useState(ini?.payFromId ?? data.payFrom[0]?.id ?? "");
+  const [payFrom, setPayFrom] = React.useState(ini?.payFromId ?? presetPayFrom ?? data.payFrom[0]?.id ?? "");
   const [asCheck, setAsCheck] = React.useState(ini?.asCheck ?? false);
   const [methodId, setMethodId] = React.useState(ini?.methodId ?? "");
   const [note, setNote] = React.useState(ini?.note ?? "");
@@ -114,6 +120,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
   const [addingItem, startAddingItem] = React.useTransition();
 
   const payAcct = data.payFrom.find((a) => a.id === payFrom);
+  const canCheck = !!payAcct && !payAcct.isCard && !payAcct.own;
   const term = data.terms.find((t) => t.id === termsId);
   const effectiveDue = dueTouched ? dueDate : txnDate && term ? dueDateFromTerms(txnDate, term) : txnDate;
   const catCents = cats.map((l) => (l.amount.trim() ? moneyToCents(l.amount) : null));
@@ -168,11 +175,11 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
         const k = kind === "credit" ? "vendor_credit" : kind as "bill" | "expense";
         const input = kind === "bill" ? { vendorId, txnDate, dueDate: effectiveDue, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }
           : kind === "credit" ? { vendorId, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }
-          : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
+          : { payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && canCheck, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines };
         r = await updatePurchaseAction(ini.id, k, input, pw, ini.version);
       } else if (kind === "bill") r = await saveBill({ vendorId: vendorId!, txnDate, dueDate: effectiveDue!, termsId, docNumber: docNumber.trim() || null, privateNote: note, lines }, then, pw, fileIds);
       else if (kind === "credit") r = await saveVendorCredit({ vendorId: vendorId!, txnDate, docNumber: docNumber.trim() || null, privateNote: note, lines }, pw, fileIds);
-      else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && !payAcct?.isCard, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw, fileIds);
+      else r = await saveExpense({ payeeId: vendorId, paymentAccountId: payFrom, txnDate, asCheck: asCheck && canCheck, paymentMethodId: methodId || null, refNo: docNumber.trim() || null, privateNote: note, lines }, then, pw, fileIds);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -257,7 +264,7 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
             )}
             {kind === "expense" && (
               <>
-                <Field label="Paid from" required error={fe("paymentAccountId")} help={payAcct ? `Balance ${formatMoney(payAcct.balanceCents)}${payAcct.isCard ? " owed" : ""}` : undefined}>
+                <Field label="Paid from" required error={fe("paymentAccountId")} help={payFromHelp(payAcct)}>
                   <Select value={payFrom} onChange={(e) => setPayFrom(e.target.value)} disabled={!!ini && (ini.fromBank || ini.reconciled)}>
                     {data.payFrom.length === 0 && <option value="">No bank or card accounts yet</option>}
                     {data.payFrom.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isCard ? " (card)" : ""}</option>)}
@@ -285,10 +292,10 @@ export function PurchaseForm({ kind, data, presetVendorId, savedNotice, initial 
                 <DatePicker value={effectiveDue ?? null} onChange={(v) => { setDueTouched(true); setDueDate(v); }} />
               </Field>
             )}
-            <Field label={kind === "expense" && asCheck ? "Check no." : copy.number} error={fe("docNumber") ?? fe("refNo")} help={kind === "bill" ? "The number on the vendor's bill" : undefined}>
+            <Field label={kind === "expense" && asCheck && canCheck ? "Check no." : copy.number} error={fe("docNumber") ?? fe("refNo")} help={kind === "bill" ? "The number on the vendor's bill" : undefined}>
               <Input value={docNumber} onChange={(e) => setDocNumber(e.target.value)} maxLength={40} />
             </Field>
-            {kind === "expense" && payAcct && !payAcct.isCard && (
+            {kind === "expense" && canCheck && (
               <label className="flex items-center gap-2 self-end pb-2 text-sm">
                 <Checkbox checked={asCheck} onCheckedChange={(c) => setAsCheck(c === true)} />
                 Paid by check

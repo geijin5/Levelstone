@@ -5,11 +5,19 @@ import { cn, focusRing } from "./cn";
 /**
  * Styled table parts. Sorting/selection/expansion state lives in TanStack Table in the screens;
  * these parts render it. Numbers: <Td numeric> right-aligns with tabular numerals.
+ * stack: for tables you type in. On a phone each row becomes a small form instead of a strip to
+ * scroll sideways: the caller places its cells on the grid, and data-label names a cell.
  */
-export function Table({ className, density = "default", ...p }: React.TableHTMLAttributes<HTMLTableElement> & { density?: "default" | "compact" }) {
+const STACK = cn(
+  "max-md:block max-md:[&>thead]:sr-only max-md:[&>tbody]:block max-md:[&>tfoot]:block",
+  "max-md:[&_tr]:grid max-md:[&_tr]:items-center max-md:[&_tr]:gap-2 max-md:[&_tr]:p-3",
+  "max-md:[&_td]:h-auto! max-md:[&_td]:w-auto max-md:[&_td]:min-w-0 max-md:[&_td]:p-0",
+  "max-md:[&_td[data-label]]:before:mb-1 max-md:[&_td[data-label]]:before:block max-md:[&_td[data-label]]:before:text-xs max-md:[&_td[data-label]]:before:font-normal max-md:[&_td[data-label]]:before:text-muted max-md:[&_td[data-label]]:before:content-[attr(data-label)]",
+);
+export function Table({ className, density = "default", stack, ...p }: React.TableHTMLAttributes<HTMLTableElement> & { density?: "default" | "compact"; stack?: boolean }) {
   return (
     <div className="relative w-full overflow-x-auto">
-      <table data-density={density} className={cn("group/table w-full border-collapse text-sm", className)} {...p} />
+      <table data-density={density} className={cn("group/table w-full border-collapse text-sm", stack && STACK, className)} {...p} />
     </div>
   );
 }

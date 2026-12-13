@@ -127,7 +127,8 @@ export const CREATE_MENU = [
     { label: "Credit memo", href: "/sales/credit-memos/new" }, { label: "Statement", href: "/sales/statements/new" },
   ] },
   { heading: "Vendors", items: [
-    { label: "Snap a receipt", href: "/expenses/receipt" }, { label: "Expense", href: "/expenses/expenses/new" }, { label: "Bill", href: "/expenses/bills/new" },
+    { label: "Snap a receipt", href: "/expenses/receipt" }, { label: "Expense", href: "/expenses/expenses/new" },
+    { label: "Paid with my own money", href: "/expenses/expenses/new?paid=own" }, { label: "Bill", href: "/expenses/bills/new" },
     { label: "Pay bills", href: "/expenses/pay-bills" }, { label: "Vendor credit", href: "/expenses/vendor-credits/new" },
     { label: "Purchase order", href: "/expenses/purchase-orders/new" },
   ] },

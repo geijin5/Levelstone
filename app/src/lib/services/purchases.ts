@@ -4,6 +4,7 @@ import { byName } from "@/lib/util/sort";
 import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, autoApply, lineAmountCents, type Entry } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
+import { isOwnMoney, type EquityAccount } from "@/lib/util/own-money";
 import { UserError } from "./lists";
 import type { Override } from "./accounting";
 import { friendlyDbError, insertEntries, refreshInvoiceBalance } from "./transactions";
@@ -260,10 +261,10 @@ async function vendorOrThrow(tx: Queryable, companyId: string, id: string) {
   return v;
 }
 
-/** the account money leaves from: a bank account or a credit card */
-async function payFromAccount(tx: Queryable, companyId: string, id: string) {
-  const a = (await tx.query<{ account_type: string; name: string }>(`select account_type, name from accounts where id = $1 and company_id = $2 and is_active`, [id, companyId])).rows[0];
-  if (!a || !(a.account_type === "bank" || a.account_type === "credit_card")) throw new UserError("Pay from a bank account or credit card", "paymentAccountId");
+/** where the money came from: a bank account, a credit card, or the owner's own pocket (lib/util/own-money) */
+export async function payFromAccount(tx: Queryable, companyId: string, id: string) {
+  const a = (await tx.query<EquityAccount>(`select account_type, name, detail_type, system_role from accounts where id = $1 and company_id = $2 and is_active`, [id, companyId])).rows[0];
+  if (!a || !(a.account_type === "bank" || a.account_type === "credit_card" || isOwnMoney(a))) throw new UserError("Pay from a bank account or credit card", "paymentAccountId");
   return a;
 }
 
@@ -329,7 +330,7 @@ export const expenseInput = z.object({
   lines: z.array(purchaseLineInput).min(1, "Add at least one line").max(500, "That's too many lines"),
 });
 
-/** money already spent: expenses up, the bank (or the card's balance owed) moves the other way */
+/** money already spent: expenses up, the bank (or the card's balance owed, or what the owner put in) moves the other way */
 export async function createExpense(db: DbWithTx, companyId: string, raw: z.input<typeof expenseInput>, override: Override = noOverride): Promise<string> {
   const input = expenseInput.parse(raw);
   return db.transaction(async (tx) => {

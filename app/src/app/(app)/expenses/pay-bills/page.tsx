@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/util/periods";
 import { listAccounts, listPaymentMethods } from "@/lib/services/lists";
 import { openBills, vendorCredits } from "@/lib/services/purchases";
 import { NoAccess } from "@/components/app/missing";
+import { payFromOptions } from "../form-data";
 import { PayBillsForm } from "./pay-bills-form";
 
 export const metadata: Metadata = { title: "Pay bills" };
@@ -17,12 +18,11 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
   if (!can(company.role, "write")) return <NoAccess what="pay bills" back={{ href: "/expenses", label: "Expenses" }} />;
   const sp = await searchParams;
   const [bills, credits, accounts, methods] = await Promise.all([openBills(db, company.id, today), vendorCredits(db, company.id), listAccounts(db, company.id), listPaymentMethods(db, company.id)]);
-  const payFrom = accounts.filter((a) => a.is_active && (a.account_type === "bank" || a.account_type === "credit_card"));
   return (
     <PayBillsForm
       bills={bills}
       credits={credits}
-      payFrom={payFrom.map((a) => ({ id: a.id, name: a.name, isCard: a.account_type === "credit_card", balanceCents: a.balance_cents }))}
+      payFrom={payFromOptions(accounts)}
       methods={methods.map((m) => ({ id: m.id, name: m.name }))}
       today={today}
       vendorId={isUuid(sp.vendor) && bills.some((b) => b.vendor_id === sp.vendor) ? sp.vendor! : null}

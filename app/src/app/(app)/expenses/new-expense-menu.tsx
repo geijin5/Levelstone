@@ -13,6 +13,7 @@ export function NewExpenseMenu() {
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild><Link href="/expenses/receipt">Snap a receipt</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/expenses/new">Expense or check</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href="/expenses/expenses/new?paid=own">Paid with my own money</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/bills/new">Bill</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/pay-bills">Pay bills</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href="/expenses/vendor-credits/new">Vendor credit</Link></DropdownMenuItem>

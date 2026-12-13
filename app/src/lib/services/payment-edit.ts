@@ -4,6 +4,7 @@ import type { Db, Queryable } from "@/lib/db/core";
 import { assertBalanced, postPayment } from "@/lib/ledger/post";
 import { systemAccountId } from "./company";
 import { UserError } from "./lists";
+import { payFromAccount } from "./purchases";
 import type { Override } from "./accounting";
 import { friendlyDbError, insertEntries, paymentInput, refreshInvoiceBalance, type PaymentInput } from "./transactions";
 
@@ -153,8 +154,7 @@ export async function updateBillPayment(db: DbWithTx, companyId: string, id: str
       await assertVersion(tx, companyId, id, version);
       const cur = await current(tx, companyId, id, "bill_payment", "bill payment");
       guardMoved(cur, total, input.paymentAccountId, "bills it pays");
-      const acct = (await tx.query<{ account_type: string }>(`select account_type from accounts where id = $1 and company_id = $2 and is_active`, [input.paymentAccountId, companyId])).rows[0];
-      if (!acct || !(acct.account_type === "bank" || acct.account_type === "credit_card")) throw new UserError("Pay from a bank account or credit card", "paymentAccountId");
+      const acct = await payFromAccount(tx, companyId, input.paymentAccountId);
       await release(tx, id, "payment_application");
       for (const r of rows) {
         const b = (await tx.query<{ balance_cents: string; contact_id: string; doc_number: string | null; txn_date: string }>(
