@@ -78,6 +78,8 @@ async function Body() {
   const { loans, plan } = v;
   const toRecord = plan.entries.reduce((s, e) => s + e.principal + e.fee, 0), fee = plan.entries.reduce((s, e) => s + e.fee, 0);
   const connected = accounts.rows.some((a) => a.square);
+  // Square keeps repayments out of card sales before paying out, so with the feed connected only its account is offered
+  const repaidFrom = connected ? accounts.rows.filter((a) => a.square) : accounts.rows;
   return (
     <div className="flex flex-col gap-6">
       {plan.entries.length > 0 && (
@@ -105,9 +107,9 @@ async function Body() {
       {canWrite && (loans.length === 0 ? (
         <Card title="Add your Square loan">
           <p className="mb-4 max-w-2xl text-sm text-muted">Square takes its repayments out of your sales before paying you, so they’re on no bank statement. Add the loan and Levelstone keeps track of what you owe, what you’ve repaid and what the fee cost.</p>
-          <AddLoan first suggestions={suggestions} accounts={accounts.rows} defaultAccountId={accounts.rows[0]?.id ?? ""} today={today} />
+          <AddLoan first suggestions={suggestions} accounts={repaidFrom} defaultAccountId={repaidFrom[0]?.id ?? ""} today={today} />
         </Card>
-      ) : <AddLoan key={loans.length} first={false} suggestions={suggestions} accounts={accounts.rows} defaultAccountId={accounts.rows[0]?.id ?? ""} today={today} />)}
+      ) : <AddLoan key={loans.length} first={false} suggestions={suggestions} accounts={repaidFrom} defaultAccountId={repaidFrom[0]?.id ?? ""} today={today} />)}
     </div>
   );
 }

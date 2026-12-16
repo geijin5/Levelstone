@@ -71,7 +71,7 @@ export function AddLoan({ suggestions, accounts, defaultAccountId, today, first 
         <Field label="Amount borrowed" required error={c.err("principalCents")} help="What arrived in your bank, without the fee"><MoneyInput value={amount} onValueChange={setAmount} placeholder="0.00" /></Field>
         <Field label="Square’s fee" required error={c.err("feeCents")} help="The fixed fee from your loan agreement"><MoneyInput value={fee} onValueChange={setFee} placeholder="0.00" /></Field>
         <Field label="Date it arrived" required error={c.err("startDate")}><Input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className="num" /></Field>
-        <Field label="Repaid out of" required error={c.err("fromAccountId")} help="The account your Square sales go into">
+        <Field label="Repaid out of" required error={c.err("fromAccountId")} help={accounts.length === 1 ? "Square keeps repayments out of your card sales before paying out, so they come out of this account, not your bank" : "The account your Square sales go into before they’re paid out to your bank"}>
           <Select value={from} onChange={(e) => setFrom(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
         </Field>
       </div>

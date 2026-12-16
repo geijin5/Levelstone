@@ -71,7 +71,8 @@ export async function closingOverride(base: Queryable, companyId: string, passwo
   if (!password) return async (_tx: Queryable) => {};
   const r = await base.query<{ closing_password_hash: string | null }>(`select closing_password_hash from company_secrets where company_id = $1`, [companyId]);
   const hash = r.rows[0]?.closing_password_hash;
-  if (!hash) return async (_tx: Queryable) => {}; // no password set: the closing date alone applies
+  // no password set: the closing date alone applies, so say how to get in instead of failing again
+  if (!hash) throw new UserError("These books were closed without a password, so no password will open them. An admin can reopen them in Settings → Close the books, make the change, then close them again.", "closingPassword");
   if (!(await verifyPassword(password, hash))) throw new UserError("That closing password isn't right", "closingPassword");
   return async (tx: Queryable) => { await tx.query(`select set_config('app.closing_override', 'on', true)`); };
 }

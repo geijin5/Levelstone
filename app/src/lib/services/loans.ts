@@ -212,6 +212,10 @@ export async function createLoan(db: Db, companyId: string, raw: z.input<typeof 
   return db.transaction(async (tx) => {
     const from = (await tx.query<{ account_type: string }>(`select account_type from accounts where id = $1 and company_id = $2 and is_active`, [input.fromAccountId, companyId])).rows[0];
     if (from?.account_type !== "bank") throw new UserError("Choose the account Square’s sales go into", "fromAccountId");
+    // with the Square feed connected, repayments come out of its account: a bank account here would take them out of the bank
+    const square = (await tx.query<{ account_id: string }>(
+      `select b.account_id from bank_accounts b join bank_connections c on c.id = b.connection_id where c.company_id = $1 and c.provider = 'square'`, [companyId])).rows;
+    if (square.length && !square.some((s) => s.account_id === input.fromAccountId)) throw new UserError("Choose your Square account. Square keeps repayments out of card sales before paying out, so they don’t come out of your bank.", "fromAccountId");
     await lockLoans(tx, companyId);
     if ((await tx.query(`select 1 from loans where company_id = $1 and principal_cents = $2 and start_date = $3`, [companyId, input.principalCents, input.startDate])).rows.length) throw new UserError("That loan is already here");
     const liability = await ensureAccount(tx, companyId, LOAN_ACCOUNT, "money you owe", "other_current_liability", "other_current_liabilities");
