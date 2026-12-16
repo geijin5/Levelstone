@@ -106,6 +106,11 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
                 <Download aria-hidden className="size-4" />PDF
               </a>
             )}
+            {isInvoice && (
+              <a href={`/sales/pdf/${t.id}?as=statement`} className={buttonStyles({ variant: "secondary" })} download>
+                <Download aria-hidden className="size-4" />Statement
+              </a>
+            )}
             {canWrite && !voided && SALE_EDIT[t.txn_type] && !isWriteOff && !(isEstimate && t.status === "closed") && (
               <Link href={`/sales/${SALE_EDIT[t.txn_type]}/${t.id}/edit`} className={buttonStyles({ variant: draft ? "primary" : "secondary" })}><Pencil aria-hidden className="size-4" />{draft ? "Finish draft" : "Edit"}</Link>
             )}
