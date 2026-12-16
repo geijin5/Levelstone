@@ -9,7 +9,7 @@ import { systemAccountId } from "./company";
 import { UserError } from "./lists";
 import { closingOverride, type Override } from "./accounting";
 import { adjustInventory, onHand } from "./inventory";
-import { adjustmentColumns, adjustmentLines, adjustmentsInput, friendlyDbError, insertEntries, refreshInvoiceBalance, resolveSalesLines, salesLineInput, salesTotals, type ResolvedLine } from "./transactions";
+import { adjustmentColumns, adjustmentLines, adjustmentsInput, docTax, friendlyDbError, insertEntries, insertSalesLines, refreshInvoiceBalance, resolveSalesLines, salesLineInput, salesTotals, taxCodeInput, type ResolvedLine } from "./transactions";
 
 export { closingOverride };
 type DbWithTx = Pick<Db, "transaction">;
@@ -163,6 +163,8 @@ export const itemInput = z.object({
   /** inventory: warn when on hand falls to this, and how many you usually order */
   reorderPoint: z.coerce.number().min(0, "Enter zero or more").max(1e9).nullable().optional().transform((v) => v ?? null),
   reorderQty: z.coerce.number().positive("Enter a quantity above zero").max(1e9).nullable().optional().transform((v) => v ?? null),
+  /** sales tax is charged on it; left out, a new item is taxable and a saved one keeps its setting */
+  taxable: z.boolean().optional(),
 });
 export type ItemInput = z.input<typeof itemInput>;
 
@@ -191,12 +193,12 @@ export async function saveItem(db: Db, companyId: string, id: string | null, raw
   if (i.incomeAccountId && i.incomeAccountId !== kept && !["income", "other_income"].includes(type(i.incomeAccountId) ?? "")) throw new UserError("Choose an income account", "incomeAccountId");
   if (i.expenseAccountId && !["expense", "other_expense", "cost_of_goods_sold"].includes(type(i.expenseAccountId) ?? "")) throw new UserError("Choose an expense or cost of goods sold account", "expenseAccountId");
   const params = [companyId, i.itemType, i.name, i.sku, i.salesDescription, i.unitPriceCents, i.incomeAccountId, i.purchaseDescription, i.purchaseCostCents, i.expenseAccountId, asset,
-    stocked ? i.reorderPoint : null, stocked ? i.reorderQty : null];
+    stocked ? i.reorderPoint : null, stocked ? i.reorderQty : null, i.taxable ?? null];
   try {
     if (!id) {
       const r = await db.query<{ id: string }>(
-        `insert into items (company_id, item_type, name, sku, sales_description, unit_price_cents, income_account_id, purchase_description, purchase_cost_cents, expense_account_id, asset_account_id, reorder_point, reorder_qty)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+        `insert into items (company_id, item_type, name, sku, sales_description, unit_price_cents, income_account_id, purchase_description, purchase_cost_cents, expense_account_id, asset_account_id, reorder_point, reorder_qty, taxable)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14::boolean, true)) returning id`,
         params,
       );
       const newId = r.rows[0].id;
@@ -214,8 +216,9 @@ export async function saveItem(db: Db, companyId: string, id: string | null, raw
     const r = await db.query<{ id: string }>(
       `update items set item_type = $2, name = $3, sku = $4, sales_description = $5, unit_price_cents = $6, income_account_id = $7,
               purchase_description = $8, purchase_cost_cents = $9, expense_account_id = $10, asset_account_id = coalesce($11, asset_account_id),
-              reorder_point = $12, reorder_qty = $13, low_stock_alerted_at = case when reorder_point is distinct from $12 then null else low_stock_alerted_at end
-        where id = $14 and company_id = $1 and item_type in ('service','non_inventory','inventory') returning id`,
+              reorder_point = $12, reorder_qty = $13, low_stock_alerted_at = case when reorder_point is distinct from $12 then null else low_stock_alerted_at end,
+              taxable = coalesce($14::boolean, taxable)
+        where id = $15 and company_id = $1 and item_type in ('service','non_inventory','inventory') returning id`,
       [...params, id],
     );
     if (r.rows.length === 0) throw new UserError("That product or service no longer exists");
@@ -235,13 +238,13 @@ export async function setItemActive(db: Queryable, companyId: string, id: string
 export type ItemFull = {
   id: string; item_type: string; name: string; sku: string | null; sales_description: string | null; unit_price_cents: string | null;
   income_account_id: string | null; income_account: string | null; purchase_description: string | null; purchase_cost_cents: string | null;
-  expense_account_id: string | null; expense_account: string | null; is_active: boolean; reorder_point: string | null; reorder_qty: string | null;
+  expense_account_id: string | null; expense_account: string | null; is_active: boolean; reorder_point: string | null; reorder_qty: string | null; taxable: boolean;
 };
 export async function listItemsFull(db: Queryable, companyId: string, opts: { includeInactive?: boolean; q?: string } = {}): Promise<ItemFull[]> {
   const r = await db.query<ItemFull>(
     `select i.id, i.item_type, i.name, i.sku, i.sales_description, i.unit_price_cents::text as unit_price_cents, i.income_account_id, ia.name as income_account,
             i.purchase_description, i.purchase_cost_cents::text as purchase_cost_cents, i.expense_account_id, ea.name as expense_account, i.is_active,
-            i.reorder_point::text as reorder_point, i.reorder_qty::text as reorder_qty
+            i.reorder_point::text as reorder_point, i.reorder_qty::text as reorder_qty, i.taxable
        from items i left join accounts ia on ia.id = i.income_account_id left join accounts ea on ea.id = i.expense_account_id
       where i.company_id = $1 and ($2 or i.is_active) and i.item_type <> 'category'
         and ($3::text is null or i.name ilike '%' || $3 || '%' or i.sku ilike '%' || $3 || '%')
@@ -267,21 +270,19 @@ export const invoiceUpdate = z.object({
   /** left out, the invoice keeps the title it has */
   docTitle: z.enum(["invoice", "statement"]).optional(),
   ...adjustmentsInput,
+  ...taxCodeInput,
 });
 
-async function rewriteLines(tx: Queryable, companyId: string, txnId: string, date: string, lines: ResolvedLine[], entries: Entry[]) {
+async function rewriteLines(tx: Queryable, companyId: string, txnId: string, date: string, lines: ResolvedLine[], entries: Entry[], taxCodeId: string | null = null) {
   await tx.query(`delete from ledger_entries where transaction_id = $1`, [txnId]);
   await tx.query(`delete from transaction_lines where transaction_id = $1`, [txnId]);
-  const lineIds = new Map<number, string>();
-  for (const l of lines) {
-    const r = await tx.query<{ id: string }>(
-      `insert into transaction_lines (company_id, transaction_id, line_no, line_kind, item_id, account_id, description, qty, rate_cents, amount_cents)
-       values ($1,$2,$3,'item',$4,$5,$6,$7,$8,$9) returning id`,
-      [companyId, txnId, l.lineNo, l.itemId, l.incomeAccountId, l.description, l.qty, l.rate, l.amountCents],
-    );
-    lineIds.set(l.lineNo, r.rows[0].id);
-  }
+  const lineIds = await insertSalesLines(tx, companyId, txnId, lines, taxCodeId);
   await insertEntries(tx, companyId, txnId, date, entries, lineIds);
+}
+
+/** saves a document's sales tax: its total, the rate, and the parts (details.sales_tax) */
+async function saveTax(tx: Queryable, id: string, tax: { cents: number; codeId: string | null; details: Record<string, unknown> }) {
+  await tx.query(`update transactions set tax_cents = $2, tax_code_id = $3, details = (details - 'sales_tax') || $4::jsonb where id = $1`, [id, tax.cents, tax.codeId, JSON.stringify(tax.details)]);
 }
 
 /**
@@ -313,9 +314,10 @@ export async function updateInvoice(db: DbWithTx, companyId: string, id: string,
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
       const lines = await resolveSalesLines(tx, companyId, input.lines);
       const totals = salesTotals(lines.reduce((s, l) => s + l.amountCents, 0), input);
-      const total = totals.total;
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines, totals);
+      const total = totals.total + tax.cents;
       if (total < applied) throw new UserError(`${(applied / 100).toFixed(2)} has already been paid or credited on this invoice, so the total can't go below that`);
-      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals))] });
+      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals)), ...tax.posting] });
       const adj = adjustmentColumns(totals);
       await tx.query(
         `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $13, total_cents = $8,
@@ -327,7 +329,8 @@ export async function updateInvoice(db: DbWithTx, companyId: string, id: string,
          totals.subtotal, adj.discount_cents, adj.discount_percent,
          JSON.stringify({ ...adj.details_patch, ...(input.docTitle === "statement" ? { doc_title: "statement" } : {}) }), input.docTitle !== undefined],
       );
-      await rewriteLines(tx, companyId, id, input.txnDate, lines, stayDraft ? [] : entries);
+      await saveTax(tx, id, tax);
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, stayDraft ? [] : entries, tax.codeId);
       await refreshInvoiceBalance(tx, id);
     } catch (e) {
       if (e instanceof UserError) throw e;
@@ -352,6 +355,7 @@ export const salesReceiptInput = z.object({
   privateNote: z.string().max(4000).optional().nullable(),
   lines: z.array(salesLineInput).min(1).max(500),
   ...adjustmentsInput,
+  ...taxCodeInput,
 });
 
 async function depositAccount(tx: Queryable, companyId: string, id: string) {
@@ -370,10 +374,11 @@ export async function createSalesReceipt(db: DbWithTx, companyId: string, raw: z
       const dep = await depositAccount(tx, companyId, input.depositToAccountId);
       const lines = await resolveSalesLines(tx, companyId, input.lines);
       const totals = salesTotals(lines.reduce((s, l) => s + l.amountCents, 0), input);
-      const total = totals.total;
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines, totals);
+      const total = totals.total + tax.cents;
       if (total <= 0) throw new UserError("A sales receipt total must be above zero. Use a refund for money going back.");
       // same shape as an invoice, with the deposit account where A/R would be
-      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals))] });
+      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals)), ...tax.posting] });
       const adj = adjustmentColumns(totals);
       const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'sales_receipt') as n`, [companyId])).rows[0].n;
       const t = await tx.query<{ id: string }>(
@@ -384,7 +389,8 @@ export async function createSalesReceipt(db: DbWithTx, companyId: string, raw: z
          dep.account_type === "bank" ? "deposited" : "open", input.customerMemo || null, input.privateNote || null,
          JSON.stringify({ ...(input.refNo ? { ref_no: input.refNo } : {}), ...adj.details_patch }), totals.subtotal, adj.discount_cents, adj.discount_percent],
       );
-      await rewriteLines(tx, companyId, t.rows[0].id, input.txnDate, lines, entries);
+      await saveTax(tx, t.rows[0].id, tax);
+      await rewriteLines(tx, companyId, t.rows[0].id, input.txnDate, lines, entries, tax.codeId);
       return t.rows[0].id;
     } catch (e) {
       if (e instanceof UserError) throw e;
@@ -403,6 +409,8 @@ export const creditMemoInput = z.object({
   lines: z.array(salesLineInput).min(1).max(500),
   /** apply the credit to the customer's open invoices now, oldest due first */
   applyNow: z.boolean().optional().default(true),
+  /** the tax given back with the credit */
+  ...taxCodeInput,
 });
 
 /** reduces what a customer owes: income down, A/R down. Unapplied credit stays on the customer. */
@@ -413,19 +421,22 @@ export async function createCreditMemo(db: DbWithTx, companyId: string, raw: z.i
       await override(tx);
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
       const lines = await resolveSalesLines(tx, companyId, input.lines);
-      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      const subtotal = lines.reduce((s, l) => s + l.amountCents, 0);
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines);
+      const total = subtotal + tax.cents;
       if (total <= 0) throw new UserError("A credit memo total must be above zero");
-      // the mirror of an invoice: debit income, credit A/R
-      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
+      // the mirror of an invoice: debit income (and the tax given back), credit A/R
+      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...tax.posting] }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
       const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'credit_memo') as n`, [companyId])).rows[0].n;
       const t = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, contact_id, account_id, subtotal_cents, total_cents, balance_cents,
                                    status, customer_memo, private_note, created_by, updated_by)
-         values ($1,'credit_memo',$2,$3,$4,$5,$6,$6,$6,'open',$7,$8,app_auth.uid(),app_auth.uid()) returning id`,
-        [companyId, docNumber, input.txnDate, input.customerId, ar, total, input.customerMemo || null, input.privateNote || null],
+         values ($1,'credit_memo',$2,$3,$4,$5,$9,$6,$6,'open',$7,$8,app_auth.uid(),app_auth.uid()) returning id`,
+        [companyId, docNumber, input.txnDate, input.customerId, ar, total, input.customerMemo || null, input.privateNote || null, subtotal],
       );
       const id = t.rows[0].id;
-      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      await saveTax(tx, id, tax);
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries, tax.codeId);
       if (input.applyNow) await applyCredit(tx, companyId, id, input.customerId, total);
       return id;
     } catch (e) {
@@ -592,6 +603,8 @@ export type PublicDoc = {
   paid_cents: number; timezone: string; today: string;
   /** below the lines, when there's a discount or shipping */
   subtotal_cents: number; discount_cents: number; discount_percent: string | null; shipping_cents: number;
+  /** sales tax, and what to call it ("Sales tax (7.25%)") */
+  tax_cents: number; tax_label: string | null;
   /** what the business titled it: an invoice or a statement */
   doc_title: "invoice" | "statement";
 };
@@ -603,6 +616,7 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
     `select t.id, t.company_id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, te.name as terms,
             t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, t.customer_memo,
             t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents,
+            t.tax_cents, (select string_agg(p->>'name' || ' ' || (p->>'percent') || '%', ', ') from jsonb_array_elements(coalesce(t.details->'sales_tax'->'parts', '[]'::jsonb)) p) as tax_label,
             coalesce(t.details->>'doc_title', 'invoice') as doc_title,
             c.display_name as customer, c.billing_address as customer_address, co.name as company, co.address as company_address,
             co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.logo_path as company_logo_path, co.timezone,
@@ -620,7 +634,7 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
   );
   return {
     ...d, total_cents: Number(d.total_cents), balance_cents: Number(d.balance_cents), lines: lines.rows, paid_cents: Number(d.total_cents) - Number(d.balance_cents),
-    subtotal_cents: Number(d.subtotal_cents), discount_cents: Number(d.discount_cents), shipping_cents: Number(d.shipping_cents),
+    subtotal_cents: Number(d.subtotal_cents), discount_cents: Number(d.discount_cents), shipping_cents: Number(d.shipping_cents), tax_cents: Number(d.tax_cents),
   };
 }
 
@@ -672,13 +686,14 @@ export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: st
       const dep = await depositAccount(tx, companyId, input.depositToAccountId);
       const lines = await resolveSalesLines(tx, companyId, input.lines);
       const totals = salesTotals(lines.reduce((s, l) => s + l.amountCents, 0), input);
-      const total = totals.total;
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines, totals);
+      const total = totals.total + tax.cents;
       const adj = adjustmentColumns(totals);
       if (total <= 0) throw new UserError("A sales receipt total must be above zero. Use a refund for money going back.");
       const moved = Number(cur.total_cents) !== total || cur.account_id !== input.depositToAccountId;
       if (moved && cur.deposited) throw new UserError("This money is in a bank deposit, so its amount and where it went can't change. Change the products and notes here, or take it out of the deposit first.", "lines");
       if (moved && cur.from_bank) throw new UserError("This came from a line on your bank statement, so its amount and account follow the bank. Change the products and notes here, or undo the line on Banking.", "lines");
-      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals))] });
+      const entries = postInvoice({ arAccountId: input.depositToAccountId, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals)), ...tax.posting] });
       await tx.query(
         `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, account_id = $6, payment_method_id = $7, subtotal_cents = $14, total_cents = $8,
                 status = case when $11::boolean then status else $9 end,
@@ -689,7 +704,8 @@ export async function updateSalesReceipt(db: DbWithTx, companyId: string, id: st
          dep.account_type === "bank" ? "deposited" : "open", input.customerMemo || null, cur.deposited, input.privateNote || null,
          JSON.stringify({ ...(input.refNo ? { ref_no: input.refNo } : {}), ...adj.details_patch }), totals.subtotal, adj.discount_cents, adj.discount_percent],
       );
-      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      await saveTax(tx, id, tax);
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries, tax.codeId);
     } catch (e) {
       editFail(e);
     }
@@ -716,18 +732,21 @@ export async function updateCreditMemo(db: DbWithTx, companyId: string, id: stri
       if (used > 0 && cur.contact_id !== input.customerId) throw new UserError(`${(used / 100).toFixed(2)} of it is already used on invoices, so its customer can't change`, "customerId");
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
       const lines = await resolveSalesLines(tx, companyId, input.lines);
-      const total = lines.reduce((s, l) => s + l.amountCents, 0);
+      const subtotal = lines.reduce((s, l) => s + l.amountCents, 0);
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines);
+      const total = subtotal + tax.cents;
       if (total <= 0) throw new UserError("A credit memo total must be above zero");
       if (total < used) throw new UserError(`${(used / 100).toFixed(2)} of it is already used on invoices, so the total can't go below that`, "lines");
-      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
+      const entries = assertBalanced(postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...tax.posting] }).map((e) => ({ ...e, debitCents: e.creditCents, creditCents: e.debitCents })));
       await tx.query(
-        `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, subtotal_cents = $6, total_cents = $6, balance_cents = $6::bigint - $7::bigint,
+        `update transactions set doc_number = $3, txn_date = $4, contact_id = $5, subtotal_cents = $10, total_cents = $6, balance_cents = $6::bigint - $7::bigint,
                 status = case when $6::bigint - $7::bigint = 0 then 'closed' else 'open' end,
                 customer_memo = $8, private_note = $9, version = version + 1, updated_by = app_auth.uid()
           where id = $1 and company_id = $2`,
-        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.customerId, total, used, input.customerMemo || null, input.privateNote || null],
+        [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.customerId, total, used, input.customerMemo || null, input.privateNote || null, subtotal],
       );
-      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries);
+      await saveTax(tx, id, tax);
+      await rewriteLines(tx, companyId, id, input.txnDate, lines, entries, tax.codeId);
       if (input.applyNow && total > used) await applyCreditTopUp(tx, companyId, id, input.customerId, total - used, used);
     } catch (e) {
       editFail(e);

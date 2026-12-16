@@ -7,12 +7,12 @@ import { inboxCount } from "./inbox";
 export async function topCustomers(db: Queryable, companyId: string, today: string, days = 90, limit = 5): Promise<{ id: string; name: string; cents: number }[]> {
   return (await db.query<{ id: string; name: string; cents: string }>(
     `select c.id, c.display_name as name,
-            sum(case when t.txn_type in ('credit_memo','refund_receipt') then -t.total_cents else t.total_cents end)::text as cents
+            sum(case when t.txn_type in ('credit_memo','refund_receipt') then -(t.total_cents - t.tax_cents) else t.total_cents - t.tax_cents end)::text as cents
        from transactions t join contacts c on c.id = t.contact_id
       where t.company_id = $1 and t.txn_type in ('invoice','sales_receipt','credit_memo','refund_receipt') and t.voided_at is null and t.status <> 'draft'
         and t.txn_date > $2::date - $3::int and t.txn_date <= $2::date
       group by c.id, c.display_name
-     having sum(case when t.txn_type in ('credit_memo','refund_receipt') then -t.total_cents else t.total_cents end) > 0
+     having sum(case when t.txn_type in ('credit_memo','refund_receipt') then -(t.total_cents - t.tax_cents) else t.total_cents - t.tax_cents end) > 0
       order by 3 desc limit $4`,
     [companyId, today, days, limit],
   )).rows.map((r) => ({ ...r, cents: Number(r.cents) }));

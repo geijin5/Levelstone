@@ -12,6 +12,8 @@ export type Entry = {
   contactId?: string | null;
   itemId?: string | null;
   memo?: string | null;
+  /** sales tax lines: the rate charged, for the sales tax report */
+  taxRateId?: string | null;
 };
 
 export class PostingError extends Error {
@@ -62,6 +64,7 @@ export type SalesLine = {
   amountCents: number; // already rounded
   itemId?: string | null;
   description?: string | null;
+  taxRateId?: string | null;
 };
 
 export type InvoiceDoc = {
@@ -80,8 +83,8 @@ export function postInvoice(doc: InvoiceDoc): Entry[] {
     // income is a credit; a negative line (a discount line) debits income
     entries.push(
       l.amountCents > 0
-        ? { accountId: l.incomeAccountId, debitCents: 0, creditCents: l.amountCents, lineNo: l.lineNo, contactId: doc.contactId, itemId: l.itemId, memo: l.description }
-        : { accountId: l.incomeAccountId, debitCents: -l.amountCents, creditCents: 0, lineNo: l.lineNo, contactId: doc.contactId, itemId: l.itemId, memo: l.description },
+        ? { accountId: l.incomeAccountId, debitCents: 0, creditCents: l.amountCents, lineNo: l.lineNo, contactId: doc.contactId, itemId: l.itemId, memo: l.description, taxRateId: l.taxRateId }
+        : { accountId: l.incomeAccountId, debitCents: -l.amountCents, creditCents: 0, lineNo: l.lineNo, contactId: doc.contactId, itemId: l.itemId, memo: l.description, taxRateId: l.taxRateId },
     );
   }
   if (total > 0) entries.unshift({ accountId: doc.arAccountId, debitCents: total, creditCents: 0, contactId: doc.contactId });

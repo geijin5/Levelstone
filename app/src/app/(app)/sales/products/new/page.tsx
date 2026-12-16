@@ -6,13 +6,14 @@ import { NoAccess } from "@/components/app/missing";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { ItemForm } from "../item-form";
 import { itemAccounts } from "../item-data";
+import { getSalesTaxSettings } from "@/lib/services/sales-tax";
 
 export const metadata: Metadata = { title: "New product or service" };
 
 async function Form() {
   const { db, company, today } = await appContext();
   if (!can(company.role, "write")) return <NoAccess what="add products and services" back={{ href: "/sales/products", label: "Products and services" }} />;
-  const a = await itemAccounts(db, company.id);
+  const [a, tax] = await Promise.all([itemAccounts(db, company.id), getSalesTaxSettings(db, company.id)]);
   const service = a.incomeAccounts.find((x) => x.name === "Service income")?.id ?? a.incomeAccounts[0]?.id ?? "";
   return (
     <PageBody>
@@ -21,6 +22,7 @@ async function Form() {
         initial={{ itemType: "service", name: "", sku: "", sells: true, salesDescription: "", priceCents: null, incomeAccountId: service, buys: false, purchaseDescription: "", costCents: null, expenseAccountId: "" }}
         {...a}
         today={today}
+        salesTax={tax.enabled}
       />
     </PageBody>
   );

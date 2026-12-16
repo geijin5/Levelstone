@@ -3,6 +3,7 @@ import type { Db, Queryable } from "@/lib/db/core";
 import { renderDocPdf, type DocPdf } from "@/lib/pdf/invoice";
 import { getTransport, type Attachment, type Transport } from "@/lib/email/transport";
 import { UserError } from "./lists";
+import { taxLabel } from "@/lib/tax-label";
 import { loadLogo } from "./logo";
 import { getDocStyle } from "./doc-style";
 import { getTransaction } from "./transactions";
@@ -14,13 +15,15 @@ const day = (iso: string | null) => (iso ? `${iso.slice(5, 7)}/${iso.slice(8, 10
 const qtyText = (q: string | null) => (q == null ? "" : String(Number(q)));
 const KIND: Record<string, DocPdf["kind"]> = { invoice: "Invoice", sales_receipt: "Sales receipt", credit_memo: "Credit memo", estimate: "Estimate" };
 
-/** Subtotal, Discount and Shipping above the total, when a document has a discount or shipping */
-export function adjustmentTotals(t: { subtotal_cents: number; discount_cents: number; discount_percent: string | null; shipping_cents: number }): { label: string; value: string }[] {
-  if (!t.discount_cents && !t.shipping_cents) return [];
+/** Subtotal, Discount, Shipping and Sales tax above the total, when a document has any of them */
+export function adjustmentTotals(t: { subtotal_cents: number; discount_cents: number; discount_percent: string | null; shipping_cents: number; tax_cents?: number; tax_label?: string | null; tax_parts?: { name: string; percent: string }[] }): { label: string; value: string }[] {
+  const tax = Number(t.tax_cents ?? 0);
+  if (!t.discount_cents && !t.shipping_cents && !tax) return [];
   return [
     { label: "Subtotal", value: money(t.subtotal_cents) },
     ...(t.discount_cents ? [{ label: t.discount_percent ? `Discount (${Number(t.discount_percent)}%)` : "Discount", value: money(-t.discount_cents) }] : []),
     ...(t.shipping_cents ? [{ label: "Shipping", value: money(t.shipping_cents) }] : []),
+    ...(tax ? [{ label: taxLabel(t), value: money(tax) }] : []),
   ];
 }
 

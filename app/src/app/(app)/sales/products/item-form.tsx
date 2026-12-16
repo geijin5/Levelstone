@@ -10,6 +10,8 @@ export type ItemFormValue = {
   name: string; sku: string;
   sells: boolean; salesDescription: string; priceCents: number | null; incomeAccountId: string;
   buys: boolean; purchaseDescription: string; costCents: number | null; expenseAccountId: string;
+  /** sales tax is charged on it (the box shows only with sales tax turned on) */
+  taxable?: boolean;
 };
 
 const TYPES = [
@@ -20,9 +22,10 @@ const TYPES = [
 
 /** S20: a product or service. The price and income account fill in invoice lines. */
 export function ItemForm({
-  id, initial, incomeAccounts, expenseAccounts, cogsAccountId, today,
+  id, initial, incomeAccounts, expenseAccounts, cogsAccountId, today, salesTax = false,
 }: {
   id: string | null;
+  salesTax?: boolean;
   cogsAccountId?: string;
   today?: string;
   initial: ItemFormValue;
@@ -56,6 +59,7 @@ export function ItemForm({
         startDate: stocked && !id && v.startQty?.trim() ? v.startDate || null : null,
         reorderPoint: stocked && v.reorderPoint?.trim() ? v.reorderPoint.trim() as unknown as number : null,
         reorderQty: stocked && v.reorderQty?.trim() ? v.reorderQty.trim() as unknown as number : null,
+        ...(salesTax ? { taxable: v.taxable ?? true } : {}),
       });
       if (r && !r.ok) setError({ message: r.message, field: r.field });
     });
@@ -95,6 +99,12 @@ export function ItemForm({
                 {incomeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>
             </Field>
+            {salesTax && (
+              <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                <Checkbox checked={v.taxable ?? true} onCheckedChange={(c) => set("taxable", c === true)} className="mt-0.5" />
+                <span>Charge sales tax on it<span className="block text-xs text-muted">Untick for things your state doesn’t tax, such as some services or groceries. You can still change it on a sale.</span></span>
+              </label>
+            )}
           </div>
         )}
       </fieldset>

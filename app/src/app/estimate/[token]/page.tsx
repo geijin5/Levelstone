@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import { taxLabel } from "@/lib/tax-label";
 import { connection } from "next/server";
 import { Download } from "lucide-react";
 import { getBaseDb } from "@/lib/db/client";
@@ -35,9 +36,10 @@ async function CustomerView({ params }: { params: Promise<{ token: string }> }) 
   const open = !d.voided && d.status !== "closed" && !expired;
   const answered = d.status === "accepted" || d.status === "rejected" ? d.status : null;
   const rows: [string, number][] = [
-    ...(d.discount_cents || d.shipping_cents ? [["Subtotal", d.subtotal_cents] as [string, number]] : []),
+    ...(d.discount_cents || d.shipping_cents || d.tax_cents ? [["Subtotal", d.subtotal_cents] as [string, number]] : []),
     ...(d.discount_cents ? [[d.discount_percent ? `Discount (${Number(d.discount_percent)}%)` : "Discount", -d.discount_cents] as [string, number]] : []),
     ...(d.shipping_cents ? [["Shipping", d.shipping_cents] as [string, number]] : []),
+    ...(d.tax_cents ? [[taxLabel(d), d.tax_cents] as [string, number]] : []),
     ["Total", d.total_cents],
   ];
   return (

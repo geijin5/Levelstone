@@ -58,7 +58,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "Can my accountant get in?", a: "Yes, at no cost. Invite them by email from Settings → Users and choose the accountant role. They get their own login, and you can remove their access any time." },
   { q: "Is it really free?", a: "Yes. There’s no paid plan and no card needed. If that ever changed, we’d email you at least 30 days ahead, and nothing would be charged without your agreement." },
   { q: "How do I leave?", a: "Delete your account from the Account page, with one confirmation. Take a copy first: Settings → Export your books downloads all of it, attached files included, in one zip." },
-  { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is planned." },
+  { q: "Does it do payroll or sales tax returns?", a: "No. Keep payroll with your payroll provider and record each run with a journal entry. Sales tax is built in: it adds the tax to invoices and receipts, and keeps track of what you owe each agency. Filing the return is still yours." },
 ];
 
 const cta = buttonStyles({ size: "lg" });

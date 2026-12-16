@@ -36,6 +36,7 @@ async function AuditLink() {
       <Link href="/settings/recurring" className={buttonStyles({ variant: "secondary" })}>Recurring</Link>
       <Link href="/settings/import" className={buttonStyles({ variant: "secondary" })}>Import</Link>
       <Link href="/settings/taxes" className={buttonStyles({ variant: "secondary" })}>Taxes</Link>
+      <Link href="/taxes/setup" className={buttonStyles({ variant: "secondary" })}>Sales tax</Link>
       <Link href="/settings/locations" className={buttonStyles({ variant: "secondary" })}>Locations</Link>
       {can(company.role, "export_books") && <Link href="/settings/export" className={buttonStyles({ variant: "secondary" })}>Export your books</Link>}
       <Link href="/settings/payments" className={buttonStyles({ variant: "secondary" })}>Card payments</Link>

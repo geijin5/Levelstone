@@ -4,6 +4,7 @@ import { lineAmountCents, postInvoice, postPayment, invoiceStatus, type Entry } 
 import { systemAccountId } from "./company";
 import { UserError } from "./lists";
 import { addInventoryCost } from "./inventory";
+import { saleTax, taxDetails, taxPostingLines, type SaleTax } from "./sales-tax";
 
 type Tx = Queryable;
 type DbWithTx = Pick<Db, "transaction">;
@@ -18,9 +19,9 @@ const decimal4 = z.union([z.number(), z.string()]).transform((v) => String(v).tr
 async function insertEntries(tx: Tx, companyId: string, txnId: string, txnDate: string, entries: Entry[], lineIds: Map<number, string>) {
   for (const e of entries) {
     await tx.query(
-      `insert into ledger_entries (company_id, transaction_id, transaction_line_id, account_id, txn_date, debit_cents, credit_cents, contact_id, item_id, memo)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [companyId, txnId, e.lineNo != null ? lineIds.get(e.lineNo) ?? null : null, e.accountId, txnDate, e.debitCents, e.creditCents, e.contactId ?? null, e.itemId ?? null, e.memo ?? null],
+      `insert into ledger_entries (company_id, transaction_id, transaction_line_id, account_id, txn_date, debit_cents, credit_cents, contact_id, item_id, memo, tax_rate_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [companyId, txnId, e.lineNo != null ? lineIds.get(e.lineNo) ?? null : null, e.accountId, txnDate, e.debitCents, e.creditCents, e.contactId ?? null, e.itemId ?? null, e.memo ?? null, e.taxRateId ?? null],
     );
   }
   // inventory sold or returned: its cost moves between Inventory and Cost of goods sold
@@ -56,13 +57,15 @@ export const salesLineInput = z.object({
   description: z.string().max(4000).optional().nullable(),
   qty: decimal4,
   rateCents: decimal4,
+  /** sales tax: left out, the line follows its product's setting */
+  taxable: z.boolean().optional(),
 });
-export type ResolvedLine = { lineNo: number; itemId: string; incomeAccountId: string; description: string | null; qty: string; rate: string; amountCents: number };
+export type ResolvedLine = { lineNo: number; itemId: string; incomeAccountId: string; description: string | null; qty: string; rate: string; amountCents: number; taxable: boolean };
 
 /** typed lines → lines with their income account and rounded amount (shared by invoices, receipts, credit memos) */
 export async function resolveSalesLines(tx: Tx, companyId: string, raw: z.output<typeof salesLineInput>[]): Promise<ResolvedLine[]> {
   const items = new Map(
-    (await tx.query<{ id: string; income_account_id: string | null; name: string }>(`select id, income_account_id, name from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
+    (await tx.query<{ id: string; income_account_id: string | null; name: string; taxable: boolean }>(`select id, income_account_id, name, taxable from items where company_id = $1`, [companyId])).rows.map((i) => [i.id, i]),
   );
   const lines = raw
     .filter((l) => l.itemId || (l.description && l.description.trim()))
@@ -73,13 +76,47 @@ export async function resolveSalesLines(tx: Tx, companyId: string, raw: z.output
       if (!item.income_account_id) throw new UserError(`${item.name} has no income account. Edit it first.`);
       const amountCents = lineAmountCents(l.qty, l.rateCents);
       if (!Number.isSafeInteger(amountCents) || Math.abs(amountCents) > 99_999_999_999_99) throw new UserError(`Line ${i + 1}: that amount is too large`);
-      return { lineNo: i + 1, itemId: item.id, incomeAccountId: item.income_account_id, description: l.description?.trim() || null, qty: l.qty, rate: l.rateCents, amountCents };
+      return { lineNo: i + 1, itemId: item.id, incomeAccountId: item.income_account_id, description: l.description?.trim() || null, qty: l.qty, rate: l.rateCents, amountCents, taxable: l.taxable ?? item.taxable };
     });
   if (lines.length === 0) throw new UserError("Add at least one line with a product or service");
   return lines;
 }
 
 export { insertEntries, refreshInvoiceBalance, friendlyDbError };
+
+/** the typed lines of a sales document, with their sales tax flag and the rate the document charged */
+export async function insertSalesLines(tx: Tx, companyId: string, txnId: string, lines: ResolvedLine[], taxCodeId: string | null): Promise<Map<number, string>> {
+  const lineIds = new Map<number, string>();
+  for (const l of lines) {
+    const r = await tx.query<{ id: string }>(
+      `insert into transaction_lines (company_id, transaction_id, line_no, line_kind, item_id, account_id, description, qty, rate_cents, amount_cents, taxable, tax_code_id)
+       values ($1,$2,$3,'item',$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      [companyId, txnId, l.lineNo, l.itemId, l.incomeAccountId, l.description, l.qty, l.rate, l.amountCents, l.taxable, l.taxable ? taxCodeId : null],
+    );
+    lineIds.set(l.lineNo, r.rows[0].id);
+  }
+  return lineIds;
+}
+
+// ---------------------------------------------------------------------------
+// sales tax on a document (services/sales-tax.ts)
+// ---------------------------------------------------------------------------
+
+/** left out: the customer's or company's usual rate; null: no tax */
+export const taxCodeInput = { taxCodeId: z.string().uuid().nullable().optional() };
+
+export type DocTax = SaleTax & {
+  /** posting lines for postInvoice */
+  posting: { lineNo: number; incomeAccountId: string; amountCents: number; description: string; taxRateId: string }[];
+  /** the columns to save: tax_cents, tax_code_id, and details to merge */
+  details: Record<string, unknown>;
+};
+
+/** the tax on a sale's lines after its discount, ready to post and save */
+export async function docTax(tx: Tx, companyId: string, customerId: string, taxCodeId: string | null | undefined, lines: ResolvedLine[], totals?: SalesTotals): Promise<DocTax> {
+  const t = await saleTax(tx, companyId, { customerId, codeId: taxCodeId, lines, discountCents: totals?.discountCents, shippingCents: totals?.shippingCents });
+  return { ...t, posting: taxPostingLines(t), details: taxDetails(t) };
+}
 
 // ---------------------------------------------------------------------------
 // discount and shipping (S21): below the lines, on invoices, sales receipts and estimates
@@ -157,6 +194,7 @@ export const invoiceInput = z.object({
   /** what the document is titled for the customer (PDF, email, their link); the books treat both the same */
   docTitle: z.enum(["invoice", "statement"]).optional(),
   ...adjustmentsInput,
+  ...taxCodeInput,
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
 
@@ -173,29 +211,22 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
       const ar = await systemAccountId(tx, companyId, "accounts_receivable");
       const lines = await resolveSalesLines(tx, companyId, input.lines);
       const totals = salesTotals(lines.reduce((s, l) => s + l.amountCents, 0), input);
-      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals))] });
-      const total = totals.total;
+      const tax = await docTax(tx, companyId, input.customerId, input.taxCodeId, lines, totals);
+      const entries = postInvoice({ arAccountId: ar, contactId: input.customerId, lines: [...lines, ...(await adjustmentLines(tx, companyId, totals)), ...tax.posting] });
+      const total = totals.total + tax.cents;
       const adj = adjustmentColumns(totals);
       const docNumber = input.docNumber?.trim() || (await tx.query<{ n: string }>(`select next_doc_number($1, 'invoice') as n`, [companyId])).rows[0].n;
 
       const { rows } = await tx.query<{ id: string }>(
         `insert into transactions (company_id, txn_type, doc_number, txn_date, due_date, contact_id, account_id, terms_id,
-                                   subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, discount_cents, discount_percent, details, created_by, updated_by)
-         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$13,$8,$11,$12,$9,$10,$14,$15,$16::jsonb,app_auth.uid(),app_auth.uid()) returning id`,
+                                   subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, discount_cents, discount_percent, details, tax_cents, tax_code_id, created_by, updated_by)
+         values ($1,'invoice',$2,$3,$4,$5,$6,$7,$13,$8,$11,$12,$9,$10,$14,$15,$16::jsonb,$17,$18,app_auth.uid(),app_auth.uid()) returning id`,
         [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null,
          opts.draft ? 0 : total, opts.draft ? "draft" : "open", totals.subtotal, adj.discount_cents, adj.discount_percent,
-         JSON.stringify({ ...adj.details_patch, ...(input.docTitle === "statement" ? { doc_title: "statement" } : {}) })],
+         JSON.stringify({ ...adj.details_patch, ...tax.details, ...(input.docTitle === "statement" ? { doc_title: "statement" } : {}) }), tax.cents, tax.codeId],
       );
       const id = rows[0].id;
-      const lineIds = new Map<number, string>();
-      for (const l of lines) {
-        const r = await tx.query<{ id: string }>(
-          `insert into transaction_lines (company_id, transaction_id, line_no, line_kind, item_id, account_id, description, qty, rate_cents, amount_cents)
-           values ($1,$2,$3,'item',$4,$5,$6,$7,$8,$9) returning id`,
-          [companyId, id, l.lineNo, l.itemId, l.incomeAccountId, l.description, l.qty, l.rate, l.amountCents],
-        );
-        lineIds.set(l.lineNo, r.rows[0].id);
-      }
+      const lineIds = await insertSalesLines(tx, companyId, id, lines, tax.codeId);
       if (!opts.draft) await insertEntries(tx, companyId, id, input.txnDate, entries, lineIds);
       return id;
     } catch (e) {
@@ -352,7 +383,7 @@ export type TxnDetail = {
   contact: { id: string; display_name: string; emails: string[]; billing_address: Record<string, string> };
   terms: string | null;
   account: string | null;
-  lines: { line_no: number; line_kind: string; item_id: string | null; item: string | null; account_id: string | null; account: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number }[];
+  lines: { line_no: number; line_kind: string; item_id: string | null; item: string | null; account_id: string | null; account: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: number; taxable: boolean }[];
   terms_id: string | null;
   sent_at: string | null;
   viewed_at: string | null;
@@ -373,6 +404,11 @@ export type TxnDetail = {
   discount_cents: number;
   discount_percent: string | null;
   shipping_cents: number;
+  /** sales tax charged, the rate it was charged at (null: none), and its parts by agency rate */
+  tax_cents: number;
+  tax_code_id: string | null;
+  tax_name: string | null;
+  tax_parts: { rate_id: string; name: string; percent: string; cents: number }[];
   /** an invoice titled for the customer as an invoice or a statement */
   doc_title: "invoice" | "statement";
   /** estimates */
@@ -386,7 +422,9 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date,
             case when t.voided_at is not null then 'voided' else t.status end as status,
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
-            t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents, coalesce(t.details->>'doc_title', 'invoice') as doc_title, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
+            t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents,
+            t.tax_cents, t.tax_code_id, tc.name as tax_name, coalesce(t.details->'sales_tax'->'parts', '[]'::jsonb) as tax_parts,
+            coalesce(t.details->>'doc_title', 'invoice') as doc_title, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
             t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, to_char(t.viewed_at at time zone co.timezone, 'FMHH12:MI AM') as viewed_time, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue
@@ -395,6 +433,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
        left join terms te on te.id = t.terms_id
        left join accounts a on a.id = t.account_id
        left join payment_methods pm on pm.id = t.payment_method_id
+       left join tax_codes tc on tc.id = t.tax_code_id
        join companies co on co.id = t.company_id
       where t.company_id = $1 and t.id = $2`,
     [companyId, id, today],
@@ -402,7 +441,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
   const t = h.rows[0];
   if (!t) return null;
   const lines = await db.query<TxnDetail["lines"][number]>(
-    `select l.line_no, l.line_kind, l.item_id, i.name as item, l.account_id, a.name as account, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents
+    `select l.line_no, l.line_kind, l.item_id, i.name as item, l.account_id, a.name as account, l.description, l.qty::text as qty, l.rate_cents::text as rate_cents, l.amount_cents, l.taxable
        from transaction_lines l left join items i on i.id = l.item_id left join accounts a on a.id = l.account_id where l.transaction_id = $1 order by l.line_no`,
     [id],
   );
@@ -419,6 +458,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
   rest.subtotal_cents = Number(rest.subtotal_cents);
   rest.discount_cents = Number(rest.discount_cents);
   rest.shipping_cents = Number(rest.shipping_cents);
+  rest.tax_cents = Number(rest.tax_cents);
   return { ...rest, contact: { id: contact_id, display_name: display_name ?? "", emails: emails ?? [], billing_address: billing_address ?? {} }, lines: lines.rows, links: links.rows };
 }
 

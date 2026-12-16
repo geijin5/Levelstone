@@ -95,7 +95,8 @@ creates a starter **chart of accounts** for that industry.
 Then go through **Settings**:
 - **Company details:** legal name, address, email and phone. They appear on invoices.
 - **Fiscal year start** and **accounting method**.
-- **Taxes:** your sales tax rates, if you charge any.
+- **Taxes:** your income tax form, for the year-end tax worksheet.
+- **Sales tax:** only if you charge it. See [7.7](#77-sales-tax).
 - **Invoice style:** logo, colours and the message on invoices.
 - **Lists:** payment methods and terms.
 - **Import from a spreadsheet:** bring customers, vendors and products from your old software as
@@ -351,6 +352,31 @@ the trip's date**.
 - **Download the log (CSV)** on the mileage page lists every trip with its rate and value.
 
 ---
+
+### 7.7 Sales tax
+
+Off until you turn it on. If you don't charge sales tax, skip this.
+
+1. **Settings, Sales tax**: add the agency you file with (usually your state's revenue department),
+   how often you file, the date you started collecting, and its rate. Each agency gets its own
+   "… sales tax payable" account: tax you collect is money you owe, not income.
+2. A city or county tax filed separately is a second agency. Combine the rates (state plus county)
+   under **Combined rates** and choose the combination on a sale; each part still goes to its own
+   agency.
+3. Turn it on and choose the usual rate. Invoices, sales receipts, estimates and credit memos then
+   add the tax. Untick **Tax** on a line that isn't taxable, or untick **Charge sales tax on it** on
+   the product. Customers marked as not paying sales tax are charged none.
+4. **Sales, Sales tax** shows what you collected in each filing period and what you still owe.
+   **Record a payment** when you pay the agency. If the payment is already on a bank statement in
+   Levelstone, file that bank line to the agency's sales tax payable account instead.
+
+Levelstone does the maths and keeps the record. It doesn't know your state's rules and doesn't file
+the return.
+
+**Square:** sales from the Square feed come in at their full amount, tax included, and sales tax in
+Levelstone doesn't split it out. If Square charges tax at your register, file those sales to income
+less the tax, or move the tax collected each month to the agency's sales tax payable account with a
+journal entry.
 
 ## Part 8. The monthly routine
 

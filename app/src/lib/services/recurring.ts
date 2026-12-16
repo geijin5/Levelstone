@@ -21,9 +21,11 @@ export type RecurringType = (typeof RECURRING_TYPES)[number];
 export type Unit = "week" | "month" | "year";
 
 type InvoiceTemplate = {
-  customerId: string; termsId: string | null; customerMemo: string | null; privateNote: string | null; dueDays: number; lines: { itemId: string | null; description: string | null; qty: string; rateCents: string }[];
+  customerId: string; termsId: string | null; customerMemo: string | null; privateNote: string | null; dueDays: number; lines: { itemId: string | null; description: string | null; qty: string; rateCents: string; taxable?: boolean }[];
   /** below the lines, as on the invoice it was made from (templates saved before these existed have none) */
   discountPercent?: string | null; discountCents?: number | null; shippingCents?: number | null;
+  /** the sales tax rate it repeats with (null: none); left out, the customer's usual rate */
+  taxCodeId?: string | null;
 };
 type PurchaseTemplateLine = { kind: "category" | "item"; accountId: string | null; itemId: string | null; description: string | null; amountCents: number; qty: string | null; rateCents: string | null };
 type ExpenseTemplate = { payeeId: string | null; paymentAccountId: string; paymentMethodId: string | null; privateNote: string | null; lines: PurchaseTemplateLine[] };
@@ -56,8 +58,8 @@ const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 =
 
 /** an invoice, expense or bill as a template: who, the lines and notes, without dates or number */
 export async function templateFromTransaction(db: Queryable, companyId: string, txnId: string): Promise<{ type: RecurringType; template: Template; label: string; txnDate: string }> {
-  const t = (await db.query<{ txn_type: string; txn_date: string; due_date: string | null; contact_id: string | null; account_id: string | null; terms_id: string | null; payment_method_id: string | null; customer_memo: string | null; private_note: string | null; voided: boolean; contact: string | null; discount_cents: string; discount_percent: string | null; shipping: string | null }>(
-    `select t.txn_type, t.txn_date::text as txn_date, t.due_date::text as due_date, t.contact_id, t.account_id, t.terms_id, t.payment_method_id, t.customer_memo, t.private_note,
+  const t = (await db.query<{ txn_type: string; txn_date: string; due_date: string | null; contact_id: string | null; account_id: string | null; terms_id: string | null; payment_method_id: string | null; customer_memo: string | null; private_note: string | null; voided: boolean; contact: string | null; discount_cents: string; discount_percent: string | null; shipping: string | null; tax_code_id: string | null }>(
+    `select t.txn_type, t.tax_code_id, t.txn_date::text as txn_date, t.due_date::text as due_date, t.contact_id, t.account_id, t.terms_id, t.payment_method_id, t.customer_memo, t.private_note,
             t.discount_cents, t.discount_percent::text as discount_percent, t.details->>'shipping_cents' as shipping,
             t.voided_at is not null as voided, c.display_name as contact
        from transactions t left join contacts c on c.id = t.contact_id where t.id = $1 and t.company_id = $2`,
@@ -67,8 +69,8 @@ export async function templateFromTransaction(db: Queryable, companyId: string, 
   if (t.voided) throw new UserError("A void transaction can't be repeated");
   const type: RecurringType | null = t.txn_type === "invoice" ? "invoice" : t.txn_type === "bill" ? "bill" : ["expense", "check", "cc_charge"].includes(t.txn_type) ? "expense" : null;
   if (!type) throw new UserError("Only invoices, expenses and bills can repeat");
-  const lines = (await db.query<{ line_kind: string; item_id: string | null; account_id: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: string }>(
-    `select line_kind, item_id, account_id, description, qty::text as qty, rate_cents::text as rate_cents, amount_cents from transaction_lines
+  const lines = (await db.query<{ line_kind: string; item_id: string | null; account_id: string | null; description: string | null; qty: string | null; rate_cents: string | null; amount_cents: string; taxable: boolean }>(
+    `select line_kind, item_id, account_id, description, qty::text as qty, rate_cents::text as rate_cents, amount_cents, taxable from transaction_lines
       where transaction_id = $1 and company_id = $2 and line_kind in ('item','category') order by line_no`,
     [txnId, companyId],
   )).rows;
@@ -81,8 +83,9 @@ export async function templateFromTransaction(db: Queryable, companyId: string, 
   if (type === "invoice") {
     return { type, txnDate: t.txn_date, label: `${who} invoice`.trim(), template: {
       customerId: t.contact_id!, termsId: t.terms_id, customerMemo: t.customer_memo, privateNote: t.private_note, dueDays,
-      lines: lines.map((l) => ({ itemId: l.item_id, description: l.description, qty: l.qty ?? "1", rateCents: l.rate_cents ?? String(l.amount_cents) })),
+      lines: lines.map((l) => ({ itemId: l.item_id, description: l.description, qty: l.qty ?? "1", rateCents: l.rate_cents ?? String(l.amount_cents), taxable: l.taxable })),
       discountPercent: t.discount_percent, discountCents: t.discount_percent ? null : Number(t.discount_cents) || null, shippingCents: t.shipping ? Number(t.shipping) : null,
+      taxCodeId: t.tax_code_id,
     } };
   }
   if (type === "bill") return { type, txnDate: t.txn_date, label: `${who} bill`.trim(), template: { vendorId: t.contact_id!, termsId: t.terms_id, privateNote: t.private_note, dueDays, lines: purchaseLines() } };
@@ -187,7 +190,7 @@ async function makeOne(db: Db, companyId: string, type: RecurringType, tpl: Temp
   if (type === "invoice") {
     const t = tpl as InvoiceTemplate;
     id = await createInvoice(db, companyId, { customerId: t.customerId, txnDate: date, dueDate: addDaysIso(date, t.dueDays), termsId: t.termsId, customerMemo: t.customerMemo, privateNote: t.privateNote, lines: t.lines,
-      discountPercent: t.discountPercent ?? null, discountCents: t.discountCents ?? null, shippingCents: t.shippingCents ?? null });
+      discountPercent: t.discountPercent ?? null, discountCents: t.discountCents ?? null, shippingCents: t.shippingCents ?? null, taxCodeId: t.taxCodeId });
   } else if (type === "bill") {
     const t = tpl as BillTemplate;
     id = await createBill(db, companyId, { vendorId: t.vendorId, txnDate: date, dueDate: addDaysIso(date, t.dueDays), termsId: t.termsId, privateNote: t.privateNote, lines: t.lines });

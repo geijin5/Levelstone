@@ -23,6 +23,7 @@ import { LiveRefresh } from "./live-refresh";
 import { Attachments } from "./attachments";
 import { EstimateControls } from "./estimate-controls";
 import { can } from "@/lib/auth/permissions";
+import { taxLabel } from "@/lib/tax-label";
 
 /** sales documents that reopen in their form to be changed */
 const SALE_EDIT: Record<string, string> = { estimate: "estimates", invoice: "invoices", sales_receipt: "receipts", credit_memo: "credit-memos", payment: "payments", deposit: "deposits" };
@@ -217,9 +218,10 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
                 ))}
               </TBody>
               <TFoot>
-                {(t.discount_cents > 0 || t.shipping_cents > 0) && <tr><Td colSpan={5}>Subtotal</Td><Td numeric><Amount cents={t.subtotal_cents} /></Td></tr>}
+                {(t.discount_cents > 0 || t.shipping_cents > 0 || t.tax_cents !== 0) && <tr><Td colSpan={5}>Subtotal</Td><Td numeric><Amount cents={t.subtotal_cents} /></Td></tr>}
                 {t.discount_cents > 0 && <tr><Td colSpan={5}>{t.discount_percent ? `Discount (${Number(t.discount_percent)}%)` : "Discount"}</Td><Td numeric><Amount cents={-t.discount_cents} /></Td></tr>}
                 {t.shipping_cents > 0 && <tr><Td colSpan={5}>Shipping</Td><Td numeric><Amount cents={t.shipping_cents} /></Td></tr>}
+                {t.tax_cents !== 0 && <tr><Td colSpan={5}>{taxLabel(t)}</Td><Td numeric><Amount cents={t.tax_cents} /></Td></tr>}
                 <tr><Td colSpan={5}>Total</Td><Td numeric><Amount cents={t.total_cents} /></Td></tr>
               </TFoot>
             </Table>

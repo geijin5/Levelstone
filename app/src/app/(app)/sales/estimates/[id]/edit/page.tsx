@@ -37,11 +37,12 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
         docNumber: t.doc_number ?? "",
         memo: t.customer_memo ?? "",
         note: t.private_note ?? "",
-        lines: t.lines.map((l) => ({ itemId: l.item_id, description: l.description ?? "", qty: l.qty ? String(Number(l.qty)) : "1", rateCents: l.rate_cents })),
+        lines: t.lines.map((l) => ({ itemId: l.item_id, description: l.description ?? "", qty: l.qty ? String(Number(l.qty)) : "1", rateCents: l.rate_cents, taxable: l.taxable })),
         appliedCents: 0,
         discountPercent: t.discount_percent,
         discountCents: t.discount_cents,
         shippingCents: t.shipping_cents,
+        taxCodeId: t.tax_code_id,
       }}
       presetCustomerId={null}
       savedNotice={null}

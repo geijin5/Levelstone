@@ -34,7 +34,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
         docNumber: t.doc_number ?? "",
         memo: t.customer_memo ?? "",
         note: t.private_note ?? "",
-        lines: t.lines.map((l) => ({ itemId: l.item_id, description: l.description ?? "", qty: l.qty ? String(Number(l.qty)) : "1", rateCents: l.rate_cents })),
+        lines: t.lines.map((l) => ({ itemId: l.item_id, description: l.description ?? "", qty: l.qty ? String(Number(l.qty)) : "1", rateCents: l.rate_cents, taxable: l.taxable })),
         // a draft has no balance yet, and nothing paid
         appliedCents: t.status === "draft" ? 0 : t.total_cents - t.balance_cents,
         draft: t.status === "draft",
@@ -42,6 +42,7 @@ async function Loaded({ params }: { params: Promise<{ id: string }> }) {
         discountPercent: t.discount_percent,
         discountCents: t.discount_cents,
         shippingCents: t.shipping_cents,
+        taxCodeId: t.tax_code_id,
       }}
       presetCustomerId={null}
       savedNotice={null}

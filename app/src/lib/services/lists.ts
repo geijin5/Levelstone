@@ -152,11 +152,13 @@ export type ItemRow = {
   unit_price_cents: string | null;
   income_account_id: string | null;
   is_active: boolean;
+  /** sales tax is charged on it by default */
+  taxable: boolean;
 };
 
 export async function listItems(db: Queryable, companyId: string): Promise<ItemRow[]> {
   const r = await db.query<ItemRow>(
-    `select id, name, sku, item_type, sales_description, unit_price_cents, income_account_id, is_active
+    `select id, name, sku, item_type, sales_description, unit_price_cents, income_account_id, is_active, taxable
        from items where company_id = $1 and is_active and item_type <> 'category' order by lower(name)`,
     [companyId],
   );

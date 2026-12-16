@@ -11,11 +11,13 @@ import { dueDateFromTerms, lineAmountCents } from "@/lib/ledger/post";
 import { addCustomer, addItem, saveCreditMemo, saveEstimate, saveEstimateEdit, saveInvoice, saveInvoiceEdit, saveSalesReceiptEdit, saveCreditMemoEdit, saveSalesReceipt, type ActionResult } from "../../actions";
 import { parseMoney } from "@/components/ui/format";
 import { Checkbox } from "@/components/ui";
+import { taxBase, taxOn } from "@/lib/tax-math";
+import type { TaxFormData } from "@/lib/services/sales-tax";
 
-export type ItemOption = { id: string; name: string; description: string | null; priceCents: string | null };
+export type ItemOption = { id: string; name: string; description: string | null; priceCents: string | null; taxable?: boolean };
 export type TermOption = { id: string; name: string; dueDays: number | null; dayOfMonthDue: number | null };
 
-type Line = { key: number; itemId: string | null; description: string; qty: string; rate: string };
+type Line = { key: number; itemId: string | null; description: string; qty: string; rate: string; taxable: boolean };
 export type SalesKind = "invoice" | "estimate" | "receipt" | "credit";
 
 export type SalesFormData = {
@@ -30,6 +32,8 @@ export type SalesFormData = {
   terms: TermOption[];
   today: string;
   defaultTermsId: string | null;
+  /** sales tax: on or off, the rates to choose from, the default and each customer's own */
+  tax: TaxFormData;
 };
 
 /** a saved invoice, loaded into the form for editing */
@@ -44,7 +48,7 @@ export type SalesInitial = {
   docNumber: string;
   memo: string;
   note: string;
-  lines: { itemId: string | null; description: string; qty: string; rateCents: string | null }[];
+  lines: { itemId: string | null; description: string; qty: string; rateCents: string | null; taxable?: boolean }[];
   /** paid or credited so far (for a credit memo: used on invoices); the total can't go below it */
   appliedCents: number;
   /** sales receipts */
@@ -63,6 +67,8 @@ export type SalesInitial = {
   shippingCents?: number;
   /** estimates */
   expiresOn?: string | null;
+  /** the sales tax rate it was saved with (null: none) */
+  taxCodeId?: string | null;
 };
 
 const COPY: Record<SalesKind, { title: string; dateLabel: string; numberLabel: string; memoLabel: string; noun: string; cancel: string }> = {
@@ -147,9 +153,13 @@ export function InvoiceForm({
   const nextKey = React.useRef((initial?.lines.length ?? 1) + 1);
   const [lines, setLines] = React.useState<Line[]>(
     initial && initial.lines.length
-      ? initial.lines.map((l, i) => ({ key: i + 1, itemId: l.itemId, description: l.description, qty: l.qty, rate: centsToDollars(l.rateCents) }))
-      : [{ key: 1, itemId: null, description: "", qty: "1", rate: "" }],
+      ? initial.lines.map((l, i) => ({ key: i + 1, itemId: l.itemId, description: l.description, qty: l.qty, rate: centsToDollars(l.rateCents), taxable: l.taxable ?? false }))
+      : [{ key: 1, itemId: null, description: "", qty: "1", rate: "", taxable: true }],
   );
+  // sales tax: a saved document keeps its rate; a new one takes the customer's, else the usual one
+  const tax = data.tax;
+  const usualCode = (cid: string | null) => (cid && tax.customerCodes[cid]) || tax.defaultCodeId || "";
+  const [taxCode, setTaxCode] = React.useState<string>(initial ? initial.taxCodeId ?? "" : usualCode(presetCustomerId));
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [addOpen, setAddOpen] = React.useState(false);
@@ -173,21 +183,26 @@ export function InvoiceForm({
   const discountCents = !adjustable || discountBad || discountText.trim() === "" ? 0
     : discountMode === "percent" ? Math.round((subtotal * Number(discountText)) / 100) : parseMoney(discountText)!;
   const shippingCents = !adjustable || shippingBad || shippingText.trim() === "" ? 0 : parseMoney(shippingText)!;
-  const total = subtotal - discountCents + shippingCents;
+  const exempt = !!customerId && !!data.customerExempt[customerId];
+  const choice = tax.enabled && !exempt ? tax.choices.find((c) => c.id === taxCode) : undefined;
+  const base = choice ? taxBase(lines.map((l, i) => ({ amountCents: amounts[i] ?? 0, taxable: l.taxable })), discountCents, shippingCents, tax.taxShipping) : 0;
+  const taxCents = choice ? choice.parts.reduce((s, p) => s + taxOn(base, p), 0) : 0;
+  const total = subtotal - discountCents + shippingCents + taxCents;
   const itemOptions: ComboOption[] = items.map((i) => ({ value: i.id, label: i.name, hint: i.priceCents ? formatMoney(Number(i.priceCents)) : undefined }));
 
   const update = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const pickItem = (key: number, itemId: string) => {
     const it = items.find((i) => i.id === itemId);
-    update(key, { itemId, description: it?.description ?? "", rate: centsToDollars(it?.priceCents ?? null) });
+    update(key, { itemId, description: it?.description ?? "", rate: centsToDollars(it?.priceCents ?? null), taxable: it?.taxable ?? true });
   };
-  const addLine = () => setLines((ls) => [...ls, { key: nextKey.current++, itemId: null, description: "", qty: "1", rate: "" }]);
+  const addLine = () => setLines((ls) => [...ls, { key: nextKey.current++, itemId: null, description: "", qty: "1", rate: "", taxable: true }]);
   const removeLine = (key: number) => setLines((ls) => (ls.length === 1 ? ls : ls.filter((l) => l.key !== key)));
 
   function chooseCustomer(id: string | null) {
     setCustomerId(id);
     // a customer's usual terms fill in on a new invoice; on an edit, terms stay as saved
     if (!editing && id && data.customerTerms[id]) { setTermsId(data.customerTerms[id]); setDueTouched(false); }
+    if (!editing && tax.enabled) setTaxCode(usualCode(id));
   }
 
   const editingDraft = !!initial?.draft;
@@ -205,11 +220,13 @@ export function InvoiceForm({
     if (used.length === 0) return setError({ message: "Add at least one line with a product or service" });
     if (bad >= 0) return setError({ message: `Line ${lines.indexOf(used[bad]) + 1}: choose a product or service and enter a quantity and rate` });
     if (initial && total < initial.appliedCents) return setError({ message: `${formatMoney(initial.appliedCents)} has already been paid or credited, so the total can't go below that.` });
-    const payloadLines = used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)! }));
+    const payloadLines = used.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty.trim(), rateCents: dollarsToCents(l.rate)!, ...(tax.enabled ? { taxable: l.taxable } : {}) }));
     const adjust = adjustable
       ? { discountPercent: discountMode === "percent" && discountText.trim() ? discountText.trim() : null, discountCents: discountMode === "amount" ? discountCents : null, shippingCents }
       : {};
-    const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines, ...adjust };
+    // with sales tax off nothing is sent, and the server charges none
+    const taxPart = tax.enabled ? { taxCodeId: taxCode || null } : {};
+    const common = { customerId, txnDate, docNumber: docNumber.trim() || null, customerMemo: memo || null, privateNote: note || null, lines: payloadLines, ...adjust, ...taxPart };
     const pw = needsPassword ? closingPassword : null;
     if (uploading) return setError({ message: "A file is still uploading. Save once it’s done." });
     const fileIds = files.map((f) => f.id);
@@ -273,7 +290,7 @@ export function InvoiceForm({
           </>
         }
         banner={
-          error && (!error.field || ["closingPassword", "lines", "discount", "discountPercent", "discountCents", "shippingCents"].includes(error.field)) ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
+          error && (!error.field || ["closingPassword", "lines", "discount", "discountPercent", "discountCents", "shippingCents", "taxCodeId"].includes(error.field)) ? <Banner tone="danger" title={`This ${copy.noun} wasn't saved`}>{error.message}</Banner>
           : savedNotice ? <Banner tone="success" title={savedNotice} />
           : editingDraft ? <Banner tone="info" title="Not in your books yet">Save draft keeps it as it is. Finish invoice puts it in your books, so the customer owes it and you can send it.</Banner>
           : initial?.lockedReason ? <Banner tone="info" title="Amount and account are fixed">{initial.lockedReason}</Banner>
@@ -377,6 +394,7 @@ export function InvoiceForm({
                   <Th numeric className="w-24 min-w-24">Qty</Th>
                   <Th numeric className="w-36 min-w-32">Rate</Th>
                   <Th numeric className="w-32">Amount</Th>
+                  {tax.enabled && <Th className="w-14 text-center">Tax</Th>}
                   <Th className="w-12"><span className="sr-only">Remove</span></Th>
                 </tr>
               </THead>
@@ -406,6 +424,14 @@ export function InvoiceForm({
                         <Input aria-label={`Line ${n} rate`} inputMode="decimal" className="num text-right" placeholder="0.00" value={l.rate} aria-invalid={l.rate !== "" && dollarsToCents(l.rate) == null ? true : undefined} onChange={(e) => update(l.key, { rate: e.target.value })} />
                       </Td>
                       <Td numeric data-label="Amount" className="max-md:col-span-3 max-md:col-start-2 max-md:row-start-4 max-md:flex max-md:items-baseline max-md:justify-between">{a == null ? <span className="text-muted">—</span> : <Amount cents={a} />}</Td>
+                      {tax.enabled && (
+                        <Td className="text-center max-md:col-span-3 max-md:col-start-2 max-md:row-start-5 max-md:text-left">
+                          <label className="inline-flex items-center gap-2 text-sm">
+                            <Checkbox checked={l.taxable} onCheckedChange={(c) => update(l.key, { taxable: c === true })} aria-label={`Line ${n} is taxable`} />
+                            <span className="md:hidden">Taxable</span>
+                          </label>
+                        </Td>
+                      )}
                       <Td className="max-md:col-start-4 max-md:row-start-1">
                         <IconButton label={`Remove line ${n}`} icon={<Trash2 />} onClick={() => removeLine(l.key)} disabled={lines.length === 1} />
                       </Td>
@@ -448,6 +474,30 @@ export function InvoiceForm({
                     {fieldError("shippingCents") && <p id="shipping-err" className="text-right text-xs text-danger">{fieldError("shippingCents")}</p>}
                   </>
                 )}
+                {tax.enabled && !adjustable && (
+                  <div className="flex items-baseline justify-between gap-6">
+                    <span className="text-sm text-muted">Subtotal</span>
+                    <span className="num">{formatMoney(subtotal)}</span>
+                  </div>
+                )}
+                {tax.enabled && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="tax-rate" className="text-sm text-muted">Sales tax</label>
+                    <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+                      {exempt
+                        ? <span className="text-sm text-muted">Exempt customer</span>
+                        : (
+                          <Select id="tax-rate" className="w-44" value={taxCode} onChange={(e) => setTaxCode(e.target.value)} aria-invalid={fieldError("taxCodeId") ? true : undefined}>
+                            <option value="">No tax</option>
+                            {tax.choices.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.percent}%)</option>)}
+                            {taxCode && !tax.choices.some((c) => c.id === taxCode) && <option value={taxCode}>A rate no longer in use</option>}
+                          </Select>
+                        )}
+                      <span className="num w-full text-right empty:hidden sm:w-24 sm:empty:inline">{taxCents ? formatMoney(taxCents) : ""}</span>
+                    </div>
+                  </div>
+                )}
+                {fieldError("taxCodeId") && <p className="text-right text-xs text-danger">{fieldError("taxCodeId")}</p>}
                 <div className="flex items-baseline justify-between gap-6">
                   <span className="text-sm text-muted">Total</span>
                   <span className="num text-lg font-bold">{formatMoney(total)}</span>

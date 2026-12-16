@@ -11,8 +11,16 @@ import { LiveRefresh } from "@/components/app/live-refresh";
 import { MoneyBarLinks } from "@/components/app/money-bar-links";
 import { TYPE_LABEL, docStatus, txnHref } from "@/components/app/txn-view";
 import { isIsoDate } from "@/lib/util/periods";
+import { getSalesTaxSettings } from "@/lib/services/sales-tax";
 
 export const metadata: Metadata = { title: "Sales" };
+
+/** with sales tax on, what's owed is a click away */
+async function SalesTaxLink() {
+  const { db, company } = await appContext();
+  if (!(await getSalesTaxSettings(db, company.id)).enabled) return null;
+  return <Link href="/taxes" className={buttonStyles({ variant: "secondary" })}>Sales tax</Link>;
+}
 type SP = Promise<{ status?: string; type?: string; from?: string; to?: string; q?: string }>;
 
 const FILTERS = [
@@ -115,7 +123,7 @@ export default function SalesPage({ searchParams }: { searchParams: SP }) {
       <PageHeader
         title="Sales"
         description="Invoices, receipts, credits and the payments you've received"
-        actions={<><Link href="/sales/deposits/new" className={buttonStyles({ variant: "secondary" })}>Bank deposit</Link><Link href="/sales/payments/new" className={buttonStyles({ variant: "secondary" })}>Receive payment</Link><NewSaleMenu /></>}
+        actions={<><Suspense fallback={null}><SalesTaxLink /></Suspense><Link href="/sales/deposits/new" className={buttonStyles({ variant: "secondary" })}>Bank deposit</Link><Link href="/sales/payments/new" className={buttonStyles({ variant: "secondary" })}>Receive payment</Link><NewSaleMenu /></>}
       />
       <PageBody>
         <Suspense fallback={<TableSkeleton />}><SalesList searchParams={searchParams} /></Suspense>
