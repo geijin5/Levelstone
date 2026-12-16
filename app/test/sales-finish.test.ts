@@ -7,8 +7,8 @@ import { asUser, captureTransport, freshDb, makeUser } from "./helpers";
 import { createCompany } from "@/lib/services/company";
 import { createInvoice, createPayment, getTransaction, listSales } from "@/lib/services/transactions";
 import { closingOverride, deleteTransaction, setClosing, voidTransaction } from "@/lib/services/accounting";
-import { getCustomer, saveCustomer, saveItem, updateInvoice } from "@/lib/services/sales";
-import { docPdfData, sendInvoice } from "@/lib/services/documents";
+import { docByToken, getCustomer, saveCustomer, saveItem, updateInvoice } from "@/lib/services/sales";
+import { docPdfData, publicPdfData, sendInvoice } from "@/lib/services/documents";
 import { renderDocPdf } from "@/lib/pdf/invoice";
 import { embedFonts, textRuns } from "@/lib/pdf/fonts";
 import { aging } from "@/lib/services/report-detail";
@@ -197,3 +197,31 @@ describe("sales finishing edges", () => {
   });
 });
 
+
+describe("an invoice titled Statement", () => {
+  it("keeps the books the same; the page, PDF, email and customer link say Statement", async () => {
+    const id = await createInvoice(db, co, { customerId: cust, txnDate: today, dueDate: "2027-01-03", lines: [line("2", "5000")], docTitle: "statement" });
+    const t = (await getTransaction(db, co, id, today))!;
+    expect(t).toMatchObject({ txn_type: "invoice", doc_title: "statement", total_cents: 10000, balance_cents: 10000 });
+    expect((await docPdfData(db, co, id, today))!.kind).toBe("Statement");
+
+    const mail = captureTransport();
+    await sendInvoice(db, co, id, { to: "c@example.test", subject: "Statement" }, { appUrl: "https://x.test", today, transport: mail });
+    expect(mail.sent[0].text).toMatch(/^Statement /m);
+    expect(mail.sent[0].html).toContain("View the statement");
+    expect(mail.sent[0].attachments?.[0].name).toMatch(/^Statement-/);
+    const pub = (await docByToken(base, (mail.sent[0].text.match(/\/pay\/([A-Za-z0-9_-]+)/) ?? [])[1]))!;
+    expect(pub.doc_title).toBe("statement");
+    expect((await publicPdfData(pub)).kind).toBe("Statement");
+
+    // an edit that doesn't say keeps the title; choosing Invoice puts it back
+    const edit = { customerId: cust, txnDate: today, dueDate: "2027-01-03", lines: [line("2", "5000")] };
+    await updateInvoice(db, co, id, edit);
+    expect((await getTransaction(db, co, id, today))!.doc_title).toBe("statement");
+    await updateInvoice(db, co, id, { ...edit, docTitle: "invoice" });
+    expect((await getTransaction(db, co, id, today))!.doc_title).toBe("invoice");
+    expect((await docPdfData(db, co, id, today))!.kind).toBe("Invoice");
+    await updateInvoice(db, co, id, { ...edit, docTitle: "statement" });
+    expect((await getTransaction(db, co, id, today))!.doc_title).toBe("statement");
+  });
+});

@@ -8,7 +8,7 @@ import { emailInvoice } from "@/app/(app)/sales/actions";
  * S21 send: who gets it, a subject and a note. The email carries a link to the customer view
  * and the PDF. Sending again makes a fresh link (the old one stops working).
  */
-export function SendInvoice({ id, defaultTo, subject, sentBefore, primary, noun = "invoice" }: { id: string; defaultTo: string; subject: string; sentBefore: boolean; primary: boolean; noun?: "invoice" | "estimate" }) {
+export function SendInvoice({ id, defaultTo, subject, sentBefore, primary, noun = "invoice" }: { id: string; defaultTo: string; subject: string; sentBefore: boolean; primary: boolean; noun?: "invoice" | "statement" | "estimate" }) {
   const toast = useToast();
   const [open, setOpen] = React.useState(false);
   const [to, setTo] = React.useState(defaultTo);

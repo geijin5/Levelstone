@@ -73,7 +73,8 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
   const st = docStatus({ ...t, viewed: !!t.viewed_at }, today);
   // a card dispute is recorded like a refund, but it's the customer's bank that took the money back
   const isDispute = t.txn_type === "refund_receipt" && t.stripe_source === "dispute";
-  const title = `${isDispute ? "Card dispute" : TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
+  const isStatement = t.txn_type === "invoice" && t.doc_title === "statement";
+  const title = `${isDispute ? "Card dispute" : isStatement ? "Statement" : TYPE_LABEL[t.txn_type]}${t.doc_number ? ` ${t.doc_number}` : ""}`;
   const voided = t.status === "voided";
   const canWrite = can(company.role, "write");
   const isInvoice = t.txn_type === "invoice";
@@ -107,8 +108,8 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
               </a>
             )}
             {isInvoice && (
-              <a href={`/sales/pdf/${t.id}?as=statement`} className={buttonStyles({ variant: "secondary" })} download>
-                <Download aria-hidden className="size-4" />Statement
+              <a href={`/sales/pdf/${t.id}?as=${isStatement ? "invoice" : "statement"}`} className={buttonStyles({ variant: "secondary" })} download>
+                <Download aria-hidden className="size-4" />{isStatement ? "As invoice" : "As statement"}
               </a>
             )}
             {canWrite && !voided && SALE_EDIT[t.txn_type] && !isWriteOff && !(isEstimate && t.status === "closed") && (
@@ -117,9 +118,9 @@ export async function TxnView({ id, expect, saved, receipt = null }: { id: strin
             {(isInvoice || (isEstimate && t.status !== "closed")) && canWrite && !voided && !draft && (
               <SendInvoice
                 id={t.id}
-                noun={isEstimate ? "estimate" : "invoice"}
+                noun={isEstimate ? "estimate" : isStatement ? "statement" : "invoice"}
                 defaultTo={(t.bill_email?.length ? t.bill_email : t.contact.emails).join(", ")}
-                subject={`${isEstimate ? "Estimate" : "Invoice"} ${t.doc_number ?? ""} from ${company.name}`.replace(/\s+/g, " ")}
+                subject={`${isEstimate ? "Estimate" : isStatement ? "Statement" : "Invoice"} ${t.doc_number ?? ""} from ${company.name}`.replace(/\s+/g, " ")}
                 sentBefore={!!t.sent_at}
                 primary={!t.sent_at && (owed || (isEstimate && t.status === "pending"))}
               />

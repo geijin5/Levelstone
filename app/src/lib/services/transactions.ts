@@ -154,6 +154,8 @@ export const invoiceInput = z.object({
   customerMemo: z.string().max(1000).optional().nullable(),
   privateNote: z.string().max(4000).optional().nullable(),
   lines: z.array(z.lazy(() => salesLineInput)).min(1, "Add at least one line").max(500, "That's too many lines"),
+  /** what the document is titled for the customer (PDF, email, their link); the books treat both the same */
+  docTitle: z.enum(["invoice", "statement"]).optional(),
   ...adjustmentsInput,
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
@@ -181,7 +183,8 @@ export async function createInvoice(db: DbWithTx, companyId: string, raw: Invoic
                                    subtotal_cents, total_cents, balance_cents, status, customer_memo, private_note, discount_cents, discount_percent, details, created_by, updated_by)
          values ($1,'invoice',$2,$3,$4,$5,$6,$7,$13,$8,$11,$12,$9,$10,$14,$15,$16::jsonb,app_auth.uid(),app_auth.uid()) returning id`,
         [companyId, docNumber, input.txnDate, input.dueDate, input.customerId, ar, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null,
-         opts.draft ? 0 : total, opts.draft ? "draft" : "open", totals.subtotal, adj.discount_cents, adj.discount_percent, JSON.stringify(adj.details_patch)],
+         opts.draft ? 0 : total, opts.draft ? "draft" : "open", totals.subtotal, adj.discount_cents, adj.discount_percent,
+         JSON.stringify({ ...adj.details_patch, ...(input.docTitle === "statement" ? { doc_title: "statement" } : {}) })],
       );
       const id = rows[0].id;
       const lineIds = new Map<number, string>();
@@ -370,6 +373,8 @@ export type TxnDetail = {
   discount_cents: number;
   discount_percent: string | null;
   shipping_cents: number;
+  /** an invoice titled for the customer as an invoice or a statement */
+  doc_title: "invoice" | "statement";
   /** estimates */
   expires_on: string | null;
   /** an estimate the customer accepted or declined from the emailed link */
@@ -381,7 +386,7 @@ export async function getTransaction(db: Queryable, companyId: string, id: strin
     `select t.id, t.txn_type, t.doc_number, t.txn_date, t.due_date,
             case when t.voided_at is not null then 'voided' else t.status end as status,
             t.total_cents, t.balance_cents, t.customer_memo, t.private_note, t.version,
-            t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
+            t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents, coalesce(t.details->>'doc_title', 'invoice') as doc_title, t.expires_on::text as expires_on, t.details->'customer_response' as customer_response,
             c.id as contact_id, c.display_name, c.emails, c.billing_address, te.name as terms, a.name as account,
             t.terms_id, (t.sent_at at time zone co.timezone)::date::text as sent_at, (t.viewed_at at time zone co.timezone)::date::text as viewed_at, to_char(t.viewed_at at time zone co.timezone, 'FMHH12:MI AM') as viewed_time, pm.name as payment_method, t.account_id, t.details->>'ref_no' as ref_no, t.details->>'stripe' as stripe_source, t.bill_email,
             (t.txn_type = 'invoice' and t.balance_cents > 0 and t.voided_at is null and t.due_date < $3::date) as is_overdue

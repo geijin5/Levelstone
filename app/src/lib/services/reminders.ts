@@ -58,8 +58,8 @@ export async function sendOverdueReminder(
   step: number | "manual",
   opts: { today: string; appUrl?: string; transport?: Transport; backoffMs?: number[] },
 ): Promise<ReminderResult> {
-  const inv = (await db.query<{ doc_number: string | null; due_date: string | null; total_cents: string; balance_cents: string; status: string; voided: boolean; customer: string; to: string[]; co_name: string; co_email: string | null }>(
-    `select t.doc_number, t.due_date::text as due_date, t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, c.display_name as customer,
+  const inv = (await db.query<{ doc_number: string | null; due_date: string | null; total_cents: string; balance_cents: string; status: string; voided: boolean; customer: string; to: string[]; co_name: string; co_email: string | null; doc_title: string | null }>(
+    `select t.doc_number, t.details->>'doc_title' as doc_title, t.due_date::text as due_date, t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, c.display_name as customer,
             coalesce(nullif(t.bill_email, '{}'), c.emails) as to, co.name as co_name, co.settings->>'email' as co_email
        from transactions t join contacts c on c.id = t.contact_id join companies co on co.id = t.company_id
       where t.id = $1 and t.company_id = $2 and t.txn_type = 'invoice'`,
@@ -71,9 +71,10 @@ export async function sendOverdueReminder(
   if (!to.length) return { status: "no_email" };
 
   const num = inv.doc_number ?? "";
+  const noun = inv.doc_title === "statement" ? "statement" : "invoice";
   const late = inv.due_date ? daysBetween(inv.due_date, opts.today) : 0;
   const lateText = late > 0 ? `${late} day${late === 1 ? "" : "s"} overdue` : "due";
-  const subject = `Reminder: invoice ${num} from ${inv.co_name} is ${lateText}`.replace(/\s+/g, " ");
+  const subject = `Reminder: ${noun} ${num} from ${inv.co_name} is ${lateText}`.replace(/\s+/g, " ");
   const key = step === "manual" ? `reminder:${invoiceId}:manual:${Date.now()}` : `reminder:${invoiceId}:${step}`;
   const claimed = await db.query<{ id: string }>(
     `insert into email_messages (company_id, transaction_id, kind, to_emails, subject, idempotency_key) values ($1, $2, 'reminder', $3, $4, $5)
@@ -89,18 +90,18 @@ export async function sendOverdueReminder(
   const partly = Number(inv.balance_cents) < Number(inv.total_cents);
   const lines = [
     `Hi ${inv.customer},`,
-    `This is a friendly reminder that invoice ${num} for ${money(Number(inv.total_cents))}${inv.due_date ? ` was due on ${data.dueDate}` : ""}. ${partly ? `Thank you for what you've paid so far; ${owed} is still owed.` : `${owed} is still owed.`}`,
+    `This is a friendly reminder that ${noun} ${num} for ${money(Number(inv.total_cents))}${inv.due_date ? ` was due on ${data.dueDate}` : ""}. ${partly ? `Thank you for what you've paid so far; ${owed} is still owed.` : `${owed} is still owed.`}`,
     `View and pay it online: ${link}`,
-    "The invoice is attached. If you've already paid, thank you, and please ignore this reminder.",
+    `The ${noun} is attached. If you've already paid, thank you, and please ignore this reminder.`,
     inv.co_name,
   ];
   const logo = data.company.logo;
   const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">`
     + (logo ? `<p><img src="cid:logo" alt="${escapeHtml(inv.co_name)}" style="display:block;max-width:200px;max-height:64px;height:auto;border:0"></p>` : "")
     + `<p>Hi ${escapeHtml(inv.customer)},</p>`
-    + `<p>This is a friendly reminder that invoice ${escapeHtml(num)} for ${money(Number(inv.total_cents))}${inv.due_date ? ` was due on ${data.dueDate}` : ""}. ${partly ? "Thank you for what you've paid so far; " : ""}<strong>${owed}</strong> is still owed.</p>`
-    + `<p><a href="${link}">View and pay the invoice</a></p>`
-    + `<p style="color:${BRAND_COLORS.muted}">The invoice is attached. If you've already paid, thank you, and please ignore this reminder.<br>${escapeHtml(inv.co_name)}</p></div>`;
+    + `<p>This is a friendly reminder that ${noun} ${escapeHtml(num)} for ${money(Number(inv.total_cents))}${inv.due_date ? ` was due on ${data.dueDate}` : ""}. ${partly ? "Thank you for what you've paid so far; " : ""}<strong>${owed}</strong> is still owed.</p>`
+    + `<p><a href="${link}">View and pay the ${noun}</a></p>`
+    + `<p style="color:${BRAND_COLORS.muted}">The ${noun} is attached. If you've already paid, thank you, and please ignore this reminder.<br>${escapeHtml(inv.co_name)}</p></div>`;
   const attachments: Attachment[] = [{ name: pdfFileName(data), contentType: "application/pdf", content: await renderDocPdf(data) }];
   if (logo) attachments.push({ name: logo.mime === "image/png" ? "logo.png" : "logo.jpg", contentType: logo.mime, content: logo.bytes, contentId: "logo" });
 

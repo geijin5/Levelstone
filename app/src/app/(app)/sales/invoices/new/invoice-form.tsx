@@ -55,6 +55,8 @@ export type SalesInitial = {
   lockedReason?: string | null;
   /** an invoice saved as a draft: not in the books until it's finished */
   draft?: boolean;
+  /** invoices: titled Invoice or Statement for the customer */
+  docTitle?: "invoice" | "statement";
   /** below the lines */
   discountPercent?: string | null;
   discountCents?: number;
@@ -125,6 +127,7 @@ export function InvoiceForm({
   const [dueTouched, setDueTouched] = React.useState(editing);
   const [dueDate, setDueDate] = React.useState<string | null>(initial?.dueDate ?? null);
   const [docNumber, setDocNumber] = React.useState(initial?.docNumber ?? "");
+  const [docTitle, setDocTitle] = React.useState<"invoice" | "statement">(initial?.docTitle ?? "invoice");
   const [memo, setMemo] = React.useState(initial?.memo ?? "");
   const [note, setNote] = React.useState(initial?.note ?? "");
   const [files, setFiles] = React.useState<FormFile[]>([]);
@@ -218,8 +221,8 @@ export function InvoiceForm({
       else if (kind === "credit" && initial) r = await saveCreditMemoEdit(initial.id, { ...common, applyNow }, pw, initial.version);
       else if (kind === "receipt") r = await saveSalesReceipt({ ...common, depositToAccountId: depositTo, paymentMethodId: methodId || null, refNo: refNo || null }, then === "new" ? "new" : "view", pw, fileIds);
       else if (kind === "credit") r = await saveCreditMemo({ ...common, applyNow }, pw, fileIds);
-      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId }, pw, initial.version, then === "draft" ? "draft" : null);
-      else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId }, then, fileIds);
+      else if (initial) r = await saveInvoiceEdit(initial.id, { ...common, dueDate: effectiveDue!, termsId, docTitle }, pw, initial.version, then === "draft" ? "draft" : null);
+      else r = await saveInvoice({ ...common, dueDate: effectiveDue!, termsId, docTitle }, then, fileIds);
       if (r && !r.ok) {
         if (r.field === "closingPassword") setNeedsPassword(true);
         setError({ message: r.message, field: r.field });
@@ -348,6 +351,14 @@ export function InvoiceForm({
             <Field label={copy.numberLabel} help={editing ? undefined : "Leave blank for the next number"} error={fieldError("docNumber")}>
               <Input value={docNumber} onChange={(e) => setDocNumber(e.target.value)} maxLength={21} />
             </Field>
+            {kind === "invoice" && (
+              <Field label="Title" help="What the customer sees: on the PDF, the email and their link">
+                <Select value={docTitle} onChange={(e) => setDocTitle(e.target.value === "statement" ? "statement" : "invoice")}>
+                  <option value="invoice">Invoice</option>
+                  <option value="statement">Statement</option>
+                </Select>
+              </Field>
+            )}
             {kind === "credit" && (
               <label className="flex items-start gap-2 self-end pb-2 text-sm sm:col-span-2">
                 <Checkbox checked={applyNow} onCheckedChange={(c) => setApplyNow(c === true)} className="mt-0.5" />

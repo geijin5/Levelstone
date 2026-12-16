@@ -264,6 +264,8 @@ export const invoiceUpdate = z.object({
   customerMemo: z.string().max(1000).optional().nullable(),
   privateNote: z.string().max(4000).optional().nullable(),
   lines: z.array(salesLineInput).min(1).max(500),
+  /** left out, the invoice keeps the title it has */
+  docTitle: z.enum(["invoice", "statement"]).optional(),
   ...adjustmentsInput,
 });
 
@@ -318,11 +320,12 @@ export async function updateInvoice(db: DbWithTx, companyId: string, id: string,
       await tx.query(
         `update transactions set doc_number = $3, txn_date = $4, due_date = $5, contact_id = $6, terms_id = $7, subtotal_cents = $13, total_cents = $8,
                 balance_cents = case when $12 then 0 else $8::bigint - $11::bigint end, status = case when $12 then 'draft' when status = 'draft' then 'open' else status end,
-                customer_memo = $9, private_note = $10, discount_cents = $14, discount_percent = $15, details = (details - 'shipping_cents') || $16::jsonb,
+                customer_memo = $9, private_note = $10, discount_cents = $14, discount_percent = $15, details = (details - 'shipping_cents' - (case when $17 then 'doc_title' else '' end)) || $16::jsonb,
                 version = version + 1, updated_by = app_auth.uid()
           where id = $1 and company_id = $2`,
         [id, companyId, input.docNumber?.trim() || cur.doc_number, input.txnDate, input.dueDate, input.customerId, input.termsId ?? null, total, input.customerMemo || null, input.privateNote || null, applied, stayDraft,
-         totals.subtotal, adj.discount_cents, adj.discount_percent, JSON.stringify(adj.details_patch)],
+         totals.subtotal, adj.discount_cents, adj.discount_percent,
+         JSON.stringify({ ...adj.details_patch, ...(input.docTitle === "statement" ? { doc_title: "statement" } : {}) }), input.docTitle !== undefined],
       );
       await rewriteLines(tx, companyId, id, input.txnDate, lines, stayDraft ? [] : entries);
       await refreshInvoiceBalance(tx, id);
@@ -589,6 +592,8 @@ export type PublicDoc = {
   paid_cents: number; timezone: string; today: string;
   /** below the lines, when there's a discount or shipping */
   subtotal_cents: number; discount_cents: number; discount_percent: string | null; shipping_cents: number;
+  /** what the business titled it: an invoice or a statement */
+  doc_title: "invoice" | "statement";
 };
 
 /** the customer's view, looked up by link token with the owner connection (the customer has no login) */
@@ -598,6 +603,7 @@ export async function docByToken(base: Queryable, token: string): Promise<Public
     `select t.id, t.company_id, t.txn_type, t.doc_number, t.txn_date::text as txn_date, t.due_date::text as due_date, te.name as terms,
             t.total_cents, t.balance_cents, t.status, t.voided_at is not null as voided, t.customer_memo,
             t.subtotal_cents, t.discount_cents, t.discount_percent::text as discount_percent, coalesce((t.details->>'shipping_cents')::bigint, 0) as shipping_cents,
+            coalesce(t.details->>'doc_title', 'invoice') as doc_title,
             c.display_name as customer, c.billing_address as customer_address, co.name as company, co.address as company_address,
             co.settings->>'email' as company_email, co.settings->>'phone' as company_phone, co.logo_path as company_logo_path, co.timezone,
             (now() at time zone co.timezone)::date::text as today

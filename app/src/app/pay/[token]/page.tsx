@@ -11,7 +11,11 @@ import { loadLogo, logoDataUrl } from "@/lib/services/logo";
 import { PayButton } from "./pay-button";
 import { Amount, Banner, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, formatDate, formatMoney } from "@/components/ui";
 
-export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false }, referrer: "no-referrer" };
+/** the tab reads Invoice or Statement, whichever the business chose */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const d = await docByToken(await getBaseDb(), (await params).token);
+  return { title: d?.doc_title === "statement" ? "Statement" : "Invoice", robots: { index: false, follow: false }, referrer: "no-referrer" };
+}
 
 /**
  * S22: what the customer sees from the email link. No login: the link's token is the key, and
@@ -40,6 +44,8 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
 
   const paid = d.balance_cents === 0 && d.total_cents > 0;
   const [payable, onTheWay, logo] = await Promise.all([payableAccount(base, d), pendingOnline(base, d.id), loadLogo(d.company_logo_path)]);
+  const noun = d.doc_title === "statement" ? "statement" : "invoice";
+  const Noun = noun === "statement" ? "Statement" : "Invoice";
   const overdue = !d.voided && !paid && d.due_date != null && d.due_date < d.today; // "today" where the business is, from the database
   return (
     <article className="mx-auto flex max-w-3xl flex-col gap-6" aria-labelledby="inv-title">
@@ -48,7 +54,7 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
         ? <Banner tone="success" title="Thank you, it’s paid">{d.company} has your payment. A receipt is on its way to your email.</Banner>
         : <Banner tone="success" title="Thank you, your payment is going through">It can take a moment to show here, or a few business days for a bank payment. There’s no need to pay again.</Banner>)}
       {!justPaid && onTheWay > 0 && !paid && <Banner tone="info" title="A payment is on its way">A bank payment of {formatMoney(onTheWay)} is being processed. It can take a few business days to arrive.</Banner>}
-      {d.voided && <Banner tone="warning" title="This invoice was cancelled">Nothing is owed on it. If that’s a surprise, contact {d.company}.</Banner>}
+      {d.voided && <Banner tone="warning" title={`This ${noun} was cancelled`}>Nothing is owed on it. If that’s a surprise, contact {d.company}.</Banner>}
 
       <section className="rounded-lg border border-border bg-bg p-6 shadow-card sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
@@ -63,7 +69,7 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
             </address>
           </div>
           <div className="sm:text-right">
-            <h1 id="inv-title" className="text-xl">Invoice {d.doc_number}</h1>
+            <h1 id="inv-title" className="text-xl">{Noun} {d.doc_number}</h1>
             <div className="mt-1">
               {d.voided ? <StatusPill status="voided" /> : paid ? <StatusPill status="paid" /> : overdue ? <StatusPill status="overdue" /> : d.paid_cents > 0 ? <StatusPill status="partial" /> : null}
             </div>
@@ -93,14 +99,14 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
             </dd>
           </div>
           <div className="sm:text-right">
-            <dt className="text-xs text-muted">Invoice date</dt>
+            <dt className="text-xs text-muted">{Noun} date</dt>
             <dd className="num">{formatDate(d.txn_date)}</dd>
           </div>
         </dl>
 
         <div className="mt-6 overflow-x-auto">
           <Table>
-            <caption className="sr-only">What this invoice is for</caption>
+            <caption className="sr-only">What this {noun} is for</caption>
             <THead><tr><Th>Item</Th><Th numeric className="hidden sm:table-cell">Qty</Th><Th numeric className="hidden sm:table-cell">Rate</Th><Th numeric>Amount</Th></tr></THead>
             <TBody>
               {d.lines.map((l, i) => (
@@ -133,7 +139,7 @@ async function CustomerView({ params, searchParams }: { params: Promise<{ token:
 
       {!paid && !d.voided && !payable && (
         <p className="text-center text-sm text-muted">
-          To pay, use the payment details {d.company} gave you{d.company_email ? <>, or write to {d.company_email}</> : null}. Online payment isn’t switched on for this invoice.
+          To pay, use the payment details {d.company} gave you{d.company_email ? <>, or write to {d.company_email}</> : null}. Online payment isn’t switched on for this {noun}.
         </p>
       )}
     </article>

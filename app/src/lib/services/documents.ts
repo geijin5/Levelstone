@@ -42,7 +42,7 @@ export async function docPdfData(db: Queryable, companyId: string, id: string, t
   const paid = isInvoice && t.total_cents !== t.balance_cents ? money(t.total_cents - t.balance_cents) : null;
   const balance = t.status === "draft" ? money(t.total_cents) : isInvoice || t.txn_type === "credit_memo" ? money(t.balance_cents) : null;
   return {
-    kind: KIND[t.txn_type],
+    kind: isInvoice && t.doc_title === "statement" ? "Statement" : KIND[t.txn_type],
     number: t.doc_number,
     company: { name: co.name, address: fmtAddress(co.address), email: co.email, phone: co.phone, logo: await loadLogo(co.logo_path) },
     customer: { name: t.contact.display_name, address: fmtAddress(t.contact.billing_address) },
@@ -68,7 +68,7 @@ export async function docPdfData(db: Queryable, companyId: string, id: string, t
 /** PDF data for the customer's view (looked up by token) */
 export async function publicPdfData(d: PublicDoc): Promise<DocPdf> {
   return {
-    kind: "Invoice",
+    kind: d.doc_title === "statement" ? "Statement" : "Invoice",
     number: d.doc_number,
     company: { name: d.company, address: fmtAddress(d.company_address), email: d.company_email, phone: d.company_phone, logo: await loadLogo(d.company_logo_path) },
     customer: { name: d.customer, address: fmtAddress(d.customer_address) },
@@ -175,7 +175,7 @@ export async function sendInvoice(
   const t = await getTransaction(db, companyId, id, opts.today);
   const est = t?.txn_type === "estimate";
   if (!t || (t.txn_type !== "invoice" && !est)) throw new UserError("That invoice no longer exists");
-  const noun = est ? "Estimate" : "Invoice";
+  const noun = est ? "Estimate" : t.doc_title === "statement" ? "Statement" : "Invoice";
   if (t.status === "voided") throw new UserError(`A void ${noun.toLowerCase()} can't be sent`);
   if (t.status === "draft") throw new UserError("Finish this draft before you send it. A draft isn't in your books yet, so there's nothing for the customer to pay.");
   if (est && t.status === "closed") throw new UserError("This estimate is already an invoice. Send the invoice instead.");
@@ -192,7 +192,7 @@ export async function sendInvoice(
   // the logo travels inside the email as an inline image, so it shows without loading anything from the web
   const logo = data.company.logo;
   const logoImg = logo ? `<p><img src="cid:logo" alt="${escapeHtml(data.company.name)}" style="display:block;max-width:200px;max-height:64px;height:auto;border:0"></p>` : "";
-  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">${logoImg}${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>${noun} ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${when}.</p><p><a href="${link}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:${data.style?.accent ?? BRAND_COLORS.accent};color:${BRAND_COLORS.onAccent};text-decoration:none;font-weight:600">${est ? "View and respond" : "View the invoice"}</a></p><p style="color:${BRAND_COLORS.muted}">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
+  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:${BRAND_COLORS.ink}">${logoImg}${input.message ? `<p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>` : ""}<p>${noun} ${escapeHtml(t.doc_number ?? "")} for <strong>${data.total}</strong>${when}.</p><p><a href="${link}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:${data.style?.accent ?? BRAND_COLORS.accent};color:${BRAND_COLORS.onAccent};text-decoration:none;font-weight:600">${est ? "View and respond" : `View the ${noun.toLowerCase()}`}</a></p><p style="color:${BRAND_COLORS.muted}">The PDF is attached.<br>${escapeHtml(data.company.name)}</p></div>`;
   const attachments: Attachment[] = [{ name: pdfFileName(data), contentType: "application/pdf", content: pdf }];
   if (logo) attachments.push({ name: logo.mime === "image/png" ? "logo.png" : "logo.jpg", contentType: logo.mime, content: logo.bytes, contentId: "logo" });
   const transport = opts.transport ?? getTransport();
