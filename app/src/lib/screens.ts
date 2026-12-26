@@ -84,6 +84,12 @@ export const SCREENS: Screen[] = [
   { id: "S71", title: "Inbox", path: "/expenses/inbox", purpose: "Bills and receipts emailed in", milestone: "M8", built: true },
   { id: "S72", title: "Server setup", path: "/settings/server", purpose: "Self-hosting checklist for the server's owner", milestone: "M8", built: true },
   { id: "S73", title: "Square loans", path: "/banking/square-loans", purpose: "What you borrowed from Square and what’s left to repay", milestone: "M8", built: true },
+  { id: "S74", title: "Stock", path: "/stock", purpose: "What each shop has on hand", milestone: "M8", built: true },
+  { id: "S75", title: "Scan stock", path: "/stock/scan", purpose: "Scan labels and packages to add, take out or count", milestone: "M8", built: true },
+  { id: "S76", title: "Stock item", path: "/stock/[id]", purpose: "One item's barcodes, count and history", milestone: "M8", built: true },
+  { id: "S77", title: "New stock item", path: "/stock/new", purpose: "Add something you keep", milestone: "M8", built: true },
+  { id: "S78", title: "Print labels", path: "/stock/labels", purpose: "Barcode labels for a Nelko printer", milestone: "M8", built: true },
+  { id: "S79", title: "Square sales and stock", path: "/stock/square", purpose: "What each Square item uses up", milestone: "M8", built: true },
   { id: "S57", title: "Customize profit and loss", path: "/reports/[key]/customize", purpose: "Choose what the profit and loss shows", milestone: "M8", built: true },
 ];
 
@@ -106,6 +112,7 @@ export const NAV: { label?: string; items: { label: string; href: string; icon: 
       { label: "Sales", href: "/sales", icon: "receipt" },
       { label: "Customers", href: "/sales/customers", icon: "users" },
       { label: "Products and services", href: "/sales/products", icon: "package" },
+      { label: "Stock", href: "/stock", icon: "boxes" },
       { label: "Expenses", href: "/expenses", icon: "file" },
       { label: "Vendors", href: "/expenses/vendors", icon: "truck" },
     ],
@@ -132,6 +139,7 @@ export const CREATE_MENU = [
     { label: "Paid with my own money", href: "/expenses/expenses/new?paid=own" }, { label: "Bill", href: "/expenses/bills/new" },
     { label: "Pay bills", href: "/expenses/pay-bills" }, { label: "Vendor credit", href: "/expenses/vendor-credits/new" },
     { label: "Purchase order", href: "/expenses/purchase-orders/new" },
+    { label: "Scan stock", href: "/stock/scan" },
   ] },
   { heading: "Other", items: [
     { label: "Bank deposit", href: "/sales/deposits/new" }, { label: "Transfer", href: "/accounting/transfers/new" },

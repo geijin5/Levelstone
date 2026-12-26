@@ -43,6 +43,7 @@ reconciliation, reports and taxes, in a web app you can host yourself on your ow
 - A Home dashboard: what needs attention, cash for the next 90 days, top customers, and this month against last month
 - Several businesses per account, and users with roles (admin, standard, accountant, reports only)
 - Audit log of every change
+- Stock: barcode labels for a Nelko printer, scanning with a phone's camera, counts per shop, and Square sales taken off automatically
 - A weekly summary by email, if you turn it on
 - Installs on a phone's home screen
 - Card payments on invoices through Stripe Connect (optional)

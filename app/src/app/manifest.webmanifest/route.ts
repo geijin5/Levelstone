@@ -21,6 +21,7 @@ export function GET() {
     // press and hold the icon (Android, and desktop Chrome and Edge)
     shortcuts: [
       { name: "Snap a receipt", url: "/expenses/receipt" },
+      { name: "Scan stock", url: "/stock/scan" },
       { name: "New invoice", url: "/sales/invoices/new" },
       { name: "Banking", url: "/banking" },
     ],

@@ -14,7 +14,9 @@ import { appUrl } from "@/lib/auth/session";
 
 const HOSTS: Record<string, string> = { production: "https://connect.squareup.com", sandbox: "https://connect.squareupsandbox.com" };
 const VERSION = "2025-01-23";
-export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ"];
+// ITEMS_READ and ORDERS_READ: which items sold, for Stock. A connection made before they were asked
+// for keeps working for money and is asked to sign in again for items (services/stock-square.ts).
+export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ", "ITEMS_READ", "ORDERS_READ"];
 
 export const squareConfigured = () => !!(process.env.SQUARE_APPLICATION_ID?.trim() && process.env.SQUARE_APPLICATION_SECRET?.trim());
 export const squareRedirectUri = () => `${appUrl()}/api/square/callback`;
@@ -45,6 +47,22 @@ export type SquarePayout = { id: string; created_at: string; arrival_date?: stri
 export type SquarePayoutEntry = {
   id: string; type: string; net_amount_money?: Money;
   type_charge_details?: { payment_id?: string }; type_refund_details?: { payment_id?: string; refund_id?: string };
+};
+
+/** an item variation or add-on (modifier) from Square's catalog */
+export type SquareCatalogEntry = { id: string; kind: "variation" | "modifier"; name: string; option: string | null; sku: string | null; upc: string | null };
+type OrderLine = { uid?: string; catalog_object_id?: string; name?: string; variation_name?: string; quantity?: string; modifiers?: { uid?: string; catalog_object_id?: string; name?: string; quantity?: string }[] };
+export type SquareOrder = {
+  id: string; location_id?: string; closed_at?: string; state?: string;
+  line_items?: OrderLine[];
+  returns?: { return_line_items?: (Omit<OrderLine, "modifiers"> & { return_modifiers?: OrderLine["modifiers"] })[] }[];
+};
+export type SquareStockApi = {
+  refresh(refreshToken: string): Promise<SquareTokens>;
+  locations(token: string): Promise<{ id: string; name: string }[]>;
+  catalog(token: string): Promise<SquareCatalogEntry[]>;
+  /** completed orders closed in [begin, end), oldest first */
+  orders(token: string, locationIds: string[], begin: string, end: string): Promise<SquareOrder[]>;
 };
 
 export type SquareApi = {
@@ -100,6 +118,55 @@ async function all<T>(path: string, key: string, token: string, params: Record<s
 
 const tokens = (r: { access_token: string; refresh_token?: string; expires_at?: string }): SquareTokens =>
   ({ access: r.access_token, refresh: r.refresh_token ?? null, expiresAt: r.expires_at ?? null });
+
+type CatalogObject = {
+  id: string; type: string; is_deleted?: boolean;
+  item_data?: { name?: string; variations?: { id: string; is_deleted?: boolean; item_variation_data?: { name?: string; sku?: string; upc?: string } }[] };
+  modifier_list_data?: { name?: string; modifiers?: { id: string; is_deleted?: boolean; modifier_data?: { name?: string } }[] };
+};
+
+export const squareStock: SquareStockApi = {
+  refresh: (t) => square.refresh(t),
+  locations: (t) => square.locations(t),
+  async catalog(token) {
+    const out: SquareCatalogEntry[] = [];
+    for (const o of await all<CatalogObject>("/v2/catalog/list", "objects", token, { types: "ITEM,MODIFIER_LIST" })) {
+      if (o.is_deleted) continue;
+      if (o.type === "ITEM") {
+        const vs = (o.item_data?.variations ?? []).filter((v) => !v.is_deleted);
+        for (const v of vs) {
+          const d = v.item_variation_data ?? {};
+          out.push({ id: v.id, kind: "variation", name: o.item_data?.name || "Item", option: vs.length > 1 || (d.name && d.name !== "Regular") ? d.name || null : null, sku: d.sku || null, upc: d.upc || null });
+        }
+      } else if (o.type === "MODIFIER_LIST") {
+        for (const m of o.modifier_list_data?.modifiers ?? []) {
+          if (!m.is_deleted) out.push({ id: m.id, kind: "modifier", name: m.modifier_data?.name || "Add-on", option: o.modifier_list_data?.name || null, sku: null, upc: null });
+        }
+      }
+    }
+    return out;
+  },
+  async orders(token, locationIds, begin, end) {
+    const out: SquareOrder[] = [];
+    // Square takes up to 10 locations a search
+    for (let k = 0; k < locationIds.length; k += 10) {
+      let cursor: string | undefined;
+      for (let i = 0; i < 1000; i++) {
+        const r = await call<{ orders?: SquareOrder[]; cursor?: string }>("/v2/orders/search", {
+          token,
+          body: {
+            location_ids: locationIds.slice(k, k + 10), limit: 500, ...(cursor ? { cursor } : {}),
+            query: { filter: { state_filter: { states: ["COMPLETED"] }, date_time_filter: { closed_at: { start_at: begin, end_at: end } } }, sort: { sort_field: "CLOSED_AT", sort_order: "ASC" } },
+          },
+        });
+        out.push(...(r.orders ?? []));
+        cursor = r.cursor;
+        if (!cursor) break;
+      }
+    }
+    return out;
+  },
+};
 
 export const square: SquareApi = {
   authorizeUrl(state) {

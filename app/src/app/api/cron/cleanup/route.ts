@@ -9,6 +9,7 @@ import { runYearEnd } from "@/lib/services/year-end";
 import { runOverdueReminders } from "@/lib/services/reminders";
 import { runEstimatedTax } from "@/lib/services/estimated-tax";
 import { runWeeklySummary } from "@/lib/services/weekly-summary";
+import { syncAllSquareStock } from "@/lib/services/stock-square";
 import { runRecurring } from "@/lib/services/recurring";
 import { runLowStock } from "@/lib/services/purchase-orders";
 import { appUrl } from "@/lib/auth/session";
@@ -66,11 +67,16 @@ export async function GET(req: Request) {
     return { sent: 0, failures: 1 };
   });
   // after recurring transactions, so the ones dated today are in the books
+  // Square sales into Stock, for anyone who didn't open Stock today
+  const stock = await syncAllSquareStock(base).catch((e: Error) => {
+    console.error(`square stock failed: ${e.message}`);
+    return { moves: 0, failures: 1 };
+  });
   const weekly = await runWeeklySummary(base).catch((e: Error) => {
     console.error(`weekly summaries failed: ${e.message}`);
     return { sent: 0, failures: 1 };
   });
   // for Settings, Server setup: when the daily job last ran
   await setStatus(base, "cron").catch(() => {});
-  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly });
+  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly, stock });
 }

@@ -36,6 +36,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: base },
       // these URLs carry one-time tokens: never send them on as a referrer
+      // the camera, for scanning barcodes, on the stock pages only
+      { source: "/stock/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" }] },
       { source: "/auth/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
       { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
     ];

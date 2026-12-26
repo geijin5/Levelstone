@@ -79,7 +79,7 @@ export async function connectSquare(base: BaseDb, db: Db, companyId: string, cod
       throw new UserError("That’s a different Square account from the one connected here. Sign in with the same one, or disconnect it and connect the other.", "other_account");
     }
     await base.query(`update bank_connection_secrets set access_token_enc = $2, updated_at = now() where connection_id = $1`, [existing.id, saveTokens(t)]);
-    await base.query(`update bank_connections set status = 'ok', error_code = null where id = $1`, [existing.id]);
+    await base.query(`update bank_connections set status = 'ok', error_code = null, orders_error = null where id = $1`, [existing.id]);
     return existing.id;
   }
   if (existing) {
@@ -142,7 +142,7 @@ async function freeName(tx: Queryable, companyId: string, name: string): Promise
 }
 
 /** a fresh access token, refreshed when it's within two days of running out */
-async function liveToken(tx: Queryable, connectionId: string, enc: string | null, api: SquareApi): Promise<string> {
+export async function liveToken(tx: Queryable, connectionId: string, enc: string | null, api: Pick<SquareApi, "refresh">): Promise<string> {
   const t = readTokens(enc);
   if (!t) throw new SquareError("TOKEN_UNREADABLE", "the saved Square token can’t be read", 0);
   if (t.refresh && t.expiresAt && Date.parse(t.expiresAt) - Date.now() < 2 * 86_400_000) {

@@ -378,6 +378,46 @@ Levelstone doesn't split it out. If Square charges tax at your register, file th
 less the tax, or move the tax collected each month to the agency's sales tax payable account with a
 journal entry.
 
+## Part 7½. Stock: ice cream, loaded tea, cones, Red Bull and syrups
+
+**Stock** (in the menu) counts what each shop has on hand. It is kept apart from the books: what
+stock cost is already counted by the expenses that bought it, so nothing here changes a report.
+
+**1. Add what you keep.** **Stock → New item.**
+- Things you make and label yourself (ice cream flavors, loaded tea): choose **I print labels for
+  it**. Levelstone makes a barcode for it (LS000001…). Set **Keeps for** to print a use-by date.
+- Things that come with a barcode (cone boxes, Red Bull, syrups): choose **It comes with a
+  barcode** and scan the package. A case has its own barcode: open the item, **Add a barcode**,
+  scan the case and set **One scan counts as** to 24 (or however many are in it).
+- Set **Running low at** and Home tells you when it gets there.
+
+**2. Print labels on the Nelko.** **Stock → Print labels**, pick the label size loaded in the
+printer and how many of each.
+- From a computer with the Nelko driver installed: **Print**, choose the Nelko, and set the paper
+  size to the label size with no margins.
+- From a phone: **Save as images**, then in the Nelko app add the picture to a label of the same
+  size and print as many as you need.
+
+**3. Scan.** **Stock → Scan** (or **Scan stock** on Home on a phone). Pick the shop, then:
+- **Add stock** when something comes in or a batch is made; **Take out** when it's opened or used;
+  **Count** to set what's really there. Each scan saves at once, with **Undo** if it was a mistake.
+- The phone's camera reads the barcode. The first time, allow the camera when the browser asks.
+  A Bluetooth or USB barcode scanner works too: it types into the box under the camera.
+- A barcode Levelstone doesn't know offers **New item with this barcode** or adds it to an item
+  you have.
+
+**4. Let Square sales count down.** **Stock → Square sales.**
+1. If it asks, **Sign in again** to Square: it now asks to see which items sell (read only).
+   Everything already brought in stays.
+2. **Read items from Square**, then **Link** each item to what it uses up and how much per sale:
+   a Red Bull sold uses 1 can; if a tub makes about 20 cones, a cone uses 1 cone and 0.05 of a tub.
+   Add-ons like "Add Red Bull" or a syrup flavor can be linked the same way.
+3. Count your stock first: sales only count from when an item is linked.
+
+Square sales come off when Stock is opened, with **Take off sales now**, and every morning in the
+daily job, at the shop each Square location is set to in **Settings → Locations**. Refunds that
+name the item put it back. Counting now and then keeps the numbers honest (spills, free samples).
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.
