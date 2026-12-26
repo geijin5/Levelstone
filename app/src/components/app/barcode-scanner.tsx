@@ -15,7 +15,8 @@ const REPEAT_MS = 2500;
  */
 export function BarcodeScanner({ onCode, paused = false }: { onCode: (code: string) => void; paused?: boolean }) {
   const video = React.useRef<HTMLVideoElement>(null);
-  const [state, setState] = React.useState<"starting" | "running" | "denied" | "none" | "error">("starting");
+  const [state, setState] = React.useState<"starting" | "running" | "denied" | "none" | "error" | "insecure">("starting");
+  const [attempt, setAttempt] = React.useState(0);
   const last = React.useRef({ code: "", at: 0 });
   const pausedRef = React.useRef(paused);
   const cb = React.useRef(onCode);
@@ -33,6 +34,8 @@ export function BarcodeScanner({ onCode, paused = false }: { onCode: (code: stri
       cb.current(code);
     };
     (async () => {
+      // phones only lend the camera to https pages
+      if (!window.isSecureContext) return setState("insecure");
       if (!navigator.mediaDevices?.getUserMedia) return setState("none");
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
@@ -70,15 +73,17 @@ export function BarcodeScanner({ onCode, paused = false }: { onCode: (code: stri
       controls?.stop();
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [attempt]);
 
   const message = {
-    denied: "Camera access is turned off for this site. Allow the camera in your browser’s settings, or type the code below.",
+    denied: "Your phone said no to the camera for this site.",
     none: "There’s no camera here. Type the code below, or use a barcode scanner.",
     error: "The camera couldn’t start. Close other apps using it and try again, or type the code below.",
+    insecure: "The camera only works when Levelstone is opened at its https:// address. Open it that way, or type the code below.",
   } as const;
+  const retry = () => { setState("starting"); setAttempt((a) => a + 1); };
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-fg">
+    <div className="relative aspect-[4/3] min-h-64 w-full overflow-hidden rounded-lg bg-fg">
       <video ref={video} muted playsInline aria-label="Camera view for scanning barcodes" className={state === "running" ? "size-full object-cover" : "hidden"} />
       {state === "running" && (
         <div aria-hidden className="pointer-events-none absolute inset-x-[12%] top-1/2 h-1/3 -translate-y-1/2 rounded-md border-2 border-bg/90 shadow-[0_0_0_9999px_rgb(0_0_0/0.25)]" />
@@ -88,6 +93,16 @@ export function BarcodeScanner({ onCode, paused = false }: { onCode: (code: stri
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-bg">
           <CameraOff aria-hidden className="size-6" />
           <p>{message[state as keyof typeof message]}</p>
+          {state === "denied" && (
+            <ul className="flex flex-col gap-1 text-left text-xs text-bg/85">
+              <li><b>iPhone:</b> tap <b>aA</b> (or the page icon) in the address bar, then Website Settings → Camera → Allow.</li>
+              <li><b>Android:</b> tap the icon left of the address, then Permissions → Camera → Allow.</li>
+              <li>From the home-screen icon: open Levelstone in Safari or Chrome once and allow it there.</li>
+            </ul>
+          )}
+          {(state === "denied" || state === "error") && (
+            <button type="button" onClick={retry} className="mt-1 rounded-md bg-bg px-3 py-1.5 text-sm font-semibold text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none">Try again</button>
+          )}
         </div>
       )}
       {paused && state === "running" && <p className="absolute inset-x-0 bottom-0 bg-fg/70 p-2 text-center text-xs text-bg">Paused</p>}

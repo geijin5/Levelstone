@@ -101,9 +101,15 @@ test("STOCK-4 the item page changes the count and shows the history; the list sa
   await expect(page.getByRole("link", { name: /running low/ }).first()).toBeVisible();
 });
 
-test("STOCK-5 the camera is allowed on stock pages only, and Square linking explains itself", async ({ page, request }) => {
-  expect((await request.get("/stock/scan", { maxRedirects: 0 })).headers()["permissions-policy"]).toContain("camera=(self)");
-  expect((await request.get("/sales", { maxRedirects: 0 })).headers()["permissions-policy"]).toContain("camera=()");
+test("STOCK-5 the camera is allowed after moving through the app from Home, and Square linking explains itself", async ({ page }) => {
+  // a phone keeps the rule of the page it first opened, and the app moves between pages without reloading
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Stock", exact: true }).first().click();
+  await page.waitForURL(/\/stock$/);
+  await page.getByRole("link", { name: "Scan" }).first().click();
+  await page.waitForURL(/\/stock\/scan$/);
+  expect(await page.evaluate(() => (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy?.allowsFeature("camera"))).toBe(true);
+  expect(await page.evaluate(() => (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy?.allowsFeature("microphone"))).toBe(false);
   await page.goto("/stock/square");
   await expect(page.getByRole("heading", { name: "Square sales and stock", level: 1 })).toBeVisible();
   await expectAccessible(page);
