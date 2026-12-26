@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { BaseDb, Queryable } from "@/lib/db/core";
-import { squareStock, SquareError, type SquareStockApi, type SquareOrder } from "@/lib/banking/square";
+import { cents, squareStock, SquareError, type SquareStockApi, type SquareOrder } from "@/lib/banking/square";
 import { liveToken } from "./square-feed";
 import { UserError } from "./lists";
 
@@ -13,10 +13,15 @@ import { UserError } from "./lists";
  *
  * A link counts sales from when it was made, so stock counted before it isn't taken off twice.
  * An order line is read once (external_ref), so reading the same hours again changes nothing.
+ *
+ * Every line is also kept in square_sales, linked or not, for the best-sellers report. A new
+ * connection reads back BACKFILL_DAYS for it.
  */
 
 /** reads overlap by this much, for orders Square closes a little late */
 const OVERLAP_MS = 2 * 3_600_000;
+export const BACKFILL_DAYS = 90;
+const WINDOW_MS = 14 * 86_400_000;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export type SquareItem = {
@@ -78,7 +83,7 @@ async function lockConn(tx: Queryable, connectionId: string): Promise<Conn | und
       where c.id = $1 and c.provider = 'square' for update of c skip locked`, [connectionId])).rows[0];
 }
 
-export type StockSyncResult = { moves: number; orders: number } | { skipped: "busy" | "disconnected" | "needs_scopes" | "no_links" | "error"; message?: string };
+export type StockSyncResult = { moves: number; orders: number } | { skipped: "busy" | "disconnected" | "needs_scopes" | "error"; message?: string };
 
 async function failed(tx: Queryable, id: string, e: unknown): Promise<StockSyncResult> {
   const err = e instanceof SquareError ? e : new SquareError("UNREACHABLE", (e as Error).message, 0);
@@ -103,9 +108,10 @@ export async function refreshSquareCatalog(base: BaseDb, connectionId: string, a
     }
     for (const e of entries) {
       await tx.query(
-        `insert into stock_square_catalog (company_id, connection_id, object_id, kind, name, option_name, sku, upc, seen_at) values ($1,$2,$3,$4,$5,$6,$7,$8,now())
-         on conflict (connection_id, object_id) do update set kind = excluded.kind, name = excluded.name, option_name = excluded.option_name, sku = excluded.sku, upc = excluded.upc, seen_at = now()`,
-        [c.company_id, c.id, e.id, e.kind, e.name.slice(0, 200), e.option?.slice(0, 200) ?? null, e.sku?.slice(0, 100) ?? null, e.upc?.slice(0, 100) ?? null]);
+        `insert into stock_square_catalog (company_id, connection_id, object_id, kind, name, option_name, sku, upc, price_cents, seen_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+         on conflict (connection_id, object_id) do update set kind = excluded.kind, name = excluded.name, option_name = excluded.option_name, sku = excluded.sku, upc = excluded.upc,
+           price_cents = excluded.price_cents, seen_at = now()`,
+        [c.company_id, c.id, e.id, e.kind, e.name.slice(0, 200), e.option?.slice(0, 200) ?? null, e.sku?.slice(0, 100) ?? null, e.upc?.slice(0, 100) ?? null, e.priceCents ?? null]);
     }
     // gone from Square and never linked: off the list. A linked one stays, so its link isn't lost.
     await tx.query(`delete from stock_square_catalog k where k.connection_id = $1 and not k.object_id = any($2::text[])
@@ -143,7 +149,38 @@ export function orderMoves(o: SquareOrder, links: Map<string, { stockItemId: str
   return out.filter((m) => m.qty !== 0);
 }
 
-/** takes what sold off stock for one Square connection. Server only */
+export type SaleLine = { ref: string; objectId: string | null; kind: "item" | "addon"; name: string; option: string | null; qty: number; grossCents: number };
+type AnyLine = { uid?: string; catalog_object_id?: string; name?: string; variation_name?: string; quantity?: string; gross_sales_money?: { amount?: number | string }; gross_return_money?: { amount?: number | string } };
+type AnyMod = { uid?: string; catalog_object_id?: string; name?: string; quantity?: string; total_price_money?: { amount?: number | string } };
+const amt = (m?: { amount?: number | string }) => cents(m as { amount: number; currency: string } | undefined);
+
+/** an order's lines for the best-sellers report: items (less their add-ons) and add-ons, refunds negative */
+export function saleLines(o: SquareOrder): SaleLine[] {
+  const out: SaleLine[] = [];
+  const add = (sign: 1 | -1, ref: string, line: AnyLine, mods: AnyMod[]) => {
+    const n = Number(line.quantity ?? "1");
+    if (!Number.isFinite(n) || n === 0) return;
+    const gross = amt(line.gross_sales_money ?? line.gross_return_money);
+    const modCents = mods.reduce((t, m) => t + (amt(m.total_price_money) ?? 0), 0);
+    out.push({
+      ref, objectId: line.catalog_object_id ?? null, kind: "item", name: (line.name || "Item").slice(0, 200),
+      option: line.variation_name && line.variation_name !== "Regular" ? line.variation_name.slice(0, 200) : null,
+      qty: r3(sign * n), grossCents: sign * Math.max(0, gross == null ? 0 : gross - modCents),
+    });
+    for (const [j, m] of mods.entries()) {
+      const q = n * Number(m.quantity ?? "1");
+      if (!Number.isFinite(q) || q === 0) continue;
+      out.push({ ref: `${ref}:m${m.uid ?? j}`, objectId: m.catalog_object_id ?? null, kind: "addon", name: (m.name || "Add-on").slice(0, 200), option: null, qty: r3(sign * q), grossCents: sign * (amt(m.total_price_money) ?? 0) });
+    }
+  };
+  for (const [i, line] of (o.line_items ?? []).entries()) add(1, `square:${o.id}:${line.uid ?? i}`, line, line.modifiers ?? []);
+  for (const [k, ret] of (o.returns ?? []).entries()) {
+    for (const [i, line] of (ret.return_line_items ?? []).entries()) add(-1, `square:ret:${o.id}:${k}:${line.uid ?? i}`, line, line.return_modifiers ?? []);
+  }
+  return out;
+}
+
+/** reads Square's completed orders for one connection: keeps every line for the report and takes linked ones off stock. Server only */
 export async function syncSquareStock(base: BaseDb, connectionId: string, api: SquareStockApi = squareStock, now = new Date()): Promise<StockSyncResult> {
   return base.transaction(async (tx) => {
     const c = await lockConn(tx, connectionId);
@@ -152,22 +189,30 @@ export async function syncSquareStock(base: BaseDb, connectionId: string, api: S
     const rows = (await tx.query<{ object_id: string; stock_item_id: string; per_sale: string; since: string }>(
       `select l.object_id, l.stock_item_id, l.per_sale::text, to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as since
          from stock_square_links l join stock_items i on i.id = l.stock_item_id where l.connection_id = $1`, [c.id])).rows;
-    if (!rows.length) return { skipped: "no_links" as const };
     const links = new Map<string, { stockItemId: string; perSale: number; since: string }[]>();
     for (const r of rows) links.set(r.object_id, [...(links.get(r.object_id) ?? []), { stockItemId: r.stock_item_id, perSale: Number(r.per_sale), since: r.since }]);
-    const earliest = rows.map((r) => r.since).sort()[0];
-    const begin = new Date(Math.max(Date.parse(earliest), c.orders_synced_at ? Date.parse(c.orders_synced_at) - OVERLAP_MS : 0)).toISOString();
+    const from = c.orders_synced_at ? Date.parse(c.orders_synced_at) - OVERLAP_MS : now.getTime() - BACKFILL_DAYS * 86_400_000;
     const end = now.toISOString();
-    let orders: SquareOrder[];
+    const orders: SquareOrder[] = [];
     try {
       const token = await liveToken(tx, c.id, c.access_token_enc, api);
-      orders = await api.orders(token, (await api.locations(token)).map((l) => l.id), begin, end);
+      const locations = (await api.locations(token)).map((l) => l.id);
+      // a couple of weeks a search, so a first read of months doesn't ask Square for everything at once
+      for (let t = from; t < now.getTime(); t += WINDOW_MS) {
+        orders.push(...(await api.orders(token, locations, new Date(t).toISOString(), new Date(Math.min(t + WINDOW_MS, now.getTime())).toISOString())));
+      }
     } catch (e) {
       return failed(tx, c.id, e);
     }
     let moves = 0;
     for (const o of orders) {
       const loc = (c.location_map ?? {})[o.location_id ?? ""] ?? null;
+      for (const l of saleLines(o)) {
+        await tx.query(
+          `insert into square_sales (company_id, connection_id, ref, order_id, location_id, square_location_id, closed_at, object_id, kind, name, option_name, qty, gross_cents)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) on conflict (company_id, ref) do nothing`,
+          [c.company_id, c.id, l.ref.slice(0, 200), o.id, loc, o.location_id ?? null, o.closed_at ?? end, l.objectId, l.kind, l.name, l.option, l.qty, l.grossCents]);
+      }
       for (const m of orderMoves(o, links)) {
         const r = await tx.query(
           `insert into stock_moves (company_id, stock_item_id, location_id, qty, kind, source, external_ref, note, occurred_at)
@@ -184,8 +229,8 @@ export async function syncSquareStock(base: BaseDb, connectionId: string, api: S
 /** every company's Square stock, for the daily job and when Stock is opened */
 export async function syncAllSquareStock(base: BaseDb, opts: { companyId?: string; staleMs?: number; now?: Date; api?: SquareStockApi } = {}): Promise<{ moves: number; failures: number }> {
   const conns = (await base.query<{ id: string }>(
-    `select distinct c.id from bank_connections c join stock_square_links l on l.connection_id = c.id
-      where c.provider = 'square' and c.status <> 'disconnected' and ($1::uuid is null or c.company_id = $1::uuid)
+    `select c.id from bank_connections c
+      where c.provider = 'square' and c.status <> 'disconnected' and c.orders_error is distinct from 'scopes' and ($1::uuid is null or c.company_id = $1::uuid)
         and ($2::bigint is null or c.orders_synced_at is null or c.orders_synced_at < now() - make_interval(secs => $2::bigint / 1000.0))`,
     [opts.companyId ?? null, opts.staleMs ?? null])).rows;
   let moves = 0, failures = 0;

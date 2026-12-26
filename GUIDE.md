@@ -418,6 +418,39 @@ Square sales come off when Stock is opened, with **Take off sales now**, and eve
 daily job, at the shop each Square location is set to in **Settings → Locations**. Refunds that
 name the item put it back. Counting now and then keeps the numbers honest (spills, free samples).
 
+**5. Shopping list.** **Stock → Shopping list** lists what's at or under its running-low level,
+grouped by where you buy it, with how many gets it back to **Buy enough to have**. Set both, and
+**Where you buy it**, on each item. Pick a shop to see only its stock. **Share list** sends it as a
+text; back from the store, tick what you got and **Add ticked to stock**.
+
+**6. Moving stock between shops.** With two or more locations, **Scan** has a **Move** mode: pick
+From and To, then scan each case as it goes. On an item's page, **Change the count → Move** does
+the same by hand. Both shops' counts change at once, and **Undo** takes back both.
+
+**7. Profit per item.** **Stock → Profit per item** shows each Square item's price, what the stock
+it uses costs, and what's left. Type what one of each stock item costs at the bottom of the page (a
+$48 case of 24 cans is $2.00 a can). It's before card fees, cups, wages and rent.
+
+**8. Reports.** In **Reports**:
+- **Best sellers**: what sells most from Square, by shop, with your busiest days and hours. The first
+  read brings in the last 90 days of Square sales.
+- **This year against last**: sales income month by month and by shop against last year, from your
+  books. For the month under way it compares with the same days last year.
+
+**9. Your website's menu.** **Stock → Website menu** lets your own website show each flavor as
+available or **Sold out**, straight from Stock. Only the names you choose and available/sold out are
+shared, never counts.
+1. **Turn on the website menu**, pick which shop's stock it follows, tick what goes on the website,
+   and give each a name and section (Ice cream, Loaded teas).
+2. Copy the code and paste it into your website once:
+   - **cPanel**: File Manager → public_html → your menu page → Edit. Paste code A where the list
+     goes, or add `data-levelstone-item="Vanilla"` to each line of your own menu (code B), and paste
+     the `<script>` line just before `</body>`.
+   - **WordPress**: a *Custom HTML* block. **GoDaddy Website Builder**: an *HTML* section.
+3. The website checks every two minutes. **Pause** stops it; **Make a new link** replaces the code.
+
+An item is sold out when Stock says none are left (scans, counts and Square sales all count).
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

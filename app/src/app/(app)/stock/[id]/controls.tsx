@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ScanLine, Trash2 } from "lucide-react";
 import { BarcodeScanner } from "@/components/app/barcode-scanner";
 import { Banner, Button, Dialog, DialogContent, Field, Input, Select, useToast } from "@/components/ui";
-import { addBarcodeAction, makeCodeAction, moveAction, removeBarcodeAction, setActiveAction } from "../actions";
+import { addBarcodeAction, makeCodeAction, moveAction, removeBarcodeAction, setActiveAction, transferAction } from "../actions";
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
@@ -72,12 +72,15 @@ const KINDS = [
   { key: "received", label: "Add: more came in, or was made" },
   { key: "used", label: "Take out: opened or used" },
   { key: "waste", label: "Throw out: spoiled or broken" },
+  { key: "moved", label: "Move: took some to another shop" },
 ] as const;
 
 export function AdjustStock({ itemId, unit, locations }: { itemId: string; unit: string; locations: { id: string; name: string }[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [f, setF] = React.useState<{ kind: (typeof KINDS)[number]["key"]; qty: string; location: string; note: string }>({ kind: "count", qty: "", location: locations[0]?.id ?? "", note: "" });
+  const [f, setF] = React.useState<{ kind: (typeof KINDS)[number]["key"]; qty: string; location: string; to: string; note: string }>({ kind: "count", qty: "", location: locations[0]?.id ?? "", to: locations[1]?.id ?? "", note: "" });
+  const kinds = KINDS.filter((k) => k.key !== "moved" || locations.length > 1);
+  const moving = f.kind === "moved";
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   return (
@@ -85,7 +88,17 @@ export function AdjustStock({ itemId, unit, locations }: { itemId: string; unit:
       e.preventDefault();
       if (f.qty.trim() === "") return setError("Enter how many");
       setBusy(true);
-      const r = await moveAction({ itemId, kind: f.kind, qty: f.qty, locationId: f.location || null, note: f.note });
+      if (moving) {
+        const t = await transferAction({ itemId, fromId: f.location, toId: f.to, qty: f.qty, note: f.note });
+        setBusy(false);
+        if (!t.ok) return setError(t.message);
+        const name = (id: string) => locations.find((l) => l.id === id)?.name;
+        toast({ tone: "success", title: `Moved. ${name(f.location)} has ${fmt(t.data!.onHandFrom)}, ${name(f.to)} has ${fmt(t.data!.onHandTo)}` });
+        setError(null);
+        setF({ ...f, qty: "", note: "" });
+        return router.refresh();
+      }
+      const r = await moveAction({ itemId, kind: f.kind as Exclude<typeof f.kind, "moved">, qty: f.qty, locationId: f.location || null, note: f.note });
       setBusy(false);
       if (!r.ok) return setError(r.message);
       setError(null);
@@ -94,9 +107,10 @@ export function AdjustStock({ itemId, unit, locations }: { itemId: string; unit:
       router.refresh();
     }}>
       {error && <div className="sm:col-span-2 lg:col-span-4"><Banner tone="danger" title={error} /></div>}
-      <Field label="What happened"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as typeof f.kind })}>{KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</Select></Field>
+      <Field label="What happened"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as typeof f.kind })}>{kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</Select></Field>
       <Field label={`How many${unit === "each" ? "" : ` ${unit}`}${f.kind === "count" ? " there are" : ""}`}><Input inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} className="num" /></Field>
-      {locations.length > 0 && <Field label="At"><Select value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
+      {locations.length > 0 && <Field label={moving ? "From" : "At"}><Select value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
+      {moving && <Field label="To"><Select value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
       <Field label="Note (optional)"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} /></Field>
       <Button type="submit" loading={busy} className="sm:col-span-2 lg:col-span-1 lg:justify-self-start">Save</Button>
     </form>

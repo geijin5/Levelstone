@@ -6,12 +6,12 @@ import { BarcodeScanner } from "@/components/app/barcode-scanner";
 import { Banner, Button, Dialog, DialogContent, Field, Input, Select } from "@/components/ui";
 import { createItemAction, updateItemAction } from "./actions";
 
-export type ItemValues = { name: string; unit: string; madeHere: boolean; reorderAt: string; shelfDays: string };
+export type ItemValues = { name: string; unit: string; madeHere: boolean; reorderAt: string; shelfDays: string; buyFrom: string; orderUpTo: string; unitCost: string };
 
 /** a new stock item, or changes to one */
-export function ItemForm({ id, initial, code, locations }: { id?: string; initial?: ItemValues; code?: string; locations: { id: string; name: string }[] }) {
+export function ItemForm({ id, initial, code, locations, places = [] }: { id?: string; initial?: ItemValues; code?: string; locations: { id: string; name: string }[]; places?: string[] }) {
   const router = useRouter();
-  const [v, setV] = React.useState<ItemValues>(initial ?? { name: "", unit: "each", madeHere: !code, reorderAt: "", shelfDays: "" });
+  const [v, setV] = React.useState<ItemValues>(initial ?? { name: "", unit: "each", madeHere: !code, reorderAt: "", shelfDays: "", buyFrom: "", orderUpTo: "", unitCost: "" });
   const [barcode, setBarcode] = React.useState(code ?? "");
   const [start, setStart] = React.useState({ qty: "", location: locations[0]?.id ?? "" });
   const [scan, setScan] = React.useState(false);
@@ -54,6 +54,17 @@ export function ItemForm({ id, initial, code, locations }: { id?: string; initia
         <Field label="Counted in" help="tub, can, box, bottle, jug"><Input value={v.unit} onChange={(e) => set({ unit: e.target.value })} maxLength={30} /></Field>
         <Field label="Running low at (optional)" error={fe("reorderAt")}><Input inputMode="decimal" value={v.reorderAt} onChange={(e) => set({ reorderAt: e.target.value })} className="num" /></Field>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Buy enough to have (optional)" error={fe("orderUpTo")} help="The shopping list asks for enough to get back to this">
+          <Input inputMode="decimal" value={v.orderUpTo} onChange={(e) => set({ orderUpTo: e.target.value })} className="num" />
+        </Field>
+        <Field label="Where you buy it (optional)" help="Sam’s Club, Costco, a supplier: groups the shopping list">
+          <Input value={v.buyFrom} onChange={(e) => set({ buyFrom: e.target.value })} maxLength={60} list="buy-from-places" />
+        </Field>
+      </div>
+      <Field label={`Cost per ${v.unit.trim() || "unit"} (optional)`} error={fe("unitCost")} help={v.madeHere ? "What it costs you to make one, for profit per item" : "What one costs you, for profit per item"}>
+        <Input inputMode="decimal" value={v.unitCost} onChange={(e) => set({ unitCost: e.target.value })} className="num max-w-40" placeholder="$0.00" />
+      </Field>
       {v.madeHere && (
         <Field label="Keeps for, in days (optional)" error={fe("shelfDays")} help="Printed on the label as a use-by date">
           <Input inputMode="numeric" value={v.shelfDays} onChange={(e) => set({ shelfDays: e.target.value })} className="num max-w-40" />
@@ -67,6 +78,7 @@ export function ItemForm({ id, initial, code, locations }: { id?: string; initia
           )}
         </div>
       )}
+      <datalist id="buy-from-places">{places.map((p) => <option key={p} value={p} />)}</datalist>
       <div className="flex gap-2"><Button type="submit" loading={busy}>{id ? "Save" : "Add item"}</Button><Button type="button" variant="secondary" onClick={() => router.back()}>Cancel</Button></div>
       <Dialog open={scan} onOpenChange={setScan}>
         <DialogContent title="Scan the package’s barcode">

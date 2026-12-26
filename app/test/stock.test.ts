@@ -80,9 +80,9 @@ const fakeMoney = (): SquareApi => ({
 describe("Square sales take stock off", () => {
   let conn: string, cones: string, scoop: string, redBull: string;
   const catalog: SquareCatalogEntry[] = [
-    { id: "V-CONE", kind: "variation", name: "Ice cream cone", option: "Single", sku: null, upc: null },
-    { id: "V-CAN", kind: "variation", name: "Red Bull", option: null, sku: "611269991000", upc: null },
-    { id: "MOD-RB", kind: "modifier", name: "Add Red Bull", option: "Loaded tea extras", sku: null, upc: null },
+    { id: "V-CONE", kind: "variation", name: "Ice cream cone", option: "Single", sku: null, upc: null, priceCents: null },
+    { id: "V-CAN", kind: "variation", name: "Red Bull", option: null, sku: "611269991000", upc: null, priceCents: 350 },
+    { id: "MOD-RB", kind: "modifier", name: "Add Red Bull", option: "Loaded tea extras", sku: null, upc: null, priceCents: null },
   ];
   let orders: SquareOrder[] = [];
   let fail: Error | null = null;
@@ -90,7 +90,7 @@ describe("Square sales take stock off", () => {
     async refresh() { return { access: "tok", refresh: "r", expiresAt: "2099-01-01T00:00:00Z" }; },
     async locations() { return [{ id: "SQ-WALNUT", name: "Walnut" }]; },
     async catalog() { if (fail) throw fail; return catalog; },
-    async orders() { if (fail) throw fail; return orders; },
+    async orders(_t, _l, begin, end) { if (fail) throw fail; return orders.filter((o) => (o.closed_at ?? "") >= begin && (o.closed_at ?? "") < end); },
   };
   const later = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
 
@@ -121,12 +121,12 @@ describe("Square sales take stock off", () => {
       ] },
       { id: "O2", location_id: "SQ-WALNUT", closed_at: later(2), returns: [{ return_line_items: [{ uid: "r", catalog_object_id: "V-CONE", name: "Ice cream cone", quantity: "1" }] }] },
     ];
-    expect(await syncSquareStock(base, conn, api, new Date(later(5)))).toEqual({ moves: 5, orders: 3 });
+    expect(await syncSquareStock(base, conn, api, new Date(later(5)))).toEqual({ moves: 5, orders: 2 });
     expect((await total(cones)).on_hand).toBe(before.cones - 3);
     expect((await total(scoop)).on_hand).toBeCloseTo(before.scoop - 0.15, 3);
     expect((await total(redBull)).on_hand).toBe(before.rb - 2);
     expect((await total(cones)).by_location).toEqual([{ location_id: walnut, qty: before.cones - 3 }]);
-    expect(await syncSquareStock(base, conn, api, new Date(later(6)))).toEqual({ moves: 0, orders: 3 });
+    expect(await syncSquareStock(base, conn, api, new Date(later(6)))).toEqual({ moves: 0, orders: 2 });
     expect((await stockHistory(db, co, redBull))[0]).toMatchObject({ kind: "sold", source: "square", note: "Square sale: Loaded tea · Add Red Bull" });
     await expect(undoMove(db, co, (await stockHistory(db, co, redBull))[0].id)).rejects.toThrow(/can’t be undone/);
   });

@@ -5,10 +5,11 @@ import { actionContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
 import { toResult, type ActionResult } from "@/lib/actions/result";
 import {
-  addBarcode, createStockItem, lookupCode, makeLabelCode, recordMove, removeBarcode, setStockItemActive, undoMove, updateStockItem,
-  type barcodeInput, type itemInput, type moveInput, type Scanned,
+  addBarcode, createStockItem, lookupCode, makeLabelCode, receiveMany, recordMove, recordTransfer, removeBarcode, setStockItemActive, setUnitCost, undoMove, updateStockItem,
+  type barcodeInput, type itemInput, type moveInput, type receiveInput, type Scanned, type transferInput,
 } from "@/lib/services/stock";
 import { refreshSquareCatalog, setSquareLinks, syncAllSquareStock, syncSquareStock, type linksInput } from "@/lib/services/stock-square";
+import { newMenuLink, saveMenu, setMenuItem, type menuInput, type menuItemInput } from "@/lib/services/stock-menu";
 
 const done = (id?: string) => { revalidatePath("/stock"); if (id) revalidatePath(`/stock/${id}`); };
 const run = async <T,>(fn: () => Promise<T>, after?: () => void): Promise<ActionResult<T>> => {
@@ -40,6 +41,15 @@ export async function lookupAction(code: string, locationId: string | null): Pro
 }
 export async function moveAction(input: z.input<typeof moveInput>): Promise<ActionResult<{ id: string | null; onHand: number }>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); return recordMove(db, companyId, input); }, () => done(input.itemId));
+}
+export async function transferAction(input: z.input<typeof transferInput>): Promise<ActionResult<{ id: string; onHandFrom: number; onHandTo: number }>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); return recordTransfer(db, companyId, input); }, () => done(input.itemId));
+}
+export async function receiveAction(input: z.input<typeof receiveInput>): Promise<ActionResult<number>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); return receiveMany(db, companyId, input); }, () => { done(); revalidatePath("/stock/shopping"); });
+}
+export async function setCostAction(id: string, dollars: string): Promise<ActionResult<number | null>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); return setUnitCost(db, companyId, id, dollars); }, () => { done(id); revalidatePath("/stock/profit"); });
 }
 export async function undoAction(moveId: string, itemId: string): Promise<ActionResult<undefined>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); await undoMove(db, companyId, moveId); return undefined; }, () => done(itemId));
@@ -77,4 +87,14 @@ export async function refreshCatalogAction(connectionId: string): Promise<Action
 }
 export async function setLinksAction(input: z.input<typeof linksInput>): Promise<ActionResult<undefined>> {
   return run(async () => { const { db, companyId } = await ownConnection(input.connectionId); await setSquareLinks(db, companyId, input); return undefined; }, () => revalidatePath("/stock/square"));
+}
+
+export async function saveMenuAction(input: z.input<typeof menuInput>): Promise<ActionResult<string>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); return saveMenu(db, companyId, input); }, () => revalidatePath("/stock/menu"));
+}
+export async function newMenuLinkAction(): Promise<ActionResult<string>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); return newMenuLink(db, companyId); }, () => revalidatePath("/stock/menu"));
+}
+export async function setMenuItemAction(id: string, input: z.input<typeof menuItemInput>): Promise<ActionResult<undefined>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); await setMenuItem(db, companyId, id, input); return undefined; }, () => revalidatePath("/stock/menu"));
 }

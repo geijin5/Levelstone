@@ -50,8 +50,11 @@ export type SquarePayoutEntry = {
 };
 
 /** an item variation or add-on (modifier) from Square's catalog */
-export type SquareCatalogEntry = { id: string; kind: "variation" | "modifier"; name: string; option: string | null; sku: string | null; upc: string | null };
-type OrderLine = { uid?: string; catalog_object_id?: string; name?: string; variation_name?: string; quantity?: string; modifiers?: { uid?: string; catalog_object_id?: string; name?: string; quantity?: string }[] };
+export type SquareCatalogEntry = { id: string; kind: "variation" | "modifier"; name: string; option: string | null; sku: string | null; upc: string | null; priceCents: number | null };
+type OrderLine = {
+  uid?: string; catalog_object_id?: string; name?: string; variation_name?: string; quantity?: string; gross_sales_money?: Money; gross_return_money?: Money;
+  modifiers?: { uid?: string; catalog_object_id?: string; name?: string; quantity?: string; total_price_money?: Money }[];
+};
 export type SquareOrder = {
   id: string; location_id?: string; closed_at?: string; state?: string;
   line_items?: OrderLine[];
@@ -121,9 +124,12 @@ const tokens = (r: { access_token: string; refresh_token?: string; expires_at?: 
 
 type CatalogObject = {
   id: string; type: string; is_deleted?: boolean;
-  item_data?: { name?: string; variations?: { id: string; is_deleted?: boolean; item_variation_data?: { name?: string; sku?: string; upc?: string } }[] };
-  modifier_list_data?: { name?: string; modifiers?: { id: string; is_deleted?: boolean; modifier_data?: { name?: string } }[] };
+  item_data?: { name?: string; variations?: { id: string; is_deleted?: boolean; item_variation_data?: { name?: string; sku?: string; upc?: string; price_money?: Money } }[] };
+  modifier_list_data?: { name?: string; modifiers?: { id: string; is_deleted?: boolean; modifier_data?: { name?: string; price_money?: Money } }[] };
 };
+
+/** whole cents from Square money, or null */
+export const cents = (m?: Money): number | null => (m?.amount == null || !Number.isFinite(Number(m.amount)) ? null : Math.round(Number(m.amount)));
 
 export const squareStock: SquareStockApi = {
   refresh: (t) => square.refresh(t),
@@ -136,11 +142,11 @@ export const squareStock: SquareStockApi = {
         const vs = (o.item_data?.variations ?? []).filter((v) => !v.is_deleted);
         for (const v of vs) {
           const d = v.item_variation_data ?? {};
-          out.push({ id: v.id, kind: "variation", name: o.item_data?.name || "Item", option: vs.length > 1 || (d.name && d.name !== "Regular") ? d.name || null : null, sku: d.sku || null, upc: d.upc || null });
+          out.push({ id: v.id, kind: "variation", name: o.item_data?.name || "Item", option: vs.length > 1 || (d.name && d.name !== "Regular") ? d.name || null : null, sku: d.sku || null, upc: d.upc || null, priceCents: cents(d.price_money) });
         }
       } else if (o.type === "MODIFIER_LIST") {
         for (const m of o.modifier_list_data?.modifiers ?? []) {
-          if (!m.is_deleted) out.push({ id: m.id, kind: "modifier", name: m.modifier_data?.name || "Add-on", option: o.modifier_list_data?.name || null, sku: null, upc: null });
+          if (!m.is_deleted) out.push({ id: m.id, kind: "modifier", name: m.modifier_data?.name || "Add-on", option: o.modifier_list_data?.name || null, sku: null, upc: null, priceCents: cents(m.modifier_data?.price_money) });
         }
       }
     }

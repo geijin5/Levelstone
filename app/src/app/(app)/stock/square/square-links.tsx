@@ -11,7 +11,6 @@ const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 
 const SKIPPED: Record<string, string> = {
   needs_scopes: "Square needs you to sign in again first",
   busy: "Square is being read already. Try again in a minute",
-  no_links: "Link an item first",
   disconnected: "Square is disconnected",
   error: "Couldn’t reach Square. Try again in a minute",
 };

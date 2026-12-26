@@ -90,6 +90,11 @@ export const SCREENS: Screen[] = [
   { id: "S77", title: "New stock item", path: "/stock/new", purpose: "Add something you keep", milestone: "M8", built: true },
   { id: "S78", title: "Print labels", path: "/stock/labels", purpose: "Barcode labels for a Nelko printer", milestone: "M8", built: true },
   { id: "S79", title: "Square sales and stock", path: "/stock/square", purpose: "What each Square item uses up", milestone: "M8", built: true },
+  { id: "S80", title: "Shopping list", path: "/stock/shopping", purpose: "What to buy, grouped by where it's bought", milestone: "M8", built: true },
+  { id: "S81", title: "Profit per item", path: "/stock/profit", purpose: "What each Square item earns after what it uses up", milestone: "M8", built: true },
+  { id: "S82", title: "Best sellers", path: "/reports/best-sellers", purpose: "What sells most, at which shop and when", milestone: "M8", built: true },
+  { id: "S83", title: "This year against last", path: "/reports/seasonal", purpose: "Sales month by month against last year", milestone: "M8", built: true },
+  { id: "S84", title: "Website menu", path: "/stock/menu", purpose: "Show on the shop's own website what's in stock", milestone: "M8", built: true },
   { id: "S57", title: "Customize profit and loss", path: "/reports/[key]/customize", purpose: "Choose what the profit and loss shows", milestone: "M8", built: true },
 ];
 

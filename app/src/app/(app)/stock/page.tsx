@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Boxes, Printer, ScanLine } from "lucide-react";
+import { Boxes, CircleDollarSign, Globe, Printer, ScanLine, ShoppingCart, TrendingUp } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { listLocations } from "@/lib/services/locations";
@@ -35,7 +35,7 @@ async function StockList({ searchParams }: { searchParams: SP }) {
     <div className="flex flex-col gap-4">
       {linked && <SyncOnOpen />}
       {needsSignIn && <Banner tone="warning" title="Square needs you to sign in again for item sales">Stock can’t take sales off until you do. <Link href="/stock/square" className="font-semibold underline underline-offset-2">Open Square sales</Link></Banner>}
-      {low.length > 0 && <Banner tone="warning" title={low.length === 1 ? `${low[0].name} is running low` : `${low.length} items are running low`}>{low.map((r) => r.name).join(", ")}</Banner>}
+      {low.length > 0 && <Banner tone="warning" title={low.length === 1 ? `${low[0].name} is running low` : `${low.length} items are running low`}>{low.map((r) => r.name).join(", ")}. <Link href="/stock/shopping" className="font-semibold underline underline-offset-2">Open the shopping list</Link></Banner>}
       {!linked && square.connections.length > 0 && canWrite && (
         <Banner tone="info" title="Let Square sales take stock off">Link your Square items to what they use up, and every sale counts down here. <Link href="/stock/square" className="font-semibold underline underline-offset-2">Link Square items</Link></Banner>
       )}
@@ -84,7 +84,15 @@ export default function StockPage({ searchParams }: { searchParams: SP }) {
           <Link href="/stock/scan" className={buttonStyles()}><ScanLine aria-hidden className="size-4" />Scan</Link>
         </>}
       />
-      <PageBody><Suspense fallback={<TableSkeleton />}><StockList searchParams={searchParams} /></Suspense></PageBody>
+      <PageBody className="flex flex-col gap-4">
+        <nav aria-label="More for stock" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <Link href="/stock/shopping" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><ShoppingCart aria-hidden className="size-4" />Shopping list</Link>
+          <Link href="/stock/profit" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><CircleDollarSign aria-hidden className="size-4" />Profit per item</Link>
+          <Link href="/reports/best-sellers" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><TrendingUp aria-hidden className="size-4" />Best sellers</Link>
+          <Link href="/stock/menu" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><Globe aria-hidden className="size-4" />Website menu</Link>
+        </nav>
+        <Suspense fallback={<TableSkeleton />}><StockList searchParams={searchParams} /></Suspense>
+      </PageBody>
     </>
   );
 }

@@ -6,7 +6,7 @@ import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/util/periods";
 import { listLocations } from "@/lib/services/locations";
-import { listStock, stockHistory } from "@/lib/services/stock";
+import { buyFromPlaces, listStock, stockHistory } from "@/lib/services/stock";
 import { Banner, Card, Table, TBody, Td, Th, THead, Tr, buttonStyles, cn } from "@/components/ui";
 import { Missing } from "@/components/app/missing";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
@@ -16,7 +16,8 @@ import { AdjustStock, Barcodes, ItemActive } from "./controls";
 export const metadata: Metadata = { title: "Stock item" };
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; edit?: string }> };
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
-const KIND: Record<string, string> = { received: "Added", used: "Taken out", sold: "Sold", returned: "Refunded", count: "Count", waste: "Thrown out" };
+const KIND: Record<string, string> = { received: "Added", used: "Taken out", sold: "Sold", returned: "Refunded", count: "Count", waste: "Thrown out", moved: "Moved" };
+const money = (c: number) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: c % 1 ? 3 : 2 });
 
 async function Detail({ params, searchParams }: Props) {
   const [{ db, company }, { id }, sp] = await Promise.all([appContext(), params, searchParams]);
@@ -32,7 +33,10 @@ async function Detail({ params, searchParams }: Props) {
     return (
       <>
         <PageHeader title={`Change ${item.name}`} />
-        <PageBody><ItemForm id={id} locations={locs} initial={{ name: item.name, unit: item.unit, madeHere: item.made_here, reorderAt: item.reorder_at?.toString() ?? "", shelfDays: item.shelf_days?.toString() ?? "" }} /></PageBody>
+        <PageBody><ItemForm id={id} locations={locs} places={await buyFromPlaces(db, company.id)} initial={{
+          name: item.name, unit: item.unit, madeHere: item.made_here, reorderAt: item.reorder_at?.toString() ?? "", shelfDays: item.shelf_days?.toString() ?? "",
+          buyFrom: item.buy_from ?? "", orderUpTo: item.order_up_to?.toString() ?? "", unitCost: item.unit_cost_cents != null ? (item.unit_cost_cents / 100).toString() : "",
+        }} /></PageBody>
       </>
     );
   }
@@ -55,6 +59,9 @@ async function Detail({ params, searchParams }: Props) {
             <p className={cn("num text-xl font-bold", item.on_hand <= 0 && "text-danger")}>{fmt(item.on_hand)} <span className="text-sm font-normal text-muted">{item.unit}</span></p>
             {item.low && <p className="mt-1 text-sm font-semibold text-warning">Running low (at or under {fmt(item.reorder_at!)})</p>}
             {locations.length > 0 && item.by_location.length > 0 && <ul className="mt-2 text-sm text-muted">{item.by_location.map((b) => <li key={b.location_id ?? "none"}>{where(b.location_id)}: {fmt(b.qty)}</li>)}</ul>}
+            {(item.unit_cost_cents != null || item.buy_from) && (
+              <p className="mt-2 text-sm text-muted">{[item.unit_cost_cents != null && `${money(item.unit_cost_cents)} per ${item.unit}`, item.buy_from && `from ${item.buy_from}`].filter(Boolean).join(" · ")}</p>
+            )}
           </Card>
           <Card title="Barcodes" className="sm:col-span-2"><Barcodes itemId={id} madeHere={item.made_here} codes={item.codes} canWrite={canWrite} /></Card>
         </div>
@@ -70,7 +77,7 @@ async function Detail({ params, searchParams }: Props) {
                   {history.map((h) => (
                     <Tr key={h.id}>
                       <Td className="num whitespace-nowrap text-sm"><LocalTime iso={h.occurred_at} tz={company.timezone} /></Td>
-                      <Td>{KIND[h.kind] ?? h.kind}<span className="block text-xs text-muted">{h.source === "square" ? "Square" : h.source === "scan" ? "Scanned" : "Typed"}</span></Td>
+                      <Td>{h.kind === "moved" ? (h.qty < 0 ? `Moved to ${h.other_location ?? "another shop"}` : `Moved from ${h.other_location ?? "another shop"}`) : KIND[h.kind] ?? h.kind}<span className="block text-xs text-muted">{h.source === "square" ? "Square" : h.source === "scan" ? "Scanned" : "Typed"}</span></Td>
                       <Td numeric className={h.qty < 0 ? "text-danger" : "text-success"}>{h.qty > 0 ? "+" : ""}{fmt(h.qty)}</Td>
                       {locations.length > 0 && <Td className="hidden sm:table-cell">{h.location ?? "—"}</Td>}
                       <Td className="hidden max-w-80 truncate text-sm text-muted md:table-cell" title={h.note ?? undefined}>{h.note}</Td>

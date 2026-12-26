@@ -42,7 +42,7 @@ export async function homeTodos(db: Queryable, companyId: string, today: string,
   if (review.rows[0].n) todos.push({ key: "bank", tone: "info", text: `${n(review.rows[0].n, "bank line")} to review`, href: "/banking" });
   if (inbox) todos.push({ key: "inbox", tone: "info", text: `${n(inbox, "emailed bill or receipt", "emailed bills and receipts")} to add`, href: "/expenses/inbox" });
   if (low.length) todos.push({ key: "low", tone: "warning", text: low.length === 1 ? `${low[0].name} is running low` : `${low.length} products are running low`, href: opts.canWrite ? "/expenses/purchase-orders/new?low=1" : "/sales/products" });
-  if (shopLow.length) todos.push({ key: "stock", tone: "warning", text: shopLow.length === 1 ? `${shopLow[0].name} is running low` : `${shopLow.length} stock items are running low`, href: "/stock" });
+  if (shopLow.length) todos.push({ key: "stock", tone: "warning", text: shopLow.length === 1 ? `${shopLow[0].name} is running low` : `${shopLow.length} stock items are running low`, href: "/stock/shopping" });
   const closed = closing.rows[0]?.closing_date;
   // brand-new books have no month to close yet
   if (closing.rows[0]?.used && (!closed || closed < lastMonthEnd)) {

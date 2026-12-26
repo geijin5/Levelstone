@@ -6,6 +6,8 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
     { key: "balance-sheet", title: "Balance sheet", about: "What you own and owe on a date", built: true },
     { key: "cash-flow", title: "Cash flow", about: "Where cash came from and went" },
     { key: "cash-flow-forecast", title: "Cash-flow forecast", about: "Your bank balance over the next 30, 60 or 90 days, from what’s due in and out", built: true },
+    { key: "seasonal", title: "This year against last", about: "Sales month by month and by shop, against the same time last year", built: true },
+    { key: "best-sellers", title: "Best sellers", about: "What sells most from Square, at each shop, and your busiest days and hours", built: true },
   ] },
   { group: "Who owes whom", items: [
     { key: "ar-aging", title: "Money owed to you, by age", about: "Unpaid invoices grouped by how late they are", built: true },

@@ -6,13 +6,14 @@ import { BarcodeScanner } from "@/components/app/barcode-scanner";
 import { useStored } from "@/components/app/use-stored";
 import { Banner, Button, Checkbox, Combobox, Field, Input, Select, buttonStyles, cn, type ComboOption } from "@/components/ui";
 import type { Scanned } from "@/lib/services/stock";
-import { addBarcodeAction, lookupAction, moveAction, undoAction } from "../actions";
+import { addBarcodeAction, lookupAction, moveAction, transferAction, undoAction } from "../actions";
 
-type Mode = "received" | "used" | "count";
+type Mode = "received" | "used" | "count" | "moved";
 const MODES: { key: Mode; label: string; verb: string }[] = [
   { key: "received", label: "Add stock", verb: "Added" },
   { key: "used", label: "Take out", verb: "Took out" },
   { key: "count", label: "Count", verb: "Counted" },
+  { key: "moved", label: "Move", verb: "Moved" },
 ];
 type Done = { key: number; moveId: string | null; itemId: string; text: string; undone?: boolean };
 const LOC_KEY = "levelstone_stock_location";
@@ -38,8 +39,22 @@ export function ScanStation({ locations, items }: { locations: { id: string; nam
   const location = locations.some((l) => l.id === stored) ? stored : locations[0]?.id ?? "";
   const loc = location || null;
   const locName = locations.find((l) => l.id === location)?.name;
+  const [toPick, setTo] = React.useState("");
+  const others = locations.filter((l) => l.id !== location);
+  const to = others.some((l) => l.id === toPick) ? toPick : others[0]?.id ?? "";
+  const toName = locations.find((l) => l.id === to)?.name;
+  const modes = MODES.filter((m) => m.key !== "moved" || locations.length > 1);
 
   async function save(s: Scanned, qty: number) {
+    if (mode === "moved") {
+      setBusy(true);
+      const t = await transferAction({ itemId: s.itemId, fromId: location, toId: to, qty, source: "scan" });
+      setBusy(false);
+      if (!t.ok) return setError(t.message);
+      const text = `Moved ${fmt(qty)} ${s.unit} of ${s.name} from ${locName} to ${toName}. ${locName} has ${fmt(t.data!.onHandFrom)}, ${toName} has ${fmt(t.data!.onHandTo)}`;
+      setDone((d) => [{ key: ++seq.current, moveId: t.data!.id, itemId: s.itemId, text }, ...d].slice(0, 25));
+      return setFound(null);
+    }
     setBusy(true);
     const r = await moveAction({ itemId: s.itemId, kind: mode, qty, locationId: loc, source: "scan" });
     setBusy(false);
@@ -85,17 +100,24 @@ export function ScanStation({ locations, items }: { locations: { id: string; nam
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-      <div role="radiogroup" aria-label="What scanning does" className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1">
-        {MODES.map((m) => (
+      <div role="radiogroup" aria-label="What scanning does" className={cn("grid gap-1 rounded-lg bg-surface p-1", modes.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
+        {modes.map((m) => (
           <button key={m.key} type="button" role="radio" aria-checked={mode === m.key} onClick={() => { setMode(m.key); setFound(null); }}
             className={cn("h-11 rounded-md text-sm font-semibold", mode === m.key ? "bg-bg text-accent shadow-card" : "text-muted")}>{m.label}</button>
         ))}
       </div>
       <div className="flex flex-wrap items-end gap-4">
         {locations.length > 0 && (
-          <Field label="At" className="min-w-40 flex-1">
+          <Field label={mode === "moved" ? "From" : "At"} className="min-w-40 flex-1">
             <Select value={location} onChange={(e) => setLocation(e.target.value)}>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </Select>
+          </Field>
+        )}
+        {mode === "moved" && (
+          <Field label="To" className="min-w-40 flex-1">
+            <Select value={to} onChange={(e) => setTo(e.target.value)}>
+              {others.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </Select>
           </Field>
         )}
@@ -128,7 +150,7 @@ export function ScanStation({ locations, items }: { locations: { id: string; nam
             </Field>
             <div className="flex gap-2">
               <Button className="h-12 flex-1 text-base" loading={busy} onClick={() => { const q = Number(found.qty); if (!Number.isFinite(q) || q < 0 || (mode !== "count" && q === 0)) return setError("Enter how many"); void save(found, q); }}>
-                {mode === "count" ? "Save count" : mode === "received" ? "Add" : "Take out"}
+                {mode === "count" ? "Save count" : mode === "received" ? "Add" : mode === "moved" ? `Move to ${toName}` : "Take out"}
               </Button>
               <Button variant="secondary" className="h-12" onClick={() => setFound(null)}>Cancel</Button>
             </div>
