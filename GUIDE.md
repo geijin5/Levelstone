@@ -451,6 +451,50 @@ shared, never counts.
 
 An item is sold out when Stock says none are left (scans, counts and Square sales all count).
 
+**10. Alerts.** **Stock → Alerts** tells you when something runs out or gets low at a shop, or a
+checklist reading is off (a warm freezer). Each person picks their own: by email, as a notification on
+their phone, or both. For phone notifications, open Levelstone on the phone (on iPhone, from its
+Home Screen icon; Safari won't do it), tap **Turn on for this phone** and allow notifications. Do
+it on each phone. **Send me a test** checks it works. Square sales are read every 15 minutes, so a
+flavor that sells out at the register alerts within about 15 minutes.
+
+**11. Opening and closing checklists.** **Checklists** (also on Home on a phone) has today's lists
+for each shop. Tap **Add opening and closing lists** to start from ours, then **Edit lists** to change
+the jobs. A job is either ticked off, or a reading (a freezer temperature) with the range it should be
+in. Each tick records who did it and when. A reading outside its range is flagged in red, alerts
+whoever asked for it, and needs a note saying what was done before the list can be finished.
+**Past days** is the record by day and shop, ready to print for an inspector.
+
+**12. Sales and weather.** **Reports → Sales and weather**: type each shop's address (looked up by
+the US Census Bureau) or its map coordinates. Levelstone then fetches two years of daily weather from
+NOAA and the National Weather Service, free, sending only the map point. The report shows each day's
+weather next to that day's sales, how hot, cold and rainy days compare with a usual day for that
+weekday, and the week ahead. Once there are 30 days of sales, it flags days likely to be busier or
+quieter than usual. Weather is for US locations only.
+
+**13. Weekly stock count.** **Stock → Weekly count → Start counting** walks a shop item by item. Type
+what's there (or **Scan to find an item**). You don't see what Stock expected until you've typed the
+count, so it's a fair count. Each count sets that item straight away. At the end it lists what's
+short or extra, and roughly what the missing stock cost (from **Cost per unit**). Extra stock
+usually means a delivery that wasn't scanned, or a Square item that isn't linked to what it uses.
+
+**14. Temperatures.** **Checklists → Temperatures** charts every reading from the checklists, one
+chart per freezer or fridge at each shop, with the OK range shaded and readings outside it in red.
+Point at the chart (or tap it) to see a reading, who took it and any note. If a freezer averages 3°
+or more warmer this week than the weeks before, it says so, often before it goes out of range.
+
+**15. Inspection pack.** **Checklists → Past days → Inspection pack for a month**: a month of
+checklists at a shop with every job, reading, note, who did it and when, plus the temperature charts.
+**Print or save as PDF** to hand to an inspector.
+
+**16. Weather on Home.** Once a shop's weather is set up, Home shows today's and tomorrow's
+weather at each shop. When there's enough history, it adds how days like that have sold, such as
+"Days around 92°F have run 40% above a usual Saturday."
+
+**17. Season lists.** **Checklists → Add end-of-season and reopening lists** adds two lists that
+aren't daily: they carry on over as many days as closing up (or opening) takes, until they're
+finished. Any list can be set to **Every day** or **Once a season** in **Edit lists**.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

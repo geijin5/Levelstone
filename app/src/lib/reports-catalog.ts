@@ -7,6 +7,7 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
     { key: "cash-flow", title: "Cash flow", about: "Where cash came from and went" },
     { key: "cash-flow-forecast", title: "Cash-flow forecast", about: "Your bank balance over the next 30, 60 or 90 days, from what’s due in and out", built: true },
     { key: "seasonal", title: "This year against last", about: "Sales month by month and by shop, against the same time last year", built: true },
+    { key: "weather", title: "Sales and weather", about: "Each day's weather next to its sales, how hot and rainy days compare, and the week ahead", built: true },
     { key: "best-sellers", title: "Best sellers", about: "What sells most from Square, at each shop, and your busiest days and hours", built: true },
   ] },
   { group: "Who owes whom", items: [

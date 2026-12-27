@@ -86,7 +86,7 @@ export async function createStockItem(db: Pick<Db, "transaction">, companyId: st
     }
     const code = s.barcode ?? (s.madeHere ? await nextCode(tx, companyId) : null);
     if (code) await insertBarcode(tx, companyId, id, { code, perScan: 1, label: null });
-    if (s.startQty) await move(tx, companyId, { itemId: id, kind: "count", qty: s.startQty, locationId: s.locationId ?? null, source: "manual", note: "Starting count" });
+    if (s.startQty) await applyMove(tx, companyId, { itemId: id, kind: "count", qty: s.startQty, locationId: s.locationId ?? null, source: "manual", note: "Starting count" });
     void today;
     return id;
   });
@@ -152,7 +152,7 @@ export async function lookupCode(db: Queryable, companyId: string, raw: string, 
 }
 
 /** on hand per item at one location (null: moves with no location) */
-async function onHandAt(db: Queryable, companyId: string, itemIds: string[], locationId: string | null): Promise<Map<string, number>> {
+export async function onHandAt(db: Queryable, companyId: string, itemIds: string[], locationId: string | null): Promise<Map<string, number>> {
   const r = await db.query<{ id: string; q: string }>(
     `select stock_item_id as id, sum(qty)::text as q from stock_moves where company_id = $1 and stock_item_id = any($2::uuid[]) and location_id is not distinct from $3::uuid group by stock_item_id`,
     [companyId, itemIds, locationId]);
@@ -169,7 +169,7 @@ export const moveInput = z.object({
   note: z.string().trim().max(300).optional().transform((v) => v || null),
 });
 
-async function move(tx: Queryable, companyId: string, m: z.infer<typeof moveInput> | (Omit<z.infer<typeof moveInput>, "source"> & { source: "scan" | "manual" })): Promise<{ id: string | null; onHand: number }> {
+export async function applyMove(tx: Queryable, companyId: string, m: z.infer<typeof moveInput> | (Omit<z.infer<typeof moveInput>, "source"> & { source: "scan" | "manual" })): Promise<{ id: string | null; onHand: number }> {
   const have = (await onHandAt(tx, companyId, [m.itemId], m.locationId)).get(m.itemId) ?? 0;
   const delta = m.kind === "count" ? Math.round((m.qty - have) * 1000) / 1000 : KINDS[m.kind] * m.qty;
   if (m.kind !== "count" && m.qty === 0) throw new UserError("Enter more than zero", "qty");
@@ -186,7 +186,7 @@ export async function recordMove(db: Pick<Db, "transaction">, companyId: string,
   return db.transaction(async (tx) => {
     if (!(await tx.query(`select 1 from stock_items where id = $1 and company_id = $2`, [m.itemId, companyId])).rows.length) throw new UserError("That item isn’t there any more");
     if (m.locationId && !(await tx.query(`select 1 from locations where id = $1 and company_id = $2`, [m.locationId, companyId])).rows.length) throw new UserError("Choose a location");
-    return move(tx, companyId, m);
+    return applyMove(tx, companyId, m);
   });
 }
 
@@ -239,7 +239,7 @@ export async function receiveMany(db: Pick<Db, "transaction">, companyId: string
     let n = 0;
     for (const l of s.lines) {
       if (!(await tx.query(`select 1 from stock_items where id = $1 and company_id = $2`, [l.itemId, companyId])).rows.length) continue;
-      await move(tx, companyId, { itemId: l.itemId, kind: "received", qty: l.qty, locationId: s.locationId, source: "manual", note: "Bought (shopping list)" });
+      await applyMove(tx, companyId, { itemId: l.itemId, kind: "received", qty: l.qty, locationId: s.locationId, source: "manual", note: "Bought (shopping list)" });
       n++;
     }
     return n;

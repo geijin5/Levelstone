@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { stockAlertsQuietly } from "@/lib/services/alerts";
 import type { z } from "zod";
 import { actionContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
@@ -12,6 +14,8 @@ import { refreshSquareCatalog, setSquareLinks, syncAllSquareStock, syncSquareSto
 import { newMenuLink, saveMenu, setMenuItem, type menuInput, type menuItemInput } from "@/lib/services/stock-menu";
 
 const done = (id?: string) => { revalidatePath("/stock"); if (id) revalidatePath(`/stock/${id}`); };
+/** after the answer has gone back: tell whoever wants to know if something ran out or got low */
+const alertsLater = (companyId: string) => after(async () => stockAlertsQuietly(await getBaseDb(), companyId));
 const run = async <T,>(fn: () => Promise<T>, after?: () => void): Promise<ActionResult<T>> => {
   try { const data = await fn(); after?.(); return { ok: true, data }; } catch (e) { return toResult(e); }
 };
@@ -40,19 +44,19 @@ export async function lookupAction(code: string, locationId: string | null): Pro
   return run(async () => { const { db, companyId } = await actionContext("read"); return lookupCode(db, companyId, code.slice(0, 64), locationId); });
 }
 export async function moveAction(input: z.input<typeof moveInput>): Promise<ActionResult<{ id: string | null; onHand: number }>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); return recordMove(db, companyId, input); }, () => done(input.itemId));
+  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await recordMove(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
 }
 export async function transferAction(input: z.input<typeof transferInput>): Promise<ActionResult<{ id: string; onHandFrom: number; onHandTo: number }>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); return recordTransfer(db, companyId, input); }, () => done(input.itemId));
+  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await recordTransfer(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
 }
 export async function receiveAction(input: z.input<typeof receiveInput>): Promise<ActionResult<number>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); return receiveMany(db, companyId, input); }, () => { done(); revalidatePath("/stock/shopping"); });
+  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await receiveMany(db, companyId, input); alertsLater(companyId); return r; }, () => { done(); revalidatePath("/stock/shopping"); });
 }
 export async function setCostAction(id: string, dollars: string): Promise<ActionResult<number | null>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); return setUnitCost(db, companyId, id, dollars); }, () => { done(id); revalidatePath("/stock/profit"); });
 }
 export async function undoAction(moveId: string, itemId: string): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); await undoMove(db, companyId, moveId); return undefined; }, () => done(itemId));
+  return run(async () => { const { db, companyId } = await actionContext("write"); await undoMove(db, companyId, moveId); alertsLater(companyId); return undefined; }, () => done(itemId));
 }
 
 /** when Stock is opened: Square sales since the last look, if it's been a few minutes */
@@ -72,9 +76,10 @@ async function ownConnection(connectionId: string) {
 }
 export async function syncNowAction(connectionId: string): Promise<ActionResult<{ moves: number } | { skipped: string }>> {
   return run(async () => {
-    await ownConnection(connectionId);
+    const { companyId } = await ownConnection(connectionId);
     const base = await getBaseDb();
     const r = await syncSquareStock(base, connectionId);
+    if ("moves" in r && r.moves) alertsLater(companyId);
     return "moves" in r ? { moves: r.moves } : { skipped: r.skipped };
   }, () => { revalidatePath("/stock"); revalidatePath("/stock/square"); });
 }

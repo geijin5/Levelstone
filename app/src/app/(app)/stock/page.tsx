@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Boxes, CircleDollarSign, Globe, Printer, ScanLine, ShoppingCart, TrendingUp } from "lucide-react";
+import { BellRing, Boxes, ListChecks, CircleDollarSign, Globe, Printer, ScanLine, ShoppingCart, TrendingUp } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { listLocations } from "@/lib/services/locations";
@@ -87,9 +87,11 @@ export default function StockPage({ searchParams }: { searchParams: SP }) {
       <PageBody className="flex flex-col gap-4">
         <nav aria-label="More for stock" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <Link href="/stock/shopping" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><ShoppingCart aria-hidden className="size-4" />Shopping list</Link>
+          <Link href="/stock/count" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><ListChecks aria-hidden className="size-4" />Weekly count</Link>
           <Link href="/stock/profit" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><CircleDollarSign aria-hidden className="size-4" />Profit per item</Link>
           <Link href="/reports/best-sellers" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><TrendingUp aria-hidden className="size-4" />Best sellers</Link>
           <Link href="/stock/menu" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><Globe aria-hidden className="size-4" />Website menu</Link>
+          <Link href="/stock/alerts" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><BellRing aria-hidden className="size-4" />Alerts</Link>
         </nav>
         <Suspense fallback={<TableSkeleton />}><StockList searchParams={searchParams} /></Suspense>
       </PageBody>

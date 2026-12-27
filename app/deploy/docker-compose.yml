@@ -54,6 +54,7 @@ services:
     environment:
       CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
       CRON_SCHEDULE: ${CRON_SCHEDULE:-17 9 * * *}
+      OFTEN_SCHEDULE: ${OFTEN_SCHEDULE:-*/15 * * * *}
     volumes:
       - ./scripts/cron.sh:/cron.sh:ro
     entrypoint: ["sh", "/cron.sh"]

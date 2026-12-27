@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { BaseDb, Queryable } from "@/lib/db/core";
 import { cents, squareStock, SquareError, type SquareStockApi, type SquareOrder } from "@/lib/banking/square";
 import { liveToken } from "./square-feed";
+import { stockAlertsQuietly } from "./alerts";
 import { UserError } from "./lists";
 
 /**
@@ -228,15 +229,18 @@ export async function syncSquareStock(base: BaseDb, connectionId: string, api: S
 
 /** every company's Square stock, for the daily job and when Stock is opened */
 export async function syncAllSquareStock(base: BaseDb, opts: { companyId?: string; staleMs?: number; now?: Date; api?: SquareStockApi } = {}): Promise<{ moves: number; failures: number }> {
-  const conns = (await base.query<{ id: string }>(
-    `select c.id from bank_connections c
+  const conns = (await base.query<{ id: string; company_id: string }>(
+    `select c.id, c.company_id from bank_connections c
       where c.provider = 'square' and c.status <> 'disconnected' and c.orders_error is distinct from 'scopes' and ($1::uuid is null or c.company_id = $1::uuid)
         and ($2::bigint is null or c.orders_synced_at is null or c.orders_synced_at < now() - make_interval(secs => $2::bigint / 1000.0))`,
     [opts.companyId ?? null, opts.staleMs ?? null])).rows;
   let moves = 0, failures = 0;
   for (const c of conns) {
     const r = await syncSquareStock(base, c.id, opts.api, opts.now).catch((e: Error) => { console.error(`square stock ${c.id}: ${e.message}`); return { skipped: "error" as const }; });
-    if ("moves" in r) moves += r.moves;
+    if ("moves" in r) {
+      moves += r.moves;
+      if (r.moves) await stockAlertsQuietly(base, c.company_id);
+    }
     else if (r.skipped === "error" || r.skipped === "needs_scopes") failures++;
   }
   return { moves, failures };

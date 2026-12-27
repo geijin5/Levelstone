@@ -12,9 +12,10 @@ import { MoneyBarLinks } from "@/components/app/money-bar-links";
 import { can } from "@/lib/auth/permissions";
 import { cashForecast } from "@/lib/services/cashflow";
 import { homeTodos, topCustomers } from "@/lib/services/dashboard";
-import { AlertTriangle, ArrowRight, Camera, ScanLine, Info, Server } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, ClipboardCheck, ScanLine, Info, Server } from "lucide-react";
 import { serverSetupFor } from "@/lib/services/server-request";
 import { progress } from "@/lib/services/server-setup";
+import { headsUp } from "@/lib/services/weather";
 import { Amount, cn, formatDate } from "@/components/ui";
 import { GetStartedCard } from "./get-started";
 
@@ -40,6 +41,27 @@ async function ServerSetupCard() {
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/** today's weather at each shop, and what days like it have meant for sales */
+async function HeadsUpCard() {
+  const { db, company, today } = await appContext();
+  const items = await headsUp(db, company.id, today).catch(() => []);
+  if (!items.length) return null;
+  const shops = new Set(items.map((i) => i.shop)).size;
+  return (
+    <Card title="Weather and business" className="mb-6">
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {items.map((i) => (
+          <li key={`${i.place_id}:${i.day}`} className="flex flex-col gap-0.5 text-sm">
+            <span><strong>{i.when}{shops > 1 && i.shop ? ` at ${i.shop}` : ""}:</strong> {i.high != null ? `${Math.round(i.high)}°F` : ""}{i.summary ? `, ${i.summary.toLowerCase()}` : ""}{i.rain_chance ? ` · ${i.rain_chance}% rain` : ""}</span>
+            {i.line && <span className={i.tone === "busier" ? "text-success" : "text-danger"}>{i.line}</span>}
+          </li>
+        ))}
+      </ul>
+      <Link href="/reports/weather" className="mt-3 inline-block text-sm text-accent underline">Sales and weather</Link>
     </Card>
   );
 }
@@ -71,6 +93,7 @@ async function Dashboard() {
         <div className="grid grid-cols-2 gap-3 sm:hidden">
           <Link href="/expenses/receipt" className={cn(buttonStyles({ variant: "secondary" }), "h-12 text-base")}><Camera aria-hidden className="size-5" />Snap a receipt</Link>
           <Link href="/stock/scan" className={cn(buttonStyles({ variant: "secondary" }), "h-12 text-base")}><ScanLine aria-hidden className="size-5" />Scan stock</Link>
+          <Link href="/checklists" className={cn(buttonStyles({ variant: "secondary" }), "col-span-2 h-12 text-base")}><ClipboardCheck aria-hidden className="size-5" />Checklists</Link>
         </div>
       )}
       {todos.length > 0 && (
@@ -162,7 +185,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }
