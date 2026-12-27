@@ -30,7 +30,7 @@ export function appUrl(): string {
  * Behind Cloudflare (TRUST_PROXY=cloudflare, as in the self-hosting setup, where only the tunnel
  * can reach the app) it's Cloudflare's CF-Connecting-IP.
  */
-async function clientIp(): Promise<string> {
+export async function clientIp(): Promise<string> {
   const h = await headers();
   const cf = process.env.TRUST_PROXY === "cloudflare" ? h.get("cf-connecting-ip") : null;
   return (cf ?? h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "unknown").trim().slice(0, 64);

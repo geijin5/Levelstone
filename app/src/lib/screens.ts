@@ -105,6 +105,12 @@ export const SCREENS: Screen[] = [
   { id: "S92", title: "Counting", path: "/stock/count/[id]", purpose: "A blind count item by item, then what's short or extra", milestone: "M8", built: true },
   { id: "S93", title: "Temperatures", path: "/checklists/readings", purpose: "Checklist readings charted over time, with a warming warning", milestone: "M8", built: true },
   { id: "S94", title: "Inspection pack", path: "/checklists/report", purpose: "A month of checklists and temperatures to print", milestone: "M8", built: true },
+  { id: "S95", title: "Feedback", path: "/feedback", purpose: "Flavor polls, ratings and comments from the QR code at each counter", milestone: "M8", built: true },
+  { id: "S96", title: "QR cards", path: "/feedback/print", purpose: "Printable QR code cards for each shop's counter", milestone: "M8", built: true },
+  { id: "S97", title: "Catering", path: "/catering", purpose: "Parties and big orders coming up, and the stock they take", milestone: "M8", built: true },
+  { id: "S98", title: "New catering order", path: "/catering/new", purpose: "Book an event: customer, date, what's charged, deposit, stock", milestone: "M8", built: true },
+  { id: "S99", title: "Catering order", path: "/catering/[id]", purpose: "An event with its deposit and final invoice", milestone: "M8", built: true },
+  { id: "S100", title: "Edit catering order", path: "/catering/[id]/edit", purpose: "Change an event's details, lines or stock", milestone: "M8", built: true },
   { id: "S57", title: "Customize profit and loss", path: "/reports/[key]/customize", purpose: "Choose what the profit and loss shows", milestone: "M8", built: true },
 ];
 
@@ -126,6 +132,8 @@ export const NAV: { label?: string; items: { label: string; href: string; icon: 
       { label: "Banking", href: "/banking", icon: "bank" },
       { label: "Sales", href: "/sales", icon: "receipt" },
       { label: "Customers", href: "/sales/customers", icon: "users" },
+      { label: "Catering", href: "/catering", icon: "calendar" },
+      { label: "Feedback", href: "/feedback", icon: "star" },
       { label: "Products and services", href: "/sales/products", icon: "package" },
       { label: "Stock", href: "/stock", icon: "boxes" },
       { label: "Checklists", href: "/checklists", icon: "clipboard" },

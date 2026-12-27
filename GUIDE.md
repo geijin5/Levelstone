@@ -495,6 +495,24 @@ weather at each shop. When there's enough history, it adds how days like that ha
 aren't daily: they carry on over as many days as closing up (or opening) takes, until they're
 finished. Any list can be set to **Every day** or **Once a season** in **Edit lists**.
 
+**18. Customer feedback and flavor polls.** **Feedback → Turn on feedback** makes a page for each
+shop. Tap **Print the QR cards** and put one on each counter. Customers point their phone's camera
+at it: no app, no sign-in. To run a poll, type the question and two to twelve flavors, then **Open
+the poll**. It shows on every shop's page until you close it, and customers can suggest their own
+flavor. A phone's vote counts once per poll. Ratings and comments land under **Comments**, with an
+email or phone only when the customer chose to leave one. **Pause** turns a shop's page off;
+**New link** replaces it, and the old QR cards stop working, so print new ones.
+
+**19. Catering and party orders.** First make a product or service to charge with, in **Sales →
+Products and services**, such as "Ice cream social, per guest" or "Catering". Then **Catering →
+New order**: the customer (or a new one), date, time, place, guests, what you're charging, a
+deposit, and the stock it takes. On the order:
+- **Make the deposit invoice** opens it as a normal invoice, due in a week. Send it from there
+  so the customer can pay from the link.
+- **Make the final invoice** after the event bills the order with the deposit taken off.
+- The Catering page shows the stock the next two weeks' orders need against what each shop has.
+  Nothing comes off stock until you use it, the same as any day.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

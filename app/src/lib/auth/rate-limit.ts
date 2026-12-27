@@ -16,6 +16,9 @@ export const LIMITS = {
   uploadsPerCompany: (companyId: string): Limit => ({ key: `uploads:company:${companyId}`, max: 300, windowSec: 60 * 60 }),
   receiptReadsPerCompany: (companyId: string): Limit => ({ key: `receipt-read:company:${companyId}`, max: 60, windowSec: 60 * 60 }),
   exportsPerCompany: (companyId: string): Limit => ({ key: `export:company:${companyId}`, max: 10, windowSec: 60 * 60 }),
+  // the public feedback page: a few a day from one phone network, and a ceiling per shop
+  feedbackPerIp: (ip: string): Limit => ({ key: `feedback:ip:${ip}`, max: 12, windowSec: 60 * 60 }),
+  feedbackPerPage: (pageId: string): Limit => ({ key: `feedback:page:${pageId}`, max: 300, windowSec: 60 * 60 }),
   passwordCheckPerUser: (userId: string): Limit => ({ key: `password:user:${userId}`, max: 10, windowSec: 15 * 60 }),
 };
 
