@@ -8,6 +8,8 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
     { key: "cash-flow-forecast", title: "Cash-flow forecast", about: "Your bank balance over the next 30, 60 or 90 days, from what’s due in and out", built: true },
     { key: "seasonal", title: "This year against last", about: "Sales month by month and by shop, against the same time last year", built: true },
     { key: "weather", title: "Sales and weather", about: "Each day's weather next to its sales, how hot and rainy days compare, and the week ahead", built: true },
+    { key: "break-even", title: "Break-even", about: "What each shop needs to sell each day to cover its costs, and how this month is going", built: true },
+    { key: "off-season", title: "Off-season planner", about: "What the slow months will cost, and how much to set aside in the busy ones", built: true },
     { key: "best-sellers", title: "Best sellers", about: "What sells most from Square, at each shop, and your busiest days and hours", built: true },
   ] },
   { group: "Who owes whom", items: [

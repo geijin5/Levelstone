@@ -23,7 +23,7 @@ const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 
  * The scanning screen, made for a phone: point the camera at a barcode (or use a Bluetooth or USB
  * scanner, which types the code), and it's added, taken out or counted at the shop picked.
  */
-export function ScanStation({ locations, items }: { locations: { id: string; name: string }[]; items: ComboOption[] }) {
+export function ScanStation({ locations, items, canEdit = true }: { locations: { id: string; name: string }[]; items: ComboOption[]; canEdit?: boolean }) {
   const [mode, setMode] = React.useState<Mode>("received");
   const [quick, setQuick] = React.useState(true);
   const [found, setFound] = React.useState<(Scanned & { qty: string }) | null>(null);
@@ -160,8 +160,9 @@ export function ScanStation({ locations, items }: { locations: { id: string; nam
           <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
             <p className="text-base font-semibold">That barcode isn’t on anything yet</p>
             <p className="num text-sm text-muted">{unknown}</p>
-            <Link href={`/stock/new?code=${encodeURIComponent(unknown)}`} className={buttonStyles()}>New item with this barcode</Link>
-            {items.length > 0 && (
+            {!canEdit && <p className="text-sm">Ask the owner to add it in Stock. For now, find the item on the Stock list and change its count there.</p>}
+            {canEdit && <Link href={`/stock/new?code=${encodeURIComponent(unknown)}`} className={buttonStyles()}>New item with this barcode</Link>}
+            {canEdit && items.length > 0 && (
               <>
                 <p className="text-sm text-muted">Or add it to an item you have, like a case of something already on the list:</p>
                 <Field label="Item"><Combobox label="Item" options={items} value={attach.item} onChange={(v) => setAttach({ ...attach, item: v })} placeholder="Choose an item" /></Field>

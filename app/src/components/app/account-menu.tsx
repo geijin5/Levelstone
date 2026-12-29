@@ -5,7 +5,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 import { signOutAction } from "@/app/(auth)/actions";
 import { switchCompanyAction } from "@/lib/actions/members";
 
-export function AccountMenu({ email, companies = [], current }: { email: string; companies?: { id: string; name: string }[]; current?: string }) {
+export function AccountMenu({ email, companies = [], current, staff = false }: { email: string; companies?: { id: string; name: string }[]; current?: string; staff?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -25,7 +25,7 @@ export function AccountMenu({ email, companies = [], current }: { email: string;
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem asChild><Link href="/settings/users">Users</Link></DropdownMenuItem>
+        {!staff && <DropdownMenuItem asChild><Link href="/settings/users">Users</Link></DropdownMenuItem>}
         <DropdownMenuItem asChild><Link href="/account">Account and password</Link></DropdownMenuItem>
         <DropdownMenuItem onSelect={() => { void signOutAction(); }}>Sign out</DropdownMenuItem>
       </DropdownMenuContent>

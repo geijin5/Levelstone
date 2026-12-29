@@ -19,7 +19,7 @@ async function Body({ params }: { params: P }) {
   const s = await countSheet(db, company.id, id);
   if (!s) notFound();
   const title = `Stock count${s.count.location ? ` at ${s.count.location}` : ""}`;
-  const editable = !s.count.finished_at && can(company.role, "write");
+  const editable = !s.count.finished_at && can(company.role, "shop");
   return (
     <>
       <PageHeader title={title} description={<>{formatDate(s.count.started_at.slice(0, 10))}{s.count.finished_at ? ` · finished by ${s.count.finished_by ?? "someone"}` : ""} · <Link href="/stock/count" className="underline">All counts</Link></>} />

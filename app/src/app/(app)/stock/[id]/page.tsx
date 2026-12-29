@@ -65,7 +65,7 @@ async function Detail({ params, searchParams }: Props) {
           </Card>
           <Card title="Barcodes" className="sm:col-span-2"><Barcodes itemId={id} madeHere={item.made_here} codes={item.codes} canWrite={canWrite} /></Card>
         </div>
-        {canWrite && <Card title="Change the count"><AdjustStock itemId={id} unit={item.unit} locations={locs} /></Card>}
+        {can(company.role, "shop") && <Card title="Change the count"><AdjustStock itemId={id} unit={item.unit} locations={locs} /></Card>}
         <section aria-labelledby="h-history" className="flex flex-col gap-2">
           <h2 id="h-history" className="text-base font-semibold">History</h2>
           {history.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (

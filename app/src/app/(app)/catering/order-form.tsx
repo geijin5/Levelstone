@@ -15,13 +15,14 @@ export type OrderDraft = {
 };
 const blankLine = { itemId: "", description: "", qty: "1", rate: "" };
 
-export function OrderForm({ id, initial, customers, locations, products, stockItems }: {
+export function OrderForm({ id, initial, customers, locations, products, stockItems, requestId = null, newCustomer: startNew = null }: {
   id: string | null; initial: OrderDraft; customers: Opt[]; locations: Opt[]; products: Product[]; stockItems: StockOpt[];
+  requestId?: string | null; newCustomer?: { name: string; email: string; phone: string } | null;
 }) {
   const router = useRouter();
   const [v, setV] = React.useState<OrderDraft>(initial);
-  const [newCustomer, setNewCustomer] = React.useState(customers.length === 0);
-  const [nc, setNc] = React.useState({ name: "", email: "", phone: "" });
+  const [newCustomer, setNewCustomer] = React.useState(customers.length === 0 || !!startNew);
+  const [nc, setNc] = React.useState(startNew ?? { name: "", email: "", phone: "" });
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const set = <K extends keyof OrderDraft>(k: K, val: OrderDraft[K]) => setV((x) => ({ ...x, [k]: val }));
@@ -34,12 +35,13 @@ export function OrderForm({ id, initial, customers, locations, products, stockIt
       const r = await saveOrderAction(id, {
         customerId: newCustomer ? null : v.customerId || null, newCustomer: newCustomer ? nc : null,
         locationId: v.locationId || null, title: v.title, eventDate: v.eventDate, startTime: v.startTime, place: v.place, guests: v.guests, notes: v.notes, deposit: v.deposit,
-        lines: v.lines.filter((l) => l.itemId), stock: v.stock.filter((s) => s.stockItemId && s.qty),
+        lines: v.lines.filter((l) => l.itemId), stock: v.stock.filter((s) => s.stockItemId && s.qty), requestId,
       });
       setBusy(false);
       if (!r.ok) return setError({ message: r.message, field: r.field });
       router.push(`/catering/${r.data}`);
     }}>
+      {requestId && <Banner tone="info" title="From a request on your website. Check the details, add what you’re charging, and save to book it." />}
       {error && !error.field && <Banner tone="danger" title={error.message} />}
       <Card title="The event">
         <div className="grid gap-4 sm:grid-cols-2">

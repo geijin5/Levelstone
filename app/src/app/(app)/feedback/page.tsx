@@ -65,6 +65,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
                 )}
                 <p className="text-xs text-muted">{poll.total} {poll.total === 1 ? "answer" : "answers"} since {formatDate(poll.opened_at.slice(0, 10))}{poll.closed_at ? `, closed ${formatDate(poll.closed_at.slice(0, 10))}` : ""}</p>
                 {open && canWrite && <ClosePoll pollId={open.id} />}
+                {canWrite && poll.options[0]?.votes > 0 && (
+                  <Link href={`/stock/menu?feature=${encodeURIComponent(poll.options[0].label)}`} className="text-sm text-accent underline">Make {poll.options[0].label} flavor of the week</Link>
+                )}
               </div>
             )}
             {canWrite && !open && <PollForm />}

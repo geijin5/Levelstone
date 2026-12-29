@@ -18,6 +18,8 @@ import { progress } from "@/lib/services/server-setup";
 import { headsUp } from "@/lib/services/weather";
 import { Amount, cn, formatDate } from "@/components/ui";
 import { GetStartedCard } from "./get-started";
+import { StaffHome } from "./staff-home";
+import { BreakEvenCard } from "./break-even-card";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -61,13 +63,14 @@ async function HeadsUpCard() {
           </li>
         ))}
       </ul>
-      <Link href="/reports/weather" className="mt-3 inline-block text-sm text-accent underline">Sales and weather</Link>
+      {company.role !== "staff" && <Link href="/reports/weather" className="mt-3 inline-block text-sm text-accent underline">Sales and weather</Link>}
     </Card>
   );
 }
 
 async function Dashboard() {
   const { db, company, today } = await appContext();
+  if (company.role === "staff") return <StaffHome />;
   const month = rangeFor("this-month", today, company.fiscal_year_start_month);
   const prev = rangeFor("last-month", today, company.fiscal_year_start_month);
   // last month up to the same day, so the comparison is like for like
@@ -185,7 +188,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={null}><BreakEvenCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }

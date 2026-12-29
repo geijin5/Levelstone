@@ -7,6 +7,7 @@
  *   <li data-levelstone-item="Vanilla">Vanilla</li>     your own menu line, marked "Sold out"
  *   data-hide-when-sold-out                             hides that line instead
  *   data-badge="none"                                   only adds the ls-sold-out class
+ *   <div data-levelstone-feature></div>                 the flavor of the week, while there is one
  * It reads the feed again every two minutes.
  */
 export function menuWidgetJs(feedUrl: string): string {
@@ -17,7 +18,9 @@ export function menuWidgetJs(feedUrl: string): string {
   var CSS = ".ls-menu{font:inherit;color:inherit}.ls-group{margin:0 0 1em}.ls-group h3{margin:0 0 .4em;font-size:1.1em}" +
     ".ls-list{list-style:none;margin:0;padding:0}.ls-item{padding:.3em 0;border-bottom:1px solid rgba(0,0,0,.08)}" +
     ".ls-sold-out{color:color-mix(in srgb,currentColor 55%,transparent)}.ls-badge{display:inline-block;margin-left:.5em;padding:.05em .5em;border-radius:1em;" +
-    "background:rgb(180 35 24);color:white;font-size:.75em;font-weight:600;vertical-align:middle;font-family:system-ui,sans-serif}";
+    "background:rgb(180 35 24);color:white;font-size:.75em;font-weight:600;vertical-align:middle;font-family:system-ui,sans-serif}" +
+    ".ls-feature{padding:.75em 1em;border:2px solid currentColor;border-radius:.75em}.ls-feature-label{display:block;font-size:.8em;text-transform:uppercase;letter-spacing:.05em}" +
+    ".ls-feature-name{display:block;font-size:1.4em;font-weight:700}.ls-feature-note{display:block;margin-top:.25em}";
   function norm(s) { return String(s || "").replace(/\\s+/g, " ").trim().toLowerCase(); }
   function badge() { var b = document.createElement("span"); b.className = "ls-badge"; b.textContent = "Sold out"; return b; }
   function style() {
@@ -55,12 +58,23 @@ export function menuWidgetJs(feedUrl: string): string {
     if (out && !b && el.getAttribute("data-badge") !== "none") el.appendChild(badge());
     if (!out && b) b.parentNode.removeChild(b);
   }
+  function feature(el, f) {
+    if (!f) { el.replaceChildren(); el.style.display = "none"; return; }
+    el.style.display = "";
+    var box = document.createElement("div"); box.className = "ls-feature";
+    var l = document.createElement("span"); l.className = "ls-feature-label"; l.textContent = el.getAttribute("data-label") || "Flavor of the week";
+    var n = document.createElement("span"); n.className = "ls-feature-name"; n.textContent = f.name;
+    box.appendChild(l); box.appendChild(n);
+    if (f.note) { var t = document.createElement("span"); t.className = "ls-feature-note"; t.textContent = f.note; box.appendChild(t); }
+    el.replaceChildren(box);
+  }
   function apply(data) {
     var stock = {};
     data.groups.forEach(function (g) { g.items.forEach(function (i) { stock[norm(i.name)] = i.available; }); });
     style();
     Array.prototype.forEach.call(document.querySelectorAll("[data-levelstone-menu]"), function (el) { list(el, data); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-levelstone-item]"), function (el) { mark(el, stock); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-levelstone-feature]"), function (el) { feature(el, data.feature || null); });
   }
   function load() {
     fetch(FEED, { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; })

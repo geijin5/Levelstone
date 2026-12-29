@@ -10,7 +10,8 @@ import { UserError } from "./lists";
  */
 
 export type MenuItem = { id: string; name: string; unit: string; on_menu: boolean; menu_name: string | null; menu_group: string | null; on_hand: number; available: boolean };
-export type MenuSettings = { token: string | null; enabled: boolean; location_id: string | null; items: MenuItem[] };
+export type Feature = { name: string; note: string | null; until: string };
+export type MenuSettings = { token: string | null; enabled: boolean; location_id: string | null; items: MenuItem[]; feature: Feature | null };
 
 const token = () => randomBytes(24).toString("base64url");
 
@@ -25,8 +26,12 @@ async function items(db: Queryable, companyId: string, locationId: string | null
 }
 
 export async function menuSettings(db: Queryable, companyId: string): Promise<MenuSettings> {
-  const m = (await db.query<{ token: string; enabled: boolean; location_id: string | null }>(`select token, enabled, location_id from stock_menus where company_id = $1`, [companyId])).rows[0];
-  return { token: m?.token ?? null, enabled: m?.enabled ?? false, location_id: m?.location_id ?? null, items: await items(db, companyId, m?.location_id ?? null, false) };
+  const m = (await db.query<{ token: string; enabled: boolean; location_id: string | null; feature_name: string | null; feature_note: string | null; feature_until: string | null }>(
+    `select token, enabled, location_id, feature_name, feature_note, feature_until::text from stock_menus where company_id = $1`, [companyId])).rows[0];
+  return {
+    token: m?.token ?? null, enabled: m?.enabled ?? false, location_id: m?.location_id ?? null, items: await items(db, companyId, m?.location_id ?? null, false),
+    feature: m?.feature_name && m.feature_until ? { name: m.feature_name, note: m.feature_note, until: m.feature_until } : null,
+  };
 }
 
 export const menuInput = z.object({ enabled: z.boolean(), locationId: z.string().uuid().nullable().default(null) });
@@ -37,7 +42,7 @@ export async function saveMenu(db: Queryable, companyId: string, raw: z.input<ty
   if (s.locationId && !(await db.query(`select 1 from locations where id = $1 and company_id = $2`, [s.locationId, companyId])).rows.length) throw new UserError("Choose a shop");
   const r = await db.query<{ token: string }>(
     `insert into stock_menus (company_id, token, enabled, location_id) values ($1,$2,$3,$4)
-     on conflict (company_id) do update set enabled = excluded.enabled, location_id = excluded.location_id returning token`,
+     on conflict (company_id) do update set enabled = excluded.enabled, location_id = excluded.location_id, token = coalesce(stock_menus.token, excluded.token) returning token`,
     [companyId, token(), s.enabled, s.locationId]);
   return r.rows[0].token;
 }
@@ -60,17 +65,39 @@ export async function setMenuItem(db: Queryable, companyId: string, id: string, 
   if (!r.rows.length) throw new UserError("That item isn’t there any more");
 }
 
-export type PublicMenu = { updated: string; groups: { name: string; items: { name: string; available: boolean }[] }[] };
+export type PublicMenu = { updated: string; groups: { name: string; items: { name: string; available: boolean }[] }[]; feature: { name: string; note: string | null; until: string } | null };
 
 /** what the website sees, by the link's token; null when it's wrong or turned off. Server only */
 export async function publicMenu(base: BaseDb, tok: string): Promise<PublicMenu | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(tok)) return null;
-  const m = (await base.query<{ company_id: string; location_id: string | null }>(`select company_id, location_id from stock_menus where token = $1 and enabled`, [tok])).rows[0];
+  const m = (await base.query<{ company_id: string; location_id: string | null; feature_name: string | null; feature_note: string | null; feature_until: string | null; today: string }>(
+    `select s.company_id, s.location_id, s.feature_name, s.feature_note, s.feature_until::text, (now() at time zone c.timezone)::date::text as today
+       from stock_menus s join companies c on c.id = s.company_id where s.token = $1 and s.enabled`, [tok])).rows[0];
   if (!m) return null;
   const groups = new Map<string, { name: string; available: boolean }[]>();
   for (const i of await items(base, m.company_id, m.location_id, true)) {
     const g = i.menu_group ?? "";
     groups.set(g, [...(groups.get(g) ?? []), { name: i.menu_name ?? i.name, available: i.available }]);
   }
-  return { updated: new Date().toISOString(), groups: [...groups].map(([name, list]) => ({ name, items: list })) };
+  const feature = m.feature_name && m.feature_until && m.feature_until >= m.today ? { name: m.feature_name, note: m.feature_note, until: m.feature_until } : null;
+  return { updated: new Date().toISOString(), groups: [...groups].map(([name, list]) => ({ name, items: list })), feature };
+}
+
+// ── flavor of the week ───────────────────────────────────────────────────────────────────────
+
+export const featureInput = z.object({
+  name: z.string().trim().min(1, "Name the flavor").max(60),
+  note: z.string().trim().max(200).optional().nullable().transform((v) => v || null),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the last day"),
+});
+/** the flavor the website shows as flavor of the week, until a day. Doesn't turn the website menu on: it shows once that's on */
+export async function setFeature(db: Queryable, companyId: string, raw: z.input<typeof featureInput>, today: string): Promise<void> {
+  const v = featureInput.parse(raw);
+  if (v.until < today) throw new UserError("Choose today or a later day", "until");
+  await db.query(
+    `insert into stock_menus (company_id, token, enabled, feature_name, feature_note, feature_until) values ($1,null,false,$2,$3,$4)
+     on conflict (company_id) do update set feature_name = $2, feature_note = $3, feature_until = $4`, [companyId, v.name, v.note, v.until]);
+}
+export async function clearFeature(db: Queryable, companyId: string): Promise<void> {
+  await db.query(`update stock_menus set feature_name = null, feature_note = null, feature_until = null where company_id = $1`, [companyId]);
 }

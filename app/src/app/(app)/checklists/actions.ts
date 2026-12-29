@@ -38,11 +38,11 @@ export async function moveItemAction(id: string, dir: "up" | "down"): Promise<Ac
   return run(async () => { const { db, companyId } = await actionContext("write"); await moveChecklistItem(db, companyId, id, dir); return undefined; }, ["/checklists/setup"]);
 }
 export async function openRunAction(checklistId: string, locationId: string | null): Promise<ActionResult<string>> {
-  return run(async () => { const { db, companyId, user, today } = await actionContext("write"); return openRun(db, companyId, user.id, { checklistId, locationId, date: today }); });
+  return run(async () => { const { db, companyId, user, today } = await actionContext("shop"); return openRun(db, companyId, user.id, { checklistId, locationId, date: today }); });
 }
 export async function checkAction(input: z.input<typeof checkInput>): Promise<ActionResult<{ outOfRange: boolean }>> {
   return run(async () => {
-    const { db, companyId, user, today } = await actionContext("write");
+    const { db, companyId, user, today } = await actionContext("shop");
     const run = (await db.query<{ run_date: string; schedule: "daily" | "season"; completed_at: string | null }>(
       `select r.run_date::text, c.schedule, r.completed_at::text from checklist_runs r join checklists c on c.id = r.checklist_id where r.id = $1 and r.company_id = $2`, [input.runId, companyId])).rows[0];
     if (run && !runEditable(run, today)) throw new UserError("Only today’s checklist can be changed.");
@@ -59,5 +59,5 @@ export async function checkAction(input: z.input<typeof checkInput>): Promise<Ac
   }, [`/checklists/runs/${input.runId}`]);
 }
 export async function finishAction(runId: string): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, companyId, user } = await actionContext("write"); await finishRun(db, companyId, user.id, runId); return undefined; }, [`/checklists/runs/${runId}`]);
+  return run(async () => { const { db, companyId, user } = await actionContext("shop"); await finishRun(db, companyId, user.id, runId); return undefined; }, [`/checklists/runs/${runId}`]);
 }

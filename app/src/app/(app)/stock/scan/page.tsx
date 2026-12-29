@@ -12,9 +12,9 @@ export const metadata: Metadata = { title: "Scan stock" };
 
 async function Loaded() {
   const { db, company } = await appContext();
-  if (!can(company.role, "write")) return <NoAccess what="change stock" back={{ href: "/stock", label: "Stock" }} />;
+  if (!can(company.role, "shop")) return <NoAccess what="change stock" back={{ href: "/stock", label: "Stock" }} />;
   const [locations, items] = await Promise.all([listLocations(db, company.id), listStock(db, company.id)]);
-  return <ScanStation locations={locations.map((l) => ({ id: l.id, name: l.name }))} items={items.map((i) => ({ value: i.id, label: i.name }))} />;
+  return <ScanStation locations={locations.map((l) => ({ id: l.id, name: l.name }))} items={items.map((i) => ({ value: i.id, label: i.name }))} canEdit={can(company.role, "write")} />;
 }
 
 export default function ScanPage() {

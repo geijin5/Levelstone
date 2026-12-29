@@ -27,7 +27,7 @@ async function Body({ params }: { params: P }) {
         {r.run.location ? `${r.run.location} · ` : ""}{formatDate(r.run.run_date)}
         {r.run.completed_at ? ` · Finished by ${r.run.completed_by ?? "someone"} at ${time(r.run.completed_at)}` : r.run.started_by ? ` · Started by ${r.run.started_by} at ${time(r.run.started_at)}` : ""}
       </p>
-      <RunView runId={r.run.id} items={r.items} editable={runEditable(r.run, today) && can(company.role, "write")} finished={!!r.run.completed_at}
+      <RunView runId={r.run.id} items={r.items} editable={runEditable(r.run, today) && can(company.role, "shop")} finished={!!r.run.completed_at}
         checks={r.checks.map((c) => ({ item_id: c.item_id, value: c.value, out_of_range: c.out_of_range, note: c.note, who: c.done_by_email, at: time(c.done_at) }))} />
       </PageBody>
     </>

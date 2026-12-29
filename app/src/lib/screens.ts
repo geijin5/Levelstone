@@ -111,6 +111,21 @@ export const SCREENS: Screen[] = [
   { id: "S98", title: "New catering order", path: "/catering/new", purpose: "Book an event: customer, date, what's charged, deposit, stock", milestone: "M8", built: true },
   { id: "S99", title: "Catering order", path: "/catering/[id]", purpose: "An event with its deposit and final invoice", milestone: "M8", built: true },
   { id: "S100", title: "Edit catering order", path: "/catering/[id]/edit", purpose: "Change an event's details, lines or stock", milestone: "M8", built: true },
+  { id: "S101", title: "Catering form", path: "/catering/form", purpose: "The catering request form for the business's own website", milestone: "M8", built: true },
+  { id: "S102", title: "Recipes", path: "/recipes", purpose: "Recipe cards for every drink and sundae, found by name or allergen", milestone: "M8", built: true },
+  { id: "S103", title: "Recipe card", path: "/recipes/[id]", purpose: "How one item is made, with its photo and allergens", milestone: "M8", built: true },
+  { id: "S104", title: "New recipe card", path: "/recipes/new", purpose: "Add a recipe card", milestone: "M8", built: true },
+  { id: "S105", title: "Edit recipe card", path: "/recipes/[id]/edit", purpose: "Change a recipe card", milestone: "M8", built: true },
+  { id: "S106", title: "Allergen chart", path: "/recipes/allergens", purpose: "Every item's allergens on one printable chart", milestone: "M8", built: true },
+  { id: "S108", title: "Price check", path: "/stock/prices", purpose: "What to charge to keep a margin when stock costs go up", milestone: "M8", built: true },
+  { id: "S109", title: "Flavor planner", path: "/stock/planner", purpose: "Which flavors run each month at each shop, and when to order for them", milestone: "M8", built: true },
+  { id: "S110", title: "Rewards", path: "/rewards", purpose: "The rewards club: members, the sign-up link and the deal", milestone: "M8", built: true },
+  { id: "S111", title: "Scan a rewards card", path: "/rewards/scan", purpose: "Scan a customer's card, or find them by name", milestone: "M8", built: true },
+  { id: "S112", title: "Rewards member", path: "/rewards/[id]", purpose: "Punch a card, give a free or birthday treat, undo", milestone: "M8", built: true },
+  { id: "S113", title: "Rewards counter card", path: "/rewards/print", purpose: "A printable sign-up QR card for the counter", milestone: "M8", built: true },
+  { id: "S114", title: "Break-even", path: "/reports/break-even", purpose: "Each shop's daily break-even and this month against it; fixed costs and seasons", milestone: "M8", built: true },
+  { id: "S115", title: "Off-season planner", path: "/reports/off-season", purpose: "The slow months' shortfall and what to set aside in the busy ones", milestone: "M8", built: true },
+  { id: "S107", title: "Training", path: "/training", purpose: "The training list each new person ticks off, and who has finished", milestone: "M8", built: true },
   { id: "S57", title: "Customize profit and loss", path: "/reports/[key]/customize", purpose: "Choose what the profit and loss shows", milestone: "M8", built: true },
 ];
 
@@ -123,6 +138,20 @@ export function screenForPath(pathname: string): Screen | undefined {
   });
 }
 
+/** shop staff's menu: only their pages (src/lib/auth/staff-pages.ts) */
+export const STAFF_NAV: { label?: string; items: { label: string; href: string; icon: string }[] }[] = [
+  { items: [
+    { label: "Home", href: "/", icon: "home" },
+    { label: "Stock", href: "/stock", icon: "boxes" },
+    { label: "Checklists", href: "/checklists", icon: "clipboard" },
+    { label: "Catering", href: "/catering", icon: "calendar" },
+    { label: "Feedback", href: "/feedback", icon: "star" },
+    { label: "Rewards", href: "/rewards", icon: "gift" },
+    { label: "Recipes", href: "/recipes", icon: "book" },
+    { label: "Training", href: "/training", icon: "school" },
+  ] },
+];
+
 /** the menus list only what works: a page that isn't built yet stays out until it is (test/menus.test.ts) */
 export const NAV: { label?: string; items: { label: string; href: string; icon: string }[] }[] = [
   { items: [{ label: "Home", href: "/", icon: "home" }] },
@@ -134,9 +163,12 @@ export const NAV: { label?: string; items: { label: string; href: string; icon: 
       { label: "Customers", href: "/sales/customers", icon: "users" },
       { label: "Catering", href: "/catering", icon: "calendar" },
       { label: "Feedback", href: "/feedback", icon: "star" },
+      { label: "Rewards", href: "/rewards", icon: "gift" },
       { label: "Products and services", href: "/sales/products", icon: "package" },
       { label: "Stock", href: "/stock", icon: "boxes" },
       { label: "Checklists", href: "/checklists", icon: "clipboard" },
+      { label: "Recipes", href: "/recipes", icon: "book" },
+      { label: "Training", href: "/training", icon: "school" },
       { label: "Expenses", href: "/expenses", icon: "file" },
       { label: "Vendors", href: "/expenses/vendors", icon: "truck" },
     ],

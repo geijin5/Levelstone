@@ -17,24 +17,24 @@ const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }
  * Stock alerts go once, as an item changes state at a shop; restocking makes it ready again.
  */
 
-export type AlertKind = "sold_out" | "running_low" | "readings";
-export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean() });
+export type AlertKind = "sold_out" | "running_low" | "readings" | "requests";
+export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean(), requests: z.boolean().default(true) });
 export type AlertPrefs = z.infer<typeof prefsInput>;
-const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true };
+const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true, requests: true };
 
 export async function alertPrefs(db: Queryable, companyId: string, userId: string): Promise<AlertPrefs & { devices: number }> {
-  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean }>(
-    `select by_email, by_push, sold_out, running_low, readings from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
+  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean; requests: boolean }>(
+    `select by_email, by_push, sold_out, running_low, readings, requests from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
   const devices = (await db.query<{ n: number }>(`select count(*)::int as n from push_subscriptions where user_id = $1`, [userId])).rows[0].n;
-  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings } : DEFAULTS), devices };
+  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings, requests: p.requests } : DEFAULTS), devices };
 }
 
 export async function saveAlertPrefs(db: Queryable, companyId: string, userId: string, raw: z.input<typeof prefsInput>): Promise<void> {
   const p = prefsInput.parse(raw);
   await db.query(
-    `insert into alert_prefs (company_id, user_id, by_email, by_push, sold_out, running_low, readings) values ($1,$2,$3,$4,$5,$6,$7)
-     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, updated_at = now()`,
-    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings]);
+    `insert into alert_prefs (company_id, user_id, by_email, by_push, sold_out, running_low, readings, requests) values ($1,$2,$3,$4,$5,$6,$7,$8)
+     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, requests = $8, updated_at = now()`,
+    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings, p.requests]);
 }
 
 /** the browsers' push services. Anything else is refused, so the server only ever sends to them */
@@ -91,7 +91,7 @@ export function webPushSender(keys: { publicKey: string; privateKey: string }): 
 
 export type Deps = { transport?: Transport; push?: PushSend; backoffMs?: number[] };
 const escapeHtml = (x: string) => x.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
-const COLUMN: Record<AlertKind, string> = { sold_out: "sold_out", running_low: "running_low", readings: "readings" };
+const COLUMN: Record<AlertKind, string> = { sold_out: "sold_out", running_low: "running_low", readings: "readings", requests: "requests" };
 
 /** sends one alert to everyone in the company who wants this kind. Server only (base db) */
 export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a: { title: string; lines: string[]; href: string }, deps: Deps = {}): Promise<{ emails: number; pushes: number }> {

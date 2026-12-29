@@ -112,6 +112,7 @@ export function MenuSetup({ settings, locations, origin, canWrite }: { settings:
         <h2 id="h-code" className="text-base font-semibold">Put it on your website</h2>
         <Snippet label="A. Let Levelstone show the list" code={`<div data-levelstone-menu></div>\n${script}`} />
         <Snippet label="B. Or mark your own menu" code={`<li data-levelstone-item="${example}">${example}</li>\n<!-- …the rest of your menu… -->\n${script}`} />
+        <Snippet label="C. Flavor of the week (with A or B)" code={`<div data-levelstone-feature></div>`} />
         <div className="flex flex-col gap-2 text-sm">
           <p><strong>On cPanel:</strong> File Manager → public_html → your menu page (often <code>menu.html</code> or <code>index.html</code>) → Edit. Paste A where the list should go, or add <code>{`data-levelstone-item="…"`}</code> to each flavor line for B, and paste the <code>&lt;script&gt;</code> line once, just before <code>&lt;/body&gt;</code>. Save.</p>
           <p><strong>WordPress on cPanel:</strong> edit the menu page and add a <em>Custom HTML</em> block with A.</p>

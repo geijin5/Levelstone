@@ -38,7 +38,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
           body={all ? "Add what you keep in Stock first." : "Items show up here when they reach their running-low level. Set that level, where you buy it and how many to have on each item."}
           action={!all ? <Link href={href({ all: true })} className={buttonStyles({ variant: "secondary" })}>List everything anyway</Link> : undefined} />
       ) : (
-        <ShoppingList key={`${at}-${all}`} rows={rows} locations={locations} at={at} canWrite={can(company.role, "write")}
+        <ShoppingList key={`${at}-${all}`} rows={rows} locations={locations} at={at} canWrite={can(company.role, "shop")}
           title={`${company.name} shopping list${at ? ` · ${locations.find((l) => l.id === at)?.name}` : ""}`} />
       )}
       <Link href={href({ all: !all })} className="self-start text-sm text-accent underline underline-offset-2">{all ? "Only what’s running low" : "Show every item, not just what’s low"}</Link>

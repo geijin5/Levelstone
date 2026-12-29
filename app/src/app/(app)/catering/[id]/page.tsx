@@ -17,7 +17,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const o = await getOrder(db, company.id, id);
   if (!o) notFound();
-  const canWrite = can(company.role, "write");
+  const canWrite = can(company.role, "shop");
+  const canInvoice = can(company.role, "write");
   const dep = o.deposit_invoice && !o.deposit_invoice.voided ? o.deposit_invoice : null;
   const fin = o.final_invoice && !o.final_invoice.voided ? o.final_invoice : null;
   const short = o.stock.filter((s) => s.qty > s.on_hand);
@@ -32,14 +33,14 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
           {o.status === "cancelled" ? <StatusPill status="voided" label="Cancelled" /> : o.status === "done" ? <StatusPill status="closed" label="Invoiced" /> : <StatusPill status="open" label={days === 0 ? "Today" : days > 0 ? `In ${days} ${days === 1 ? "day" : "days"}` : "Event passed"} />}
         </div>
         <p className="text-sm">
-          {formatDate(o.event_date)}{o.start_time ? ` at ${time(o.start_time)}` : ""} · <Link href={`/sales/customers/${o.customer_id}`} className="text-accent underline">{o.customer}</Link>
+          {formatDate(o.event_date)}{o.start_time ? ` at ${time(o.start_time)}` : ""} · {canInvoice ? <Link href={`/sales/customers/${o.customer_id}`} className="text-accent underline">{o.customer}</Link> : o.customer}
           {o.guests ? ` · ${o.guests} guests` : ""}{o.location ? ` · from ${o.location}` : ""}
         </p>
         {o.place && <p className="text-sm text-muted">{o.place}</p>}
-        {canWrite && <OrderButtons id={o.id} status={o.status} canDeposit={!!o.deposit_cents && !dep && o.status === "open"} canFinal={!fin && o.status !== "cancelled" && o.lines.length > 0} hasDeposit={!!dep} />}
+        {canWrite && <OrderButtons id={o.id} status={o.status} canDeposit={canInvoice && !!o.deposit_cents && !dep && o.status === "open"} canFinal={canInvoice && !fin && o.status !== "cancelled" && o.lines.length > 0} hasDeposit={!!dep} />}
       </header>
 
-      {o.status === "open" && days < 0 && !fin && <Banner tone="info" title="The event has passed. Make the final invoice when you’re ready to bill it." />}
+      {o.status === "open" && days < 0 && !fin && <Banner tone="info" title={canInvoice ? "The event has passed. Make the final invoice when you’re ready to bill it." : "The event has passed. Let the owner know it’s ready to bill."} />}
       {o.notes && <Card title="Notes"><p className="text-sm whitespace-pre-wrap">{o.notes}</p></Card>}
 
       <div className="grid gap-6 lg:grid-cols-2">

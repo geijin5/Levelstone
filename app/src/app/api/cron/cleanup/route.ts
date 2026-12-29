@@ -14,6 +14,7 @@ import { runRecurring } from "@/lib/services/recurring";
 import { runLowStock } from "@/lib/services/purchase-orders";
 import { appUrl } from "@/lib/auth/session";
 import { setStatus } from "@/lib/services/server-setup";
+import { runBirthdays } from "@/lib/services/rewards";
 
 /**
  * Daily housekeeping (vercel.json cron): expired sessions and links, old rate-limit windows,
@@ -76,7 +77,11 @@ export async function GET(req: Request) {
     console.error(`weekly summaries failed: ${e.message}`);
     return { sent: 0, failures: 1 };
   });
+  const birthdays = await runBirthdays(base).catch((e: Error) => {
+    console.error(`birthday emails failed: ${e.message}`);
+    return { sent: 0, failures: 1 };
+  });
   // for Settings, Server setup: when the daily job last ran
   await setStatus(base, "cron").catch(() => {});
-  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly, stock });
+  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly, stock, birthdays });
 }

@@ -39,6 +39,8 @@ export const orderInput = z.object({
     rate: dollars,
   })).max(100),
   stock: z.array(z.object({ stockItemId: z.string().uuid(), qty: z.coerce.number().positive("Enter how many").max(1e7) })).max(100).default([]),
+  /** booked from a request on the website's form */
+  requestId: z.string().uuid().nullable().optional(),
 }).refine((v) => v.customerId || v.newCustomer, { message: "Choose a customer, or add a new one", path: ["customerId"] });
 
 export async function saveOrder(db: Pick<Db, "transaction">, companyId: string, userId: string, id: string | null, raw: z.input<typeof orderInput>): Promise<string> {
@@ -66,6 +68,11 @@ export async function saveOrder(db: Pick<Db, "transaction">, companyId: string, 
       id = (await tx.query<{ id: string }>(
         `insert into catering_orders (company_id, customer_id, location_id, title, event_date, start_time, place, guests, notes, deposit_cents, created_by)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`, [companyId, ...vals, userId])).rows[0].id;
+      if (v.requestId) {
+        const r = await tx.query(`update catering_requests set status = 'booked', order_id = $3 where id = $1 and company_id = $2 and status <> 'booked' returning id`, [v.requestId, companyId, id]);
+        if (!r.rows.length) throw new UserError("That request was already booked");
+        await tx.query(`update catering_orders set request_id = $2 where id = $1`, [id, v.requestId]);
+      }
     }
     for (const [i, l] of v.lines.entries())
       await tx.query(`insert into catering_lines (order_id, company_id, item_id, description, qty, rate_cents, position) values ($1,$2,$3,$4,$5,$6,$7)`,

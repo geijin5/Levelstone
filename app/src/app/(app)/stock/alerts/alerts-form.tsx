@@ -75,6 +75,7 @@ export function AlertsForm({ initial, email }: { initial: AlertPrefs & { devices
           {box("soldOut", "Something runs out", "An item reaches zero at a shop, so it shows sold out on your website too")}
           {box("runningLow", "Something gets low", "An item reaches its running-low level")}
           {box("readings", "A checklist reading is off", "Like a freezer warmer than it should be")}
+          {box("requests", "A catering request comes in", "From the booking form on your website")}
         </div>
       </Card>
       <Card title="How">

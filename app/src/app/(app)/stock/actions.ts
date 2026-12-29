@@ -41,28 +41,28 @@ export async function removeBarcodeAction(itemId: string, barcodeId: string): Pr
 
 /** what a scanned code is; null when it isn't on anything yet */
 export async function lookupAction(code: string, locationId: string | null): Promise<ActionResult<Scanned | null>> {
-  return run(async () => { const { db, companyId } = await actionContext("read"); return lookupCode(db, companyId, code.slice(0, 64), locationId); });
+  return run(async () => { const { db, companyId } = await actionContext("self"); return lookupCode(db, companyId, code.slice(0, 64), locationId); });
 }
 export async function moveAction(input: z.input<typeof moveInput>): Promise<ActionResult<{ id: string | null; onHand: number }>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await recordMove(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
+  return run(async () => { const { db, companyId } = await actionContext("shop"); const r = await recordMove(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
 }
 export async function transferAction(input: z.input<typeof transferInput>): Promise<ActionResult<{ id: string; onHandFrom: number; onHandTo: number }>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await recordTransfer(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
+  return run(async () => { const { db, companyId } = await actionContext("shop"); const r = await recordTransfer(db, companyId, input); alertsLater(companyId); return r; }, () => done(input.itemId));
 }
 export async function receiveAction(input: z.input<typeof receiveInput>): Promise<ActionResult<number>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); const r = await receiveMany(db, companyId, input); alertsLater(companyId); return r; }, () => { done(); revalidatePath("/stock/shopping"); });
+  return run(async () => { const { db, companyId } = await actionContext("shop"); const r = await receiveMany(db, companyId, input); alertsLater(companyId); return r; }, () => { done(); revalidatePath("/stock/shopping"); });
 }
 export async function setCostAction(id: string, dollars: string): Promise<ActionResult<number | null>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); return setUnitCost(db, companyId, id, dollars); }, () => { done(id); revalidatePath("/stock/profit"); });
 }
 export async function undoAction(moveId: string, itemId: string): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, companyId } = await actionContext("write"); await undoMove(db, companyId, moveId); alertsLater(companyId); return undefined; }, () => done(itemId));
+  return run(async () => { const { db, companyId } = await actionContext("shop"); await undoMove(db, companyId, moveId); alertsLater(companyId); return undefined; }, () => done(itemId));
 }
 
 /** when Stock is opened: Square sales since the last look, if it's been a few minutes */
 export async function syncOnOpenAction(): Promise<ActionResult<{ moves: number }>> {
   return run(async () => {
-    const { companyId } = await actionContext("read");
+    const { companyId } = await actionContext("self");
     const r = await syncAllSquareStock(await getBaseDb(), { companyId, staleMs: 3 * 60_000 });
     return { moves: r.moves };
   }, () => revalidatePath("/stock"));

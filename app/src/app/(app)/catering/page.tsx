@@ -5,6 +5,8 @@ import { CalendarDays, Plus } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { listOrders, upcomingStockNeeds, type OrderRow } from "@/lib/services/catering";
+import { formSettings, listRequests } from "@/lib/services/catering-requests";
+import { Requests } from "./requests";
 import { Card, EmptyState, StatusPill, Table, TBody, Td, Th, THead, Tr, buttonStyles, cn, formatDate, formatMoney } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 
@@ -48,7 +50,9 @@ function Orders({ rows, today, caption }: { rows: OrderRow[]; today: string; cap
 
 async function Body({ searchParams }: { searchParams: SP }) {
   const [{ db, company, today }, sp] = await Promise.all([appContext(), searchParams]);
-  const canWrite = can(company.role, "write");
+  const canWrite = can(company.role, "shop");
+  const owner = can(company.role, "write");
+  const [requests, form] = await Promise.all([listRequests(db, company.id), owner ? formSettings(db, company.id) : null]);
   const past = sp.show === "past";
   const rows = past
     ? (await listOrders(db, company.id, { to: shift(today, -1), status: "all" })).reverse()
@@ -57,6 +61,10 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const short = needs.filter((n) => n.short > 0);
   return (
     <div className="flex flex-col gap-6">
+      {!past && requests.length > 0 && <Requests rows={requests} canAct={canWrite} />}
+      {owner && !form?.enabled && !past && (
+        <p className="text-sm text-muted">Take requests on your website: <Link href="/catering/form" className="text-accent underline">set up the catering form</Link>.</p>
+      )}
       <nav aria-label="Which orders" className="flex gap-1 text-sm">
         <Link href="/catering" aria-current={!past ? "page" : undefined} className={cn("rounded-md px-3 py-1.5", !past ? "bg-surface-sunken font-semibold" : "text-muted")}>Coming up</Link>
         <Link href="/catering?show=past" aria-current={past ? "page" : undefined} className={cn("rounded-md px-3 py-1.5", past ? "bg-surface-sunken font-semibold" : "text-muted")}>Past</Link>
@@ -87,11 +95,19 @@ async function Body({ searchParams }: { searchParams: SP }) {
   );
 }
 
+/** the owner's way to the website form, once it's on */
+async function FormLink() {
+  const { db, company } = await appContext();
+  if (!can(company.role, "write")) return null;
+  const f = await formSettings(db, company.id);
+  return f?.enabled ? <Link href="/catering/form" className={buttonStyles({ variant: "secondary" })}>Website form</Link> : null;
+}
+
 export default function CateringPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageHeader title="Catering" description="Parties, socials and big orders: the event, the deposit, the invoice and the stock it takes."
-        actions={<Link href="/catering/new" className={buttonStyles()}><Plus aria-hidden className="size-4" />New order</Link>} />
+        actions={<div className="flex flex-wrap gap-2"><Suspense fallback={null}><FormLink /></Suspense><Link href="/catering/new" className={buttonStyles()}><Plus aria-hidden className="size-4" />New order</Link></div>} />
       <PageBody><Suspense fallback={<TableSkeleton rows={6} />}><Body searchParams={searchParams} /></Suspense></PageBody>
     </>
   );

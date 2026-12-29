@@ -15,7 +15,7 @@ export function TopBar({ left, center, right }: { left: React.ReactNode; center?
 /** Left nav. Collapsed = icons only, labels move to aria-label + tooltip. */
 export function Sidebar({ collapsed, children, label = "Main" }: { collapsed?: boolean; children: React.ReactNode; label?: string }) {
   return (
-    <nav aria-label={label} data-collapsed={collapsed || undefined} className={cn("group/nav flex h-full flex-col gap-0.5 border-r border-border bg-nav-bg p-2", collapsed ? "w-sidebar-collapsed" : "w-sidebar")}>
+    <nav aria-label={label} data-collapsed={collapsed || undefined} className={cn("group/nav flex h-full flex-col gap-0.5 overflow-y-auto overscroll-contain border-r border-border bg-nav-bg p-2", collapsed ? "w-sidebar-collapsed" : "w-sidebar")}>
       {children}
     </nav>
   );

@@ -17,7 +17,7 @@ import { UserError } from "./lists";
  * goes through the owner connection, because the person accepting isn't a member yet: it checks
  * the token or the verified email itself.
  */
-export const INVITE_ROLES = ["admin", "standard", "accountant", "reports_only"] as const;
+export const INVITE_ROLES = ["admin", "standard", "accountant", "reports_only", "staff"] as const;
 export type InviteRole = (typeof INVITE_ROLES)[number];
 export const ROLE_INFO: Record<Role, { label: string; help: string }> = {
   admin: { label: "Admin", help: "Everything, including company settings, closing the books, and who has access" },
@@ -25,6 +25,7 @@ export const ROLE_INFO: Record<Role, { label: string; help: string }> = {
   accountant: { label: "Accountant", help: "Like Standard, plus the audit log. For your bookkeeper or tax preparer." },
   reports_only: { label: "View only", help: "See everything and run reports. Can't change anything." },
   time_only: { label: "Time only", help: "Time entries only" },
+  staff: { label: "Shop staff", help: "Checklists, scanning and counting stock, catering orders and customer feedback. No bank, sales, expenses or reports." },
 };
 const INVITE_DAYS = 7;
 

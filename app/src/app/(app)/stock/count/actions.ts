@@ -13,16 +13,16 @@ const run = async <T,>(fn: () => Promise<T>, paths: string[] = []): Promise<Acti
 };
 
 export async function startCountAction(locationId: string | null): Promise<ActionResult<string>> {
-  return run(async () => { const { db, companyId, user } = await actionContext("write"); return startCount(db, companyId, user.id, locationId); });
+  return run(async () => { const { db, companyId, user } = await actionContext("shop"); return startCount(db, companyId, user.id, locationId); });
 }
 export async function countLineAction(input: z.input<typeof lineInput>): Promise<ActionResult<{ expected: number; counted: number | null; diff: number }>> {
   return run(async () => {
-    const { db, companyId, user } = await actionContext("write");
+    const { db, companyId, user } = await actionContext("shop");
     const r = await setCountLine(db, companyId, user.id, input);
     after(async () => stockAlertsQuietly(await getBaseDb(), companyId));
     return r;
   });
 }
 export async function finishCountAction(countId: string): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, companyId, user } = await actionContext("write"); await finishCount(db, companyId, user.id, countId); return undefined; }, [`/stock/count/${countId}`]);
+  return run(async () => { const { db, companyId, user } = await actionContext("shop"); await finishCount(db, companyId, user.id, countId); return undefined; }, [`/stock/count/${countId}`]);
 }

@@ -19,6 +19,11 @@ export const LIMITS = {
   // the public feedback page: a few a day from one phone network, and a ceiling per shop
   feedbackPerIp: (ip: string): Limit => ({ key: `feedback:ip:${ip}`, max: 12, windowSec: 60 * 60 }),
   feedbackPerPage: (pageId: string): Limit => ({ key: `feedback:page:${pageId}`, max: 300, windowSec: 60 * 60 }),
+  // the public catering request form
+  requestPerIp: (ip: string): Limit => ({ key: `catering-request:ip:${ip}`, max: 5, windowSec: 60 * 60 }),
+  requestPerForm: (companyId: string): Limit => ({ key: `catering-request:company:${companyId}`, max: 60, windowSec: 60 * 60 }),
+  rewardsPerIp: (ip: string): Limit => ({ key: `rewards:ip:${ip}`, max: 10, windowSec: 60 * 60 }),
+  rewardsPerProgram: (companyId: string): Limit => ({ key: `rewards:company:${companyId}`, max: 200, windowSec: 60 * 60 }),
   passwordCheckPerUser: (userId: string): Limit => ({ key: `password:user:${userId}`, max: 10, windowSec: 15 * 60 }),
 };
 

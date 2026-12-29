@@ -107,6 +107,14 @@ Then go through **Settings**:
 **Settings → Users → Invite.** Give each person the smallest role that does the job (for example,
 view-only for your accountant until they need more).
 
+**Shop staff** is the role for people who work the counter. They get their own Home (scan stock,
+today's checklists, catering this week, what's running low) and a short menu: Stock, Checklists,
+Catering and Feedback. They can scan and count stock, fill in checklists, book catering orders and
+read feedback. They can't see the bank, sales, expenses, reports or settings, and they can't add
+stock items, change the checklists, or make invoices. The database itself refuses them the rest,
+not just the menu. Each person needs their own email to sign in; they can turn on two-step sign-in
+and phone alerts from their own account.
+
 ### Choose when Levelstone signs you out
 
 After **30 minutes** with no clicks, typing or scrolling you're signed out, with a warning a minute
@@ -512,6 +520,67 @@ deposit, and the stock it takes. On the order:
 - **Make the final invoice** after the event bills the order with the deposit taken off.
 - The Catering page shows the stock the next two weeks' orders need against what each shop has.
   Nothing comes off stock until you use it, the same as any day.
+
+**20. A catering form on your website.** **Catering → set up the catering form → Turn on the
+form.** Copy code A (the form right on your page) or code B (a button that opens it) into your
+website once. The page shows the steps for cPanel. When someone sends a request it appears at the
+top of **Catering**, and you're alerted if you've ticked **A catering request comes in** in **Stock →
+Alerts**. **Book it** opens a new order with their details filled in (and their customer record, if
+their email matches one); add what you're charging and save. **Decline** clears it, but doesn't
+message them, so reply yourself. **Pause** closes the form; **New link** replaces it, and the old code
+stops working.
+
+**21. Recipe cards and the allergen chart.** **Recipes → New card.** Give it a name, a kind (cards
+are grouped by it), what goes in and the steps, one a line, and mark each allergen as Contains or May
+contain (for shared scoops and toppings). On the card, **Add a photo** takes one from your phone.
+**Add cards for ice cream flavors** makes a card for each flavor made here in Stock, so the chart lists
+them; open each and mark its allergens. Staff see every card on their phone, and the **Customer can’t
+have** buttons hide anything with that allergen. **Allergen chart** prints the whole menu on one page
+for the wall. Always check the tubs’ own labels too: the chart is only as right as the cards.
+
+**22. Training for new staff.** **Training → Add the suggested training list**, then change, add or
+remove jobs to fit your shops. Each person sees the list on their phone (and on their Home until
+they finish) and ticks each job once they can do it alone. You see everyone’s progress; open a person
+and tap **Sign off what’s ticked**. A signed-off job can’t be unticked.
+
+**23. Price check.** **Stock → Price check.** Choose the margin you want to keep, and what goes up and
+by how much (one stock item, or all of it), and it shows the price each Square item needs, rounded
+up. Change prices in Square: Levelstone reads them on its next sync. It needs Square items linked to
+stock, and stock costs, from **Profit per item**.
+
+**24. Flavor planner.** **Stock → Flavor planner.** Add flavors to each of the next twelve months, for
+one shop or every shop. A flavor named like a Stock item shows what’s on hand. Three weeks ahead it
+tells you to order, two weeks before the month starts. **Copy last year’s** fills an empty month from
+the same month last year.
+
+**25. The rewards club.** **Rewards → Turn on the rewards club**, then set the deal (buy 9, the 10th
+free, say) and the birthday treat. **Print a counter card** for each counter, and add the link to your
+website. Customers scan it, give a name, email and (if they like) a birthday month and day, and get a
+card on their phone, also sent by email. At the counter: **Rewards card** on staff Home (or **Scan a
+card**), point the camera at the customer’s QR code, and tap **Punch the card** (use + for several
+items). **Give the free treat** and **Give the birthday treat** appear when there is one. **Undo my last
+change** works for 30 minutes. Birthday emails go out from the daily job, up to three days before the
+birthday, once a year; the treat is good from 3 days before to 7 after. Customers can stop emails from
+their card.
+
+**26. Flavor of the week.** **Stock → Website menu → Flavor of the week.** Name it, add a line about it
+and its last day. Paste code C (`<div data-levelstone-feature></div>`) where it should show on your
+website, alongside the menu code; it disappears after the last day. Copy the ready-made post for
+Facebook or Instagram, or tap **Share** on your phone. On **Feedback**, the winning poll flavor has a
+**Make it flavor of the week** link.
+
+**27. Booked dates on the catering form.** On **Catering → Website form**, leave **Show booked dates**
+on, and set how many events make a day full (1 if you do one event a day). The form on your website
+then shows a calendar with full days crossed out, and won’t take requests for them. Only the dates
+show, never who booked. Cancelled orders don’t count.
+
+**28. Break-even and the off-season planner.** **Reports → Break-even.** Add each fixed cost (rent,
+wages, insurance, loan payments), for one shop or shared, and the months it’s paid; set each shop’s
+open months and days a week; and the share of each sale that goes on stock, cups and card fees (your
+books suggest one). Each shop then shows what it needs to sell a day, yesterday against it, and how
+far ahead or behind the month is; Home shows the same in short. **Off-season planner** uses last year’s
+sales for each month to show the slow months’ shortfall and how much to set aside in each good month.
+Enter what you’ve set aside so far on Break-even.
 
 ## Part 8. The monthly routine
 

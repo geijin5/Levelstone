@@ -72,6 +72,7 @@ async function Body() {
               <Rows rows={linkedAddons} />
             </section>
           )}
+          <p className="text-sm"><Link href="/stock/prices" className="text-accent underline">Price check</Link>: what to charge to keep your margin when a cost goes up.</p>
           <p className="text-sm text-muted">Left over is the price less the stock each sale uses up, before card fees, cups, lids, wages and rent. Prices come from Square; an item with a price you set at the register shows “Varies”.</p>
         </>
       )}

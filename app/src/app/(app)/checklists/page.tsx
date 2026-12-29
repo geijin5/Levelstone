@@ -19,6 +19,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const at = locations.find((l) => l.id === sp.at)?.id ?? locations[0]?.id ?? null;
   const [lists, season] = await Promise.all([checklistsToday(db, company.id, { locationId: at, date: today }), seasonLists(db, company.id, at)]);
   const canWrite = can(company.role, "write");
+  const canShop = can(company.role, "shop");
   const time = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: company.timezone || "UTC", hour: "numeric", minute: "2-digit" });
 
   return (
@@ -58,7 +59,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                 </div>
                 {l.run_id
                   ? <Link href={`/checklists/runs/${l.run_id}`} className={buttonStyles({ variant: done ? "ghost" : "primary", size: "sm" })}>{done ? "See it" : "Carry on"}</Link>
-                  : canWrite && l.total > 0 ? <OpenButton checklistId={l.id} locationId={at} /> : null}
+                  : canShop && l.total > 0 ? <OpenButton checklistId={l.id} locationId={at} /> : null}
               </li>
             );
           })}
@@ -86,7 +87,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                   </div>
                   {open
                     ? <Link href={`/checklists/runs/${l.run_id}`} className={buttonStyles({ variant: "primary", size: "sm" })}>Carry on</Link>
-                    : canWrite && l.total > 0 ? <OpenButton checklistId={l.id} locationId={at} /> : null}
+                    : canShop && l.total > 0 ? <OpenButton checklistId={l.id} locationId={at} /> : null}
                 </li>
               );
             })}

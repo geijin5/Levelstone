@@ -18,7 +18,7 @@ async function Body() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <p className="text-sm text-muted">Go round the shop and count each item. You won’t see what Stock expected until you’ve typed the count, so it’s a fair count. Missing stock (spills, samples, theft) shows at the end, with roughly what it cost.</p>
-      {can(company.role, "write") && <StartCount shops={locations.map((l) => ({ id: l.id, name: l.name }))} />}
+      {can(company.role, "shop") && <StartCount shops={locations.map((l) => ({ id: l.id, name: l.name }))} />}
       {past.length > 0 && (
         <section aria-labelledby="h-past" className="flex flex-col gap-2">
           <h2 id="h-past" className="text-base font-semibold">Past counts</h2>

@@ -11,18 +11,18 @@ const run = async <T,>(fn: () => Promise<T>): Promise<ActionResult<T>> => {
 };
 
 export async function savePrefsAction(input: z.input<typeof prefsInput>): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, companyId, user } = await actionContext("read"); await saveAlertPrefs(db, companyId, user.id, input); return undefined; });
+  return run(async () => { const { db, companyId, user } = await actionContext("self"); await saveAlertPrefs(db, companyId, user.id, input); return undefined; });
 }
 /** the public half of the server's push key, for the phone to subscribe with */
 export async function pushKeyAction(): Promise<ActionResult<string>> {
-  return run(async () => { await actionContext("read"); return (await vapidKeys(await getBaseDb())).publicKey; });
+  return run(async () => { await actionContext("self"); return (await vapidKeys(await getBaseDb())).publicKey; });
 }
 export async function subscribeAction(input: z.input<typeof subscriptionInput>): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db, user } = await actionContext("read"); await savePushSubscription(db, user.id, input); return undefined; });
+  return run(async () => { const { db, user } = await actionContext("self"); await savePushSubscription(db, user.id, input); return undefined; });
 }
 export async function unsubscribeAction(endpoint: string): Promise<ActionResult<undefined>> {
-  return run(async () => { const { db } = await actionContext("read"); await removePushSubscription(db, endpoint.slice(0, 1000)); return undefined; });
+  return run(async () => { const { db } = await actionContext("self"); await removePushSubscription(db, endpoint.slice(0, 1000)); return undefined; });
 }
 export async function testAlertAction(): Promise<ActionResult<{ emails: number; pushes: number; none: boolean }>> {
-  return run(async () => { const { companyId, user } = await actionContext("read"); return testAlert(await getBaseDb(), companyId, user.id); });
+  return run(async () => { const { companyId, user } = await actionContext("self"); return testAlert(await getBaseDb(), companyId, user.id); });
 }
