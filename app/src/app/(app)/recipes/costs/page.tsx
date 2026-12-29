@@ -6,6 +6,9 @@ import { recipeCosts } from "@/lib/services/recipe-costs";
 import { EmptyState, Table, TBody, Td, Th, THead, Tr, cn, formatMoney } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { NoAccess } from "@/components/app/missing";
+import { can } from "@/lib/auth/permissions";
+import { Card } from "@/components/ui";
+import { PriceSuggest } from "./price-suggest";
 
 export const metadata: Metadata = { title: "Recipe costs" };
 
@@ -31,6 +34,7 @@ async function Body() {
           ))}
         </TBody>
       </Table>
+      <Card title="Price suggestions" className="mt-4"><PriceSuggest rows={rows} canWrite={can(company.role, "write")} /></Card>
       <p className="text-sm text-muted">Margins under 60% are in red. Stock costs come from <Link href="/stock/profit" className="text-accent underline">Profit per item</Link>, so a supplier’s price change shows here as soon as you update it.{without > 0 && ` ${without} ${without === 1 ? "card has" : "cards have"} no costs yet.`}</p>
     </div>
   );

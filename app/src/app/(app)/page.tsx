@@ -20,6 +20,7 @@ import { Amount, cn, formatDate } from "@/components/ui";
 import { GetStartedCard } from "./get-started";
 import { StaffHome } from "./staff-home";
 import { BreakEvenCard } from "./break-even-card";
+import { ShiftNotesCard } from "./shift-notes-card";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -188,7 +189,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={null}><BreakEvenCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={null}><BreakEvenCard /></Suspense><Suspense fallback={null}><ShiftNotesCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }

@@ -9,6 +9,7 @@ import { toResult, type ActionResult } from "@/lib/actions/result";
 import { companyToday } from "@/lib/services/company";
 import { codeFromScan, findMembers, memberIdByCode, newSignupLink, punchCard, removeMember, saveProgram, setRewardsEnabled, turnOnRewards, undoLast, giveBirthdayTreat, giveFreeTreat, setMemberPhone, type MemberRow, type programInput } from "@/lib/services/rewards";
 import { isUuid } from "@/lib/util/periods";
+import { sendMissYou, type missYouInput } from "@/lib/services/rewards-insights";
 import { UserError } from "@/lib/services/lists";
 
 const run = async <T,>(fn: () => Promise<T>): Promise<ActionResult<T>> => {
@@ -77,5 +78,11 @@ export async function setRewardsAutoJoinAction(on: boolean): Promise<ActionResul
     // only sales from when it's switched on: never the months of sales already read
     await db.query(`update rewards_programs set square_auto_join = $2, square_auto_join_since = case when $2 then coalesce(case when square_auto_join then square_auto_join_since end, now()) end where company_id = $1`, [companyId, on]);
     return undefined;
+  });
+}
+export async function sendMissYouAction(input: z.input<typeof missYouInput>): Promise<ActionResult<{ sent: number; skipped: number }>> {
+  return run(async () => {
+    const { db, companyId, company } = await actionContext("write");
+    return sendMissYou(db, await getBaseDb(), companyId, companyToday(company), input);
   });
 }

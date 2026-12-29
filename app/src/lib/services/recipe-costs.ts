@@ -103,3 +103,13 @@ export async function costableStock(db: Queryable, companyId: string): Promise<{
   return (await db.query<{ id: string; name: string; unit: string; unit_cost_cents: number | null }>(
     `select id, name, unit, unit_cost_cents::float8 as unit_cost_cents from stock_items where company_id = $1 and is_active order by lower(name)`, [companyId])).rows;
 }
+
+export { suggestPriceClient as suggestPrice } from "@/lib/recipe-price";
+
+/** just the selling price on a card */
+export async function setRecipePrice(db: Queryable, companyId: string, recipeId: string, priceCents: number): Promise<void> {
+  if (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 100_000_00) throw new UserError("That price doesn’t look right");
+  if (!(await db.query(`select 1 from recipes where id = $1 and company_id = $2`, [recipeId, companyId])).rows.length) throw new UserError("That card no longer exists");
+  await db.query(`insert into recipe_prices (recipe_id, company_id, price_cents) values ($1,$2,$3)
+                  on conflict (recipe_id) do update set price_cents = $3, updated_at = now()`, [recipeId, companyId, priceCents]);
+}

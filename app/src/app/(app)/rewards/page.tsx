@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Gift, Printer, ScanLine } from "lucide-react";
+import { BarChart3, Gift, Printer, ScanLine } from "lucide-react";
+import { CodeBox } from "@/components/app/code-box";
+import { BRAND_COLORS } from "@/lib/brand";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { appUrl } from "@/lib/auth/session";
@@ -55,6 +57,13 @@ async function Body() {
                 <LinkControls enabled={p.enabled} />
               </div>
             </Card>
+            <Card title="“Check your punches” on your website">
+              <div className="flex flex-col gap-3 text-sm">
+                <p>Customers type their mobile number or email and get their card’s link by email. Paste one of these into your website once, the same way as the menu (cPanel steps are in the guide).</p>
+                <CodeBox label="A. The box right on your page" code={`<iframe id="levelstone-punches" src="${url}/lookup" title="Check your punches" style="width:100%;min-height:340px;border:0" loading="lazy"></iframe>\n<script>addEventListener("message",function(e){if(e.origin==="${new URL(url).origin}"&&e.data&&e.data.levelstoneHeight){document.getElementById("levelstone-punches").style.height=e.data.levelstoneHeight+"px"}});</script>`} />
+                <CodeBox label="B. A button" code={`<a href="${url}/lookup" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:8px;background:${BRAND_COLORS.accent};color:${BRAND_COLORS.onAccent};text-decoration:none;font-weight:600">Check your punches</a>`} />
+              </div>
+            </Card>
             <Card title="The deal"><ProgramForm p={p} /></Card>
             <Card title="On the Square register"><SquareRewards s={await rewardsSquareState(db, company.id)} canWrite={can(company.role, "write")} /></Card>
           </div>
@@ -68,7 +77,7 @@ export default function RewardsPage() {
   return (
     <>
       <PageHeader title="Rewards" description="A punch card on your customers’ phones, and a birthday treat."
-        actions={<Link href="/rewards/scan" className={buttonStyles()}><ScanLine aria-hidden className="size-4" />Scan a card</Link>} />
+        actions={<><Link href="/rewards/insights" className={buttonStyles({ variant: "secondary" })}><BarChart3 aria-hidden className="size-4" />Insights</Link><Link href="/rewards/scan" className={buttonStyles()}><ScanLine aria-hidden className="size-4" />Scan a card</Link></>} />
       <PageBody><Suspense fallback={<TableSkeleton rows={6} />}><Body /></Suspense></PageBody>
     </>
   );

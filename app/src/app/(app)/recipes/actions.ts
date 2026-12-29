@@ -5,7 +5,7 @@ import { actionContext } from "@/lib/context";
 import { toResult, type ActionResult } from "@/lib/actions/result";
 import { cardsFromStock, deleteRecipe, removeRecipePhoto, saveRecipe, setRecipeActive, setRecipePhoto, type recipeInput } from "@/lib/services/recipes";
 import { UserError } from "@/lib/services/lists";
-import { saveRecipeCost, type costInput } from "@/lib/services/recipe-costs";
+import { saveRecipeCost, type costInput, setRecipePrice } from "@/lib/services/recipe-costs";
 
 const run = async <T,>(fn: () => Promise<T>): Promise<ActionResult<T>> => {
   try { const data = await fn(); revalidatePath("/recipes", "layout"); return { ok: true, data }; } catch (e) { return toResult(e); }
@@ -37,4 +37,7 @@ export async function cardsFromStockAction(): Promise<ActionResult<number>> {
 
 export async function saveRecipeCostAction(id: string, input: z.input<typeof costInput>): Promise<ActionResult<undefined>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); await saveRecipeCost(db, companyId, id, input); return undefined; });
+}
+export async function setRecipePriceAction(id: string, priceCents: number): Promise<ActionResult<undefined>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); await setRecipePrice(db, companyId, id, priceCents); return undefined; });
 }

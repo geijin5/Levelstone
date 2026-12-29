@@ -6,6 +6,8 @@ import { checklistsToday } from "@/lib/services/checklists";
 import { listOrders } from "@/lib/services/catering";
 import { lowStock } from "@/lib/services/stock";
 import { myTraining } from "@/lib/services/training";
+import { openNotes } from "@/lib/services/shift-notes";
+import { ShiftNotes } from "./shift-notes";
 import { Card, buttonStyles, cn, formatDate } from "@/components/ui";
 
 const shift = (iso: string, days: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
@@ -16,11 +18,12 @@ export async function StaffHome() {
   const { db, company, today, user } = await appContext();
   const locations = (await listLocations(db, company.id)).filter((l) => l.is_active);
   const shops = locations.length ? locations.map((l) => ({ id: l.id as string | null, name: l.name })) : [{ id: null, name: "" }];
-  const [lists, orders, low, training] = await Promise.all([
+  const [lists, orders, low, training, notes] = await Promise.all([
     Promise.all(shops.map(async (s) => ({ shop: s, lists: await checklistsToday(db, company.id, { locationId: s.id, date: today }) }))),
     listOrders(db, company.id, { from: today, to: shift(today, 7) }),
     lowStock(db, company.id),
     myTraining(db, company.id, user.id),
+    openNotes(db, company.id, user.id, { recentDone: true }),
   ]);
   const trained = training.filter((t) => t.done_at).length;
   const big = cn(buttonStyles({ variant: "secondary" }), "h-14 text-base");
@@ -41,6 +44,10 @@ export async function StaffHome() {
           <span className="text-sm">{trained} of {training.length} done</span>
         </Link>
       )}
+
+      <Card title="Notes from the last shift">
+        <ShiftNotes notes={notes} shops={locations.map((l) => ({ id: l.id, name: l.name }))} timezone={company.timezone} canDeleteAny={false} />
+      </Card>
 
       <Card title="Today’s checklists">
         {lists.every((l) => !l.lists.length) ? <p className="text-sm text-muted">No checklists yet. The owner sets them up.</p> : (

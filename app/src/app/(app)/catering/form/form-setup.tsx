@@ -1,24 +1,12 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Copy, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { CodeBox } from "@/components/app/code-box";
 import { Button, Card, Checkbox, Field, Input, StatusPill, Textarea, buttonStyles, cn, useToast } from "@/components/ui";
 import type { FormSettings } from "@/lib/services/catering-requests";
 import { BRAND_COLORS } from "@/lib/brand";
 import { newFormLinkAction, saveBookedAction, saveFormNoteAction, setFormEnabledAction, turnOnFormAction } from "../actions";
-
-function CodeBox({ label, code }: { label: string; code: string }) {
-  const toast = useToast();
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold">{label}</span>
-        <Button size="sm" variant="secondary" onClick={async () => { await navigator.clipboard.writeText(code); toast({ tone: "success", title: "Copied" }); }}><Copy aria-hidden className="size-4" />Copy</Button>
-      </div>
-      <pre className="overflow-x-auto rounded-md bg-surface-sunken p-3 text-xs whitespace-pre-wrap break-all" aria-label={label}>{code}</pre>
-    </div>
-  );
-}
 
 export function FormSetup({ settings, url, origin }: { settings: FormSettings | null; url: string | null; origin: string }) {
   const router = useRouter();

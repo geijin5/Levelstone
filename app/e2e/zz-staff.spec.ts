@@ -1,4 +1,4 @@
-import { test, expect, asDemo, seen, freshEmail, lastEmail, expectAccessible, expectNoSideScroll, signUpAndConfirm } from "./fixtures";
+import { test, expect, asDemo, seen, label, freshEmail, lastEmail, expectAccessible, expectNoSideScroll, signUpAndConfirm } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -27,6 +27,10 @@ test("STAFF-1 a shop staff login: their own Home and menu, and nothing about mon
   // Home: the day's jobs, no money
   await expect(p.getByRole("link", { name: "Scan stock" })).toBeVisible();
   await expect(p.getByRole("heading", { name: "Today’s checklists" })).toBeVisible();
+  await expect(p.getByRole("heading", { name: "Notes from the last shift" })).toBeVisible();
+  await label(p, /Leave a note for the next shift/).fill("Freezer 2 is noisy");
+  await p.getByRole("button", { name: "Leave the note" }).click();
+  await expect(p.getByRole("list", { name: "Shift notes" }).getByText("Freezer 2 is noisy")).toBeVisible();
   await expect(p.getByText("Money owed to you")).toHaveCount(0);
   await expect(p.getByText("Bank accounts (in your books)")).toHaveCount(0);
   await expect(p.getByRole("button", { name: "New" })).toHaveCount(0);
@@ -42,7 +46,7 @@ test("STAFF-1 a shop staff login: their own Home and menu, and nothing about mon
   await expect(p.getByRole("link", { name: "Add an item" })).toHaveCount(0);
 
   // anything else sends them home
-  for (const url of ["/banking", "/sales", "/reports/profit-and-loss", "/settings", "/stock/square", "/catering/form"]) {
+  for (const url of ["/banking", "/sales", "/reports/profit-and-loss", "/settings", "/stock/square", "/catering/form", "/rewards/insights", "/recipes/costs"]) {
     await p.goto(url, { waitUntil: "networkidle" });
     await expect(p, url).toHaveURL(/\/$/);
   }

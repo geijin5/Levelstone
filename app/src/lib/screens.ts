@@ -125,6 +125,8 @@ export const SCREENS: Screen[] = [
   { id: "S113", title: "Rewards counter card", path: "/rewards/print", purpose: "A printable sign-up QR card for the counter", milestone: "M8", built: true },
   { id: "S116", title: "Recipe cost", path: "/recipes/:id/cost", purpose: "What goes into a recipe, its costs and the price it sells for", milestone: "M8", built: true },
   { id: "S117", title: "Recipe costs", path: "/recipes/costs", purpose: "Every recipe's cost and margin, lowest first", milestone: "M8", built: true },
+  { id: "S118", title: "Rewards insights", path: "/rewards/insights", purpose: "Regulars, members not seen lately, and a we-miss-you offer", milestone: "M8", built: true },
+  { id: "S119", title: "Check your punches", path: "/r/:token/lookup", purpose: "Public: a member gets their card link by email from the business's website", milestone: "M8", built: true },
   { id: "S114", title: "Break-even", path: "/reports/break-even", purpose: "Each shop's daily break-even and this month against it; fixed costs and seasons", milestone: "M8", built: true },
   { id: "S115", title: "Off-season planner", path: "/reports/off-season", purpose: "The slow months' shortfall and what to set aside in the busy ones", milestone: "M8", built: true },
   { id: "S107", title: "Training", path: "/training", purpose: "The training list each new person ticks off, and who has finished", milestone: "M8", built: true },

@@ -208,3 +208,50 @@ test("EX-7 a mobile number on sign-up and at the counter, and the Square registe
   await expect(page.getByText("No mobile number.")).toBeVisible();
   await expectAccessible(page);
 });
+
+test("EX-8 shift notes on Home, rewards insights, check your punches, and price suggestions", async ({ page, browser }) => {
+  const note = `Out of mango ${uniq()}`;
+  await page.goto("/", { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { name: "Shift notes" })).toBeVisible();
+  await label(page, /Leave a note for the next shift/).fill(note);
+  await page.getByRole("button", { name: "Leave the note" }).click();
+  await expect(seen(page, "Note left for the next shift")).toBeVisible();
+  const item = page.getByRole("list", { name: "Shift notes" }).getByRole("listitem").filter({ hasText: note });
+  await expect(item).toBeVisible();
+  await item.getByRole("button", { name: "Done" }).click();
+  await expect(seen(page, "Marked done")).toBeVisible();
+  await page.getByRole("list", { name: "Shift notes" }).getByRole("listitem").filter({ hasText: note }).getByRole("button", { name: "Delete note" }).click();
+  await expect(page.getByRole("list", { name: "Shift notes" }).getByText(note)).toHaveCount(0);
+  await expectAccessible(page);
+
+  await page.goto("/rewards", { waitUntil: "networkidle" });
+  const link = (await page.getByLabel("Sign-up link").textContent())!;
+  await expect(page.getByRole("heading", { name: "“Check your punches” on your website" })).toBeVisible();
+  await page.getByRole("link", { name: "Insights" }).click();
+  await page.waitForURL("/rewards/insights");
+  await expect(page.getByText("Came in, last 30 days")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your regulars" })).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSideScroll(page);
+
+  const them = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  const p = await them.newPage();
+  const res = await p.goto(`${link}/lookup`);
+  expect(res!.headers()["content-security-policy"]).toContain("frame-ancestors *");
+  await expect(p.getByRole("heading", { name: "Check your punches" })).toBeVisible();
+  await label(p, "Your mobile number or email").fill(freshEmail("nobody"));
+  await p.getByRole("button", { name: "Email me my card" }).click();
+  await expect(p.getByText("Check your email.")).toBeVisible();
+  await expectAccessible(p);
+  await them.close();
+
+  await page.goto("/recipes/costs", { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { name: "Price suggestions" })).toBeVisible();
+  await label(page, "Keep at least this margin (%)").fill("95");
+  await label(page, "Round prices up to").selectOption("99");
+  const use = page.getByRole("table", { name: "Suggested prices" }).getByRole("button", { name: /^Use \$/ }).first();
+  await expect(use).toBeVisible();
+  await use.click();
+  await expect(seen(page, /now sells for \$\d+\.(49|99) here/)).toBeVisible();
+  await expectAccessible(page);
+});

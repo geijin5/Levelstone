@@ -620,6 +620,28 @@ item). From then on:
   first punch. With an email they get their card. With only a number, they get their card and can add
   a birthday by signing up from the QR code with the same number; that fills in the same card.
 
+**33. Shift notes.** Home has **Shift notes** (staff see **Notes from the last shift**). Type a note
+like "Out of mango. Freezer 2 is making a noise." and tap **Leave the note**. Choose **Your shop**
+first to leave it for one shop; otherwise every shop sees it. The next person taps **Done** when
+it's handled. Notes go away after a week. Staff can delete their own notes; you can delete any.
+
+**34. Rewards insights.** **Rewards → Insights** shows who came in over the last 30 days, how many
+came back twice or more, your regulars, and the members you haven't seen in 60 days or more. To
+bring them back, type the offer (like "a free topping on any cone"), choose the last day, untick
+anyone you'd rather leave out, and tap **Email**. Each member gets it at most once a month, and
+never if they stopped emails. Staff at the counter see their card as usual; honor the offer there.
+
+**35. "Check your punches" on your website.** **Rewards** has a box with two codes. Paste one into
+your website, the same way as the menu: in cPanel open your page in the editor, switch to the HTML
+or code view where you want it, paste, and save. Customers type their mobile number or email, and
+their card's link is emailed to them. It says the same thing whether or not someone is a member, so
+nobody can use it to find out who is.
+
+**36. Menu price suggestions.** **Recipes → Costs and margins** has **Price suggestions**. Set the
+margin to keep (like 70%) and how to round (25¢, or $x.49/$x.99). Cards under that margin show the
+price that would bring them back up. **Use** changes the price on the card only, so change it in
+Square too.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.
