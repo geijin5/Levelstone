@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, CalendarDays, ClipboardCheck, Gift, GraduationCap, ListChecks, ScanLine, ShoppingCart } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardCheck, GraduationCap, ListChecks, ScanLine, ShoppingCart } from "lucide-react";
 import { appContext } from "@/lib/context";
 import { listLocations } from "@/lib/services/locations";
 import { checklistsToday } from "@/lib/services/checklists";
@@ -35,7 +35,6 @@ export async function StaffHome() {
         <Link href="/checklists" className={big}><ClipboardCheck aria-hidden className="size-5" />Checklists</Link>
         <Link href="/stock/count" className={big}><ListChecks aria-hidden className="size-5" />Weekly count</Link>
         <Link href="/stock/shopping" className={big}><ShoppingCart aria-hidden className="size-5" />Shopping list</Link>
-        <Link href="/rewards/scan" className={big}><Gift aria-hidden className="size-5" />Rewards card</Link>
         <Link href="/recipes" className={big}><BookOpen aria-hidden className="size-5" />Recipes</Link>
       </div>
       {training.length > 0 && trained < training.length && (

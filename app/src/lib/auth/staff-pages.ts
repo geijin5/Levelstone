@@ -15,6 +15,5 @@ const STAFF_PAGES = [
   /^\/feedback$/,
   new RegExp(`^/recipes(/(allergens|${ID}))?$`),
   /^\/training$/,
-  new RegExp(`^/rewards(/(scan|${ID}))?$`),
 ];
 export const staffMayOpen = (path: string | null | undefined) => !path || STAFF_PAGES.some((r) => r.test(path.replace(/\/+$/, "") || "/"));

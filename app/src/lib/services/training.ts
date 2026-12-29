@@ -22,7 +22,6 @@ export const STARTER: { section: string; text: string; details?: string }[] = [
   { section: "Counter", text: "Ring up sales, add-ons and discounts in Square" },
   { section: "Counter", text: "Scoop sizes: kids, single, double, and how much each weighs" },
   { section: "Counter", text: "Make every loaded tea from its recipe card" },
-  { section: "Counter", text: "Scan a customer’s rewards card and give a free treat" },
   { section: "Counter", text: "Refunds and complaints: what you can do, and when to call the owner" },
   { section: "Opening and closing", text: "Do the opening checklist on your phone" },
   { section: "Opening and closing", text: "Do the closing checklist, with freezer temperatures", details: "If a reading is out of range, the app says so. Tell the owner before you leave." },

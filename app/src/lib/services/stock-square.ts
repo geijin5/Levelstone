@@ -214,12 +214,6 @@ export async function syncSquareStock(base: BaseDb, connectionId: string, api: S
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) on conflict (company_id, ref) do nothing`,
           [c.company_id, c.id, l.ref.slice(0, 200), o.id, loc, o.location_id ?? null, o.closed_at ?? end, l.objectId, l.kind, l.name, l.option, l.qty, l.grossCents]);
       }
-      // a sale with a customer on it: for the rewards club (rewards-square.ts)
-      if (o.customer_id)
-        await tx.query(
-          `insert into square_order_customers (company_id, connection_id, order_id, customer_id, location_id, closed_at, total_cents, discounts)
-           values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (company_id, order_id) do nothing`,
-          [c.company_id, c.id, o.id, o.customer_id, loc, o.closed_at ?? end, Math.round(Number(o.total_money?.amount ?? 0)), (o.discounts ?? []).map((d) => (d.name ?? "").slice(0, 100))]);
       for (const m of orderMoves(o, links)) {
         const r = await tx.query(
           `insert into stock_moves (company_id, stock_item_id, location_id, qty, kind, source, external_ref, note, occurred_at)

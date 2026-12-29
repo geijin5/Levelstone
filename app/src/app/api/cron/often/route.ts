@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { getBaseDb } from "@/lib/db/client";
 import { syncAllSquareStock } from "@/lib/services/stock-square";
-import { syncAllRewardsSquare } from "@/lib/services/rewards-square";
+import { cleanUpSquareRewards } from "@/lib/services/square-rewards-cleanup";
 import { syncAllWeather } from "@/lib/services/weather";
 
 /**
@@ -23,10 +23,10 @@ export async function GET(req: Request) {
     console.error(`weather failed: ${e.message}`);
     return { synced: 0, failures: 1 };
   });
-  // after the stock sync has read the new sales: punches and treats, and each member's Square profile
-  const rewards = await syncAllRewardsSquare(base).catch((e: Error) => {
-    console.error(`square rewards failed: ${e.message}`);
-    return { written: 0, punches: 0, failures: 1 };
+  // the rewards club was taken out: what it wrote in Square is taken back out, a little at a time
+  const rewardsCleanup = await cleanUpSquareRewards(base).catch((e: Error) => {
+    console.error(`square rewards clean-up failed: ${e.message}`);
+    return { done: 0, failures: 1 };
   });
-  return Response.json({ stock, weather, rewards });
+  return Response.json({ stock, weather, rewardsCleanup });
 }

@@ -40,14 +40,9 @@ const nextConfig: NextConfig = {
       // these URLs carry one-time tokens: never send them on as a referrer
       { source: "/auth/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
       { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
-      // the catering request form is made to sit inside the business's own website, so it may be
+      // the catering request form is made to sit inside the business's own website, so it alone may be
       // framed (later headers win). It shows no one's data; anyone could open its link anyway.
       { source: "/book/:token", headers: [
-        { key: "X-Frame-Options", value: "ALLOWALL" },
-        { key: "Content-Security-Policy", value: "frame-ancestors *; base-uri 'self'; form-action 'self'; object-src 'none'" },
-      ] },
-      // so is "check your punches": it shows nothing until a member asks, and then only emails them
-      { source: "/r/:token/lookup", headers: [
         { key: "X-Frame-Options", value: "ALLOWALL" },
         { key: "Content-Security-Policy", value: "frame-ancestors *; base-uri 'self'; form-action 'self'; object-src 'none'" },
       ] },

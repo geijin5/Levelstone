@@ -553,28 +553,18 @@ one shop or every shop. A flavor named like a Stock item shows what’s on hand.
 tells you to order, two weeks before the month starts. **Copy last year’s** fills an empty month from
 the same month last year.
 
-**25. The rewards club.** **Rewards → Turn on the rewards club**, then set the deal (buy 9, the 10th
-free, say) and the birthday treat. **Print a counter card** for each counter, and add the link to your
-website. Customers scan it, give a name, email and (if they like) a birthday month and day, and get a
-card on their phone, also sent by email. At the counter: **Rewards card** on staff Home (or **Scan a
-card**), point the camera at the customer’s QR code, and tap **Punch the card** (use + for several
-items). **Give the free treat** and **Give the birthday treat** appear when there is one. **Undo my last
-change** works for 30 minutes. Birthday emails go out from the daily job, up to three days before the
-birthday, once a year; the treat is good from 3 days before to 7 after. Customers can stop emails from
-their card.
-
-**26. Flavor of the week.** **Stock → Website menu → Flavor of the week.** Name it, add a line about it
+**25. Flavor of the week.** **Stock → Website menu → Flavor of the week.** Name it, add a line about it
 and its last day. Paste code C (`<div data-levelstone-feature></div>`) where it should show on your
 website, alongside the menu code; it disappears after the last day. Copy the ready-made post for
 Facebook or Instagram, or tap **Share** on your phone. On **Feedback**, the winning poll flavor has a
 **Make it flavor of the week** link.
 
-**27. Booked dates on the catering form.** On **Catering → Website form**, leave **Show booked dates**
+**26. Booked dates on the catering form.** On **Catering → Website form**, leave **Show booked dates**
 on, and set how many events make a day full (1 if you do one event a day). The form on your website
 then shows a calendar with full days crossed out, and won’t take requests for them. Only the dates
 show, never who booked. Cancelled orders don’t count.
 
-**28. Break-even and the off-season planner.** **Reports → Break-even.** Add each fixed cost (rent,
+**27. Break-even and the off-season planner.** **Reports → Break-even.** Add each fixed cost (rent,
 wages, insurance, loan payments), for one shop or shared, and the months it’s paid; set each shop’s
 open months and days a week; and the share of each sale that goes on stock, cups and card fees (your
 books suggest one). Each shop then shows what it needs to sell a day, yesterday against it, and how
@@ -582,63 +572,31 @@ far ahead or behind the month is; Home shows the same in short. **Off-season pla
 sales for each month to show the slow months’ shortfall and how much to set aside in each good month.
 Enter what you’ve set aside so far on Break-even.
 
-**29. What each recipe costs to make.** Open a recipe card and tap **Add what it costs to make**. Add
+**28. What each recipe costs to make.** Open a recipe card and tap **Add what it costs to make**. Add
 a line for each thing that goes in: pick it from Stock (it uses Stock’s cost, so a supplier’s price
 change shows up here too), or choose **Something else** for cups, lids and straws and type the cost
 each. Amounts can be fractions: if a tub makes about 40 scoops, a scoop is 1/40. Enter what it sells
 for, and the card shows the cost and what’s left on each sale. **Recipes → Costs and margins** lists
 every card, lowest margin first; under 60% is in red. Staff never see costs or prices.
 
-**30. Catering reminders.** The morning before each catering order, everyone who ticked **A catering
+**29. Catering reminders.** The morning before each catering order, everyone who ticked **A catering
 order is tomorrow** in **Stock → Alerts** hears the time, the place, the guests and the stock to bring,
 with a warning if the shop is short. The customer also gets a short reminder email, if they have an
 email address. Untick **Email the customer a reminder the day before** on an order to skip it. Moving
 an order to another day sends the reminders again before the new date.
 
-**31. Break-even alerts.** On **Reports → Break-even**, under **Your numbers**, enter how far behind a
+**30. Break-even alerts.** On **Reports → Break-even**, under **Your numbers**, enter how far behind a
 shop can get before you hear about it (say $500). Each morning Levelstone checks each shop's month
 through yesterday. When a shop is that far behind, you get an alert with how much a day it needs to
 finish the month even, at most once a week per shop. Turn **A shop falls behind its break-even** on
 or off in **Stock → Alerts**; staff never get these.
 
-**32. Rewards on the Square register.** After updating, go to **Rewards → On the Square register**.
-If it says Square needs you to sign in again, tap **Sign in to Square again** and allow it: Levelstone
-now asks to look up and add customers. Then, in Square, make two discounts once (Items → Discounts):
-one named **Rewards** and one named **Birthday**, each taking the treat's price off (or 100% off one
-item). From then on:
-- Each member is found in Square by their mobile number or email, or added, within 15 minutes.
-  Customers can give a mobile number when they join; staff can add one on the member's page.
-- At checkout, tap **Add customer** on the sale and type their number. Their profile's note starts
-  with a line like "Rewards: 6 of 9 punches · 1 free treat ready" (anything else in the note stays).
-  Members with a treat waiting are also in the customer group **Rewards: treat ready**.
-- Each finished Square sale with a member on it adds a punch, within 15 minutes. A sale that came to
-  $0 doesn't.
-- With a free treat ready, add the **Rewards** discount to the sale and the treat is used. In their
-  birthday window, the **Birthday** discount uses the birthday treat.
-- Only sales after someone joined count. Punches you give in Levelstone still work too.
-- To sign people up at the register, tick **Sign up customers added to a Square sale**. A customer
-  the cashier adds to a sale with a mobile number or email joins the club, and that sale is their
-  first punch. With an email they get their card. With only a number, they get their card and can add
-  a birthday by signing up from the QR code with the same number; that fills in the same card.
-
-**33. Shift notes.** Home has **Shift notes** (staff see **Notes from the last shift**). Type a note
+**31. Shift notes.** Home has **Shift notes** (staff see **Notes from the last shift**). Type a note
 like "Out of mango. Freezer 2 is making a noise." and tap **Leave the note**. Choose **Your shop**
 first to leave it for one shop; otherwise every shop sees it. The next person taps **Done** when
 it's handled. Notes go away after a week. Staff can delete their own notes; you can delete any.
 
-**34. Rewards insights.** **Rewards → Insights** shows who came in over the last 30 days, how many
-came back twice or more, your regulars, and the members you haven't seen in 60 days or more. To
-bring them back, type the offer (like "a free topping on any cone"), choose the last day, untick
-anyone you'd rather leave out, and tap **Email**. Each member gets it at most once a month, and
-never if they stopped emails. Staff at the counter see their card as usual; honor the offer there.
-
-**35. "Check your punches" on your website.** **Rewards** has a box with two codes. Paste one into
-your website, the same way as the menu: in cPanel open your page in the editor, switch to the HTML
-or code view where you want it, paste, and save. Customers type their mobile number or email, and
-their card's link is emailed to them. It says the same thing whether or not someone is a member, so
-nobody can use it to find out who is.
-
-**36. Menu price suggestions.** **Recipes → Costs and margins** has **Price suggestions**. Set the
+**32. Menu price suggestions.** **Recipes → Costs and margins** has **Price suggestions**. Set the
 margin to keep (like 70%) and how to round (25¢, or $x.49/$x.99). Cards under that margin show the
 price that would bring them back up. **Use** changes the price on the card only, so change it in
 Square too.

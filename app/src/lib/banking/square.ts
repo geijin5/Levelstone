@@ -16,8 +16,7 @@ const HOSTS: Record<string, string> = { production: "https://connect.squareup.co
 const VERSION = "2025-01-23";
 // ITEMS_READ and ORDERS_READ: which items sold, for Stock. A connection made before they were asked
 // for keeps working for money and is asked to sign in again for items (services/stock-square.ts).
-// CUSTOMERS_*: the rewards club finds and adds customers, and writes their rewards on their profile
-export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ", "ITEMS_READ", "ORDERS_READ", "CUSTOMERS_READ", "CUSTOMERS_WRITE"];
+export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ", "ITEMS_READ", "ORDERS_READ"];
 
 export const squareConfigured = () => !!(process.env.SQUARE_APPLICATION_ID?.trim() && process.env.SQUARE_APPLICATION_SECRET?.trim());
 export const squareRedirectUri = () => `${appUrl()}/api/square/callback`;
@@ -57,8 +56,7 @@ type OrderLine = {
   modifiers?: { uid?: string; catalog_object_id?: string; name?: string; quantity?: string; total_price_money?: Money }[];
 };
 export type SquareOrder = {
-  id: string; location_id?: string; closed_at?: string; state?: string; customer_id?: string;
-  total_money?: Money; discounts?: { name?: string; applied_money?: Money }[];
+  id: string; location_id?: string; closed_at?: string; state?: string;
   line_items?: OrderLine[];
   returns?: { return_line_items?: (Omit<OrderLine, "modifiers"> & { return_modifiers?: OrderLine["modifiers"] })[] }[];
 };
@@ -70,21 +68,12 @@ export type SquareStockApi = {
   orders(token: string, locationIds: string[], begin: string, end: string): Promise<SquareOrder[]>;
 };
 
-export type SquareCustomer = { id: string; given_name?: string; family_name?: string; email_address?: string; phone_number?: string; note?: string; version?: number };
-export type SquareCustomersApi = {
-  refresh(refreshToken: string): Promise<SquareTokens>;
-  get(token: string, id: string): Promise<SquareCustomer | null>;
-  findByPhone(token: string, phone: string): Promise<SquareCustomer | null>;
-  findByEmail(token: string, email: string): Promise<SquareCustomer | null>;
-  create(token: string, c: { givenName: string; familyName: string | null; email: string | null; phone: string | null; referenceId: string; idempotencyKey: string }): Promise<SquareCustomer>;
-  /** makes the "Rewards" field on customer profiles, once */
-  defineRewardsField(token: string): Promise<void>;
-  setRewards(token: string, customerId: string, text: string): Promise<void>;
-  /** the "Rewards: …" line in the customer's note, which Square shows on the profile; the rest of the note is kept */
-  setNoteLine(token: string, customerId: string, line: string): Promise<void>;
-  /** the id of the customer group with this name, made if it isn't there */
-  group(token: string, name: string): Promise<string>;
-  setInGroup(token: string, customerId: string, groupId: string, on: boolean): Promise<void>;
+/** what's needed to take the removed rewards club back out of Square (services/square-rewards-cleanup.ts) */
+export type SquareRewardsUndoApi = {
+  refresh?(refreshToken: string): Promise<SquareTokens>;
+  removeNoteLine(token: string, customerId: string): Promise<void>;
+  deleteGroup(token: string, groupId: string): Promise<void>;
+  deleteField(token: string, key: string): Promise<void>;
 };
 
 export type SquareApi = {
@@ -227,67 +216,21 @@ export const square: SquareApi = {
   payoutEntries: (token, payoutId) => all<SquarePayoutEntry>(`/v2/payouts/${encodeURIComponent(payoutId)}/payout-entries`, "payout_entries", token, { limit: "100" }),
 };
 
-/** the profile field the rewards are written in. Read-only to the seller, so the register shows it */
-export const REWARDS_FIELD = "levelstone_rewards";
-async function findOne(token: string, filter: Record<string, unknown>): Promise<SquareCustomer | null> {
-  const r = await call<{ customers?: SquareCustomer[] }>("/v2/customers/search", { token, body: { limit: 2, query: { filter } } });
-  return r.customers?.[0] ?? null;
-}
-export const squareCustomers: SquareCustomersApi = {
-  refresh: (t) => squareStock.refresh(t),
-  async get(token, id) {
-    try { return (await call<{ customer?: SquareCustomer }>(`/v2/customers/${encodeURIComponent(id)}`, { token })).customer ?? null; }
-    catch (e) { if (e instanceof SquareError && e.status === 404) return null; throw e; }
-  },
-  findByPhone: (token, phone) => findOne(token, { phone_number: { exact: phone } }),
-  findByEmail: (token, email) => findOne(token, { email_address: { exact: email } }),
-  async create(token, c) {
-    const r = await call<{ customer: SquareCustomer }>("/v2/customers", { token, body: {
-      idempotency_key: c.idempotencyKey, given_name: c.givenName, ...(c.familyName ? { family_name: c.familyName } : {}),
-      ...(c.email ? { email_address: c.email } : {}), ...(c.phone ? { phone_number: c.phone } : {}), reference_id: c.referenceId, note: "Rewards club member (Levelstone)",
-    } });
-    return r.customer;
-  },
-  async defineRewardsField(token) {
-    try {
-      await call("/v2/customers/custom-attribute-definitions", { token, body: { custom_attribute_definition: {
-        key: REWARDS_FIELD, name: "Rewards", description: "Punches and treats from the rewards club. Kept up to date by Levelstone.",
-        visibility: "VISIBILITY_READ_ONLY", schema: { $ref: "https://developer-production-s.squarecdn.com/schemas/v1/common.json#squareup.common.String" },
-      } } });
-    } catch (e) {
-      // already there from an earlier run
-      if (!(e instanceof SquareError && (e.status === 409 || e.code === "CONFLICT"))) throw e;
-    }
-  },
-  async setRewards(token, customerId, text) {
-    await call(`/v2/customers/${encodeURIComponent(customerId)}/custom-attributes/${REWARDS_FIELD}`, { token, body: { custom_attribute: { value: text.slice(0, 1000) } } });
-  },
-  async setNoteLine(token, customerId, line) {
-    const c = (await call<{ customer?: SquareCustomer }>(`/v2/customers/${encodeURIComponent(customerId)}`, { token })).customer;
-    if (!c) throw new SquareError("NOT_FOUND", "customer gone", 404);
-    const note = withRewardsLine(c.note ?? "", line);
+export const squareRewardsUndo: SquareRewardsUndoApi = {
+  async removeNoteLine(token, customerId) {
+    const c = (await call<{ customer?: { note?: string; version?: number } }>(`/v2/customers/${encodeURIComponent(customerId)}`, { token })).customer;
+    if (!c) return;
+    const note = withoutRewardsLine(c.note ?? "");
     if (note === (c.note ?? "")) return;
     await call(`/v2/customers/${encodeURIComponent(customerId)}`, { token, method: "PUT", body: { note, ...(c.version != null ? { version: c.version } : {}) } });
   },
-  async group(token, name) {
-    let cursor: string | undefined;
-    do {
-      const r = await call<{ groups?: { id: string; name: string }[]; cursor?: string }>(`/v2/customers/groups${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { token });
-      const g = r.groups?.find((x) => x.name === name);
-      if (g) return g.id;
-      cursor = r.cursor;
-    } while (cursor);
-    return (await call<{ group: { id: string } }>("/v2/customers/groups", { token, body: { idempotency_key: `levelstone-group-${name}`, group: { name } } })).group.id;
-  },
-  async setInGroup(token, customerId, groupId, on) {
-    try { await call(`/v2/customers/${encodeURIComponent(customerId)}/groups/${encodeURIComponent(groupId)}`, { token, method: on ? "PUT" : "DELETE" }); }
-    catch (e) { if (!(e instanceof SquareError && e.status === 404 && !on)) throw e; }
-  },
+  async deleteGroup(token, groupId) { await call(`/v2/customers/groups/${encodeURIComponent(groupId)}`, { token, method: "DELETE" }); },
+  async deleteField(token, key) { await call(`/v2/customers/custom-attribute-definitions/${encodeURIComponent(key)}`, { token, method: "DELETE" }); },
 };
 
-/** a customer note with Levelstone's one "Rewards: …" line put in (or replaced), everything else left as it was */
-export function withRewardsLine(note: string, line: string): string {
+/** a customer note without the line(s) the rewards club wrote; everything else as it was */
+export function withoutRewardsLine(note: string): string {
   const rest = note.split(/\r?\n/).filter((l) => !/^Rewards: /.test(l) && l.trim() !== "Rewards club member (Levelstone)");
   while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
-  return [`Rewards: ${line}`, ...rest].join("\n").slice(0, 500);
+  return rest.join("\n");
 }

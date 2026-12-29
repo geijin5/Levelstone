@@ -39,14 +39,14 @@ test("STAFF-1 a shop staff login: their own Home and menu, and nothing about mon
   await expectNoSideScroll(p);
   await p.getByRole("button", { name: "Open navigation" }).click();
   const nav = p.getByRole("dialog", { name: "Navigation" });
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Stock", "Checklists", "Catering", "Feedback", "Rewards", "Recipes", "Training"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Stock", "Checklists", "Catering", "Feedback", "Recipes", "Training"]);
   await nav.getByRole("link", { name: "Stock" }).click();
   await p.waitForURL(/\/stock$/);
   await expect(p.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
   await expect(p.getByRole("link", { name: "Add an item" })).toHaveCount(0);
 
   // anything else sends them home
-  for (const url of ["/banking", "/sales", "/reports/profit-and-loss", "/settings", "/stock/square", "/catering/form", "/rewards/insights", "/recipes/costs"]) {
+  for (const url of ["/banking", "/sales", "/reports/profit-and-loss", "/settings", "/stock/square", "/catering/form", "/recipes/costs"]) {
     await p.goto(url, { waitUntil: "networkidle" });
     await expect(p, url).toHaveURL(/\/$/);
   }

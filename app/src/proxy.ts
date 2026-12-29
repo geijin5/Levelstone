@@ -6,7 +6,7 @@ import { PATH_HEADER } from "@/lib/auth/staff-pages";
  * The real check (is the session valid, is the email verified) is in src/lib/auth/session.ts and
  * runs on every request that touches the books; this just saves a round trip.
  */
-const PUBLIC = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/check-email", "/auth/", "/api/webhooks/", "/api/cron/", "/api/health", "/dev/", "/design", "/pay/", "/estimate/", "/portal/", "/invite", "/welcome", "/privacy", "/terms", "/opengraph-image", "/manifest.webmanifest", "/app-icon/", "/menu/", "/sw.js", "/f/", "/book/", "/r/", "/card/"];
+const PUBLIC = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/check-email", "/auth/", "/api/webhooks/", "/api/cron/", "/api/health", "/dev/", "/design", "/pay/", "/estimate/", "/portal/", "/invite", "/welcome", "/privacy", "/terms", "/opengraph-image", "/manifest.webmanifest", "/app-icon/", "/menu/", "/sw.js", "/f/", "/book/"];
 
 /** the page's address, for the staff check in appContext. Always set here, so a browser can't send its own */
 function next(req: NextRequest) {
