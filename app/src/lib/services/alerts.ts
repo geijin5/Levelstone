@@ -17,24 +17,24 @@ const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }
  * Stock alerts go once, as an item changes state at a shop; restocking makes it ready again.
  */
 
-export type AlertKind = "sold_out" | "running_low" | "readings" | "requests";
-export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean(), requests: z.boolean().default(true) });
+export type AlertKind = "sold_out" | "running_low" | "readings" | "requests" | "catering" | "break_even";
+export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean(), requests: z.boolean().default(true), catering: z.boolean().default(true), breakEven: z.boolean().default(true) });
 export type AlertPrefs = z.infer<typeof prefsInput>;
-const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true, requests: true };
+const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true, requests: true, catering: true, breakEven: true };
 
 export async function alertPrefs(db: Queryable, companyId: string, userId: string): Promise<AlertPrefs & { devices: number }> {
-  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean; requests: boolean }>(
-    `select by_email, by_push, sold_out, running_low, readings, requests from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
+  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean; requests: boolean; catering: boolean; break_even: boolean }>(
+    `select by_email, by_push, sold_out, running_low, readings, requests, catering, break_even from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
   const devices = (await db.query<{ n: number }>(`select count(*)::int as n from push_subscriptions where user_id = $1`, [userId])).rows[0].n;
-  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings, requests: p.requests } : DEFAULTS), devices };
+  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings, requests: p.requests, catering: p.catering, breakEven: p.break_even } : DEFAULTS), devices };
 }
 
 export async function saveAlertPrefs(db: Queryable, companyId: string, userId: string, raw: z.input<typeof prefsInput>): Promise<void> {
   const p = prefsInput.parse(raw);
   await db.query(
-    `insert into alert_prefs (company_id, user_id, by_email, by_push, sold_out, running_low, readings, requests) values ($1,$2,$3,$4,$5,$6,$7,$8)
-     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, requests = $8, updated_at = now()`,
-    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings, p.requests]);
+    `insert into alert_prefs (company_id, user_id, by_email, by_push, sold_out, running_low, readings, requests, catering, break_even) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, requests = $8, catering = $9, break_even = $10, updated_at = now()`,
+    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings, p.requests, p.catering, p.breakEven]);
 }
 
 /** the browsers' push services. Anything else is refused, so the server only ever sends to them */
@@ -91,7 +91,7 @@ export function webPushSender(keys: { publicKey: string; privateKey: string }): 
 
 export type Deps = { transport?: Transport; push?: PushSend; backoffMs?: number[] };
 const escapeHtml = (x: string) => x.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
-const COLUMN: Record<AlertKind, string> = { sold_out: "sold_out", running_low: "running_low", readings: "readings", requests: "requests" };
+const COLUMN: Record<AlertKind, string> = { sold_out: "sold_out", running_low: "running_low", readings: "readings", requests: "requests", catering: "catering", break_even: "break_even" };
 
 /** sends one alert to everyone in the company who wants this kind. Server only (base db) */
 export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a: { title: string; lines: string[]; href: string }, deps: Deps = {}): Promise<{ emails: number; pushes: number }> {
@@ -99,7 +99,7 @@ export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a
     `select p.user_id, u.email::text as email, p.by_email, p.by_push
        from alert_prefs p join company_members m on m.company_id = p.company_id and m.user_id = p.user_id and m.status = 'active'
        join app_auth.users u on u.id = p.user_id
-      where p.company_id = $1 and p.${COLUMN[kind]} and (p.by_email or p.by_push)`, [companyId])).rows;
+      where p.company_id = $1 and p.${COLUMN[kind]} and (p.by_email or p.by_push)${kind === "break_even" ? " and m.role <> 'staff'" : ""}`, [companyId])).rows;
   if (!people.length) return { emails: 0, pushes: 0 };
   const url = appUrl();
   const co = (await base.query<{ name: string }>(`select name from companies where id = $1`, [companyId])).rows[0]?.name ?? "";

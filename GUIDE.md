@@ -582,6 +582,44 @@ far ahead or behind the month is; Home shows the same in short. **Off-season pla
 sales for each month to show the slow months’ shortfall and how much to set aside in each good month.
 Enter what you’ve set aside so far on Break-even.
 
+**29. What each recipe costs to make.** Open a recipe card and tap **Add what it costs to make**. Add
+a line for each thing that goes in: pick it from Stock (it uses Stock’s cost, so a supplier’s price
+change shows up here too), or choose **Something else** for cups, lids and straws and type the cost
+each. Amounts can be fractions: if a tub makes about 40 scoops, a scoop is 1/40. Enter what it sells
+for, and the card shows the cost and what’s left on each sale. **Recipes → Costs and margins** lists
+every card, lowest margin first; under 60% is in red. Staff never see costs or prices.
+
+**30. Catering reminders.** The morning before each catering order, everyone who ticked **A catering
+order is tomorrow** in **Stock → Alerts** hears the time, the place, the guests and the stock to bring,
+with a warning if the shop is short. The customer also gets a short reminder email, if they have an
+email address. Untick **Email the customer a reminder the day before** on an order to skip it. Moving
+an order to another day sends the reminders again before the new date.
+
+**31. Break-even alerts.** On **Reports → Break-even**, under **Your numbers**, enter how far behind a
+shop can get before you hear about it (say $500). Each morning Levelstone checks each shop's month
+through yesterday. When a shop is that far behind, you get an alert with how much a day it needs to
+finish the month even, at most once a week per shop. Turn **A shop falls behind its break-even** on
+or off in **Stock → Alerts**; staff never get these.
+
+**32. Rewards on the Square register.** After updating, go to **Rewards → On the Square register**.
+If it says Square needs you to sign in again, tap **Sign in to Square again** and allow it: Levelstone
+now asks to look up and add customers. Then, in Square, make two discounts once (Items → Discounts):
+one named **Rewards** and one named **Birthday**, each taking the treat's price off (or 100% off one
+item). From then on:
+- Each member is found in Square by their mobile number or email, or added, within 15 minutes.
+  Customers can give a mobile number when they join; staff can add one on the member's page.
+- At checkout, tap **Add customer** on the sale and type their number. Their profile shows a
+  **Rewards** field, like "6 of 9 punches · 1 free treat ready".
+- Each finished Square sale with a member on it adds a punch, within 15 minutes. A sale that came to
+  $0 doesn't.
+- With a free treat ready, add the **Rewards** discount to the sale and the treat is used. In their
+  birthday window, the **Birthday** discount uses the birthday treat.
+- Only sales after someone joined count. Punches you give in Levelstone still work too.
+- To sign people up at the register, tick **Sign up customers added to a Square sale**. A customer
+  the cashier adds to a sale with a mobile number or email joins the club, and that sale is their
+  first punch. With an email they get their card. With only a number, they get their card and can add
+  a birthday by signing up from the QR code with the same number; that fills in the same card.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

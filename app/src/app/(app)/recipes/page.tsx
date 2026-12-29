@@ -36,6 +36,7 @@ async function Actions() {
   return (
     <div className="flex flex-wrap gap-2">
       <Link href="/recipes/allergens" className={buttonStyles({ variant: "secondary" })}><TableProperties aria-hidden className="size-4" />Allergen chart</Link>
+      {company.role !== "staff" && <Link href="/recipes/costs" className={buttonStyles({ variant: "secondary" })}>Costs and margins</Link>}
       {can(company.role, "write") && <Link href="/recipes/new" className={buttonStyles()}><Plus aria-hidden className="size-4" />New card</Link>}
     </div>
   );

@@ -37,6 +37,13 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
           {o.guests ? ` · ${o.guests} guests` : ""}{o.location ? ` · from ${o.location}` : ""}
         </p>
         {o.place && <p className="text-sm text-muted">{o.place}</p>}
+        {o.status === "open" && (
+          <p className="text-sm text-muted">
+            {o.customer_reminded_on ? `Reminder emailed to the customer ${formatDate(o.customer_reminded_on)}.`
+              : !o.remind_customer ? "No reminder email to the customer."
+              : o.customer_email ? `${o.customer} gets a reminder email the day before.` : "No reminder email: the customer has no email address."}
+          </p>
+        )}
         {canWrite && <OrderButtons id={o.id} status={o.status} canDeposit={canInvoice && !!o.deposit_cents && !dep && o.status === "open"} canFinal={canInvoice && !fin && o.status !== "cancelled" && o.lines.length > 0} hasDeposit={!!dep} />}
       </header>
 

@@ -9,6 +9,7 @@ import { deliverEach, recordDelivery } from "@/lib/email/deliver";
 import { BRAND_COLORS } from "@/lib/brand";
 import { companyToday } from "./company";
 import { UserError } from "./lists";
+import { normalizePhone } from "@/lib/phone";
 
 /**
  * The rewards club: customers sign up on their phone (from a QR code at the counter or the website)
@@ -86,6 +87,13 @@ export const joinInput = z.object({
   token: z.string().min(1),
   name: z.string().trim().min(1, "Tell us your name").max(80),
   email: z.string().trim().toLowerCase().email("Give an email we can send your card to").max(254),
+  /** so the counter finds the card by number at checkout (Square) */
+  phone: z.string().max(30).optional().transform((v, ctx) => {
+    if (!v?.trim()) return null;
+    const n = normalizePhone(v);
+    if (!n) { ctx.addIssue({ code: "custom", message: "Enter a mobile number like (555) 123-4567" }); return z.NEVER; }
+    return n;
+  }),
   birthMonth: optNum(1, 12),
   birthDay: optNum(1, 31),
   locationId: z.preprocess((v) => (v === "" ? null : v), z.string().uuid().nullable().optional()).transform((v) => v ?? null),
@@ -108,20 +116,29 @@ export async function joinRewards(base: BaseDb, raw: z.input<typeof joinInput>, 
   await hit(base, LIMITS.rewardsPerProgram(p.company_id));
   if (v.locationId && !(await base.query(`select 1 from locations where id = $1 and company_id = $2`, [v.locationId, p.company_id])).rows.length) throw new UserError("Choose a shop", "locationId");
   const old = (await base.query<{ card_code: string; name: string }>(`select card_code, name from rewards_members where company_id = $1 and lower(email) = $2`, [p.company_id, v.email])).rows[0];
+  // joined at the Square register with only their number: this sign-up is theirs, so it fills in that card
+  const fromRegister = !old && v.phone ? (await base.query<{ id: string; card_code: string }>(
+    `update rewards_members set email = $3, name = $4, birth_month = coalesce(birth_month, $5), birth_day = coalesce(birth_day, $6), location_id = coalesce(location_id, $7)
+      where company_id = $1 and phone = $2 and email is null returning id, card_code`, [p.company_id, v.phone, v.email, v.name, v.birthMonth, v.birthDay, v.locationId])).rows[0] : undefined;
+  if (fromRegister) {
+    await sendCardEmail(base, p.company_id, p.business, v.email, v.name, fromRegister.card_code, true, deps).catch((e: Error) => console.error(`rewards card email: ${e.message}`));
+    return { status: "joined", code: fromRegister.card_code };
+  }
   if (old) {
     await sendCardEmail(base, p.company_id, p.business, v.email, old.name, old.card_code, false, deps).catch((e: Error) => console.error(`rewards card email: ${e.message}`));
     return { status: "exists" };
   }
   const code = token();
   const id = (await base.query<{ id: string }>(
-    `insert into rewards_members (company_id, card_code, name, email, birth_month, birth_day, location_id) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-    [p.company_id, code, v.name, v.email, v.birthMonth, v.birthDay, v.locationId])).rows[0].id;
+    `insert into rewards_members (company_id, card_code, name, email, birth_month, birth_day, location_id, phone)
+     values ($1,$2,$3,$4,$5,$6,$7, case when exists (select 1 from rewards_members where company_id = $1 and phone = $8) then null else $8 end) returning id`,
+    [p.company_id, code, v.name, v.email, v.birthMonth, v.birthDay, v.locationId, v.phone])).rows[0].id;
   await base.query(`insert into rewards_events (company_id, member_id, kind, qty, location_id) values ($1,$2,'joined',0,$3)`, [p.company_id, id, v.locationId]);
   await sendCardEmail(base, p.company_id, p.business, v.email, v.name, code, true, deps).catch((e: Error) => console.error(`rewards card email: ${e.message}`));
   return { status: "joined", code };
 }
 
-async function sendCardEmail(base: BaseDb, companyId: string, business: string, to: string, name: string, code: string, fresh: boolean, deps: Deps): Promise<void> {
+export async function sendCardEmail(base: BaseDb, companyId: string, business: string, to: string, name: string, code: string, fresh: boolean, deps: Deps): Promise<void> {
   const url = `${appUrl()}/card/${code}`;
   const subject = fresh ? `Your ${business} rewards card` : `Your ${business} rewards card, again`;
   const first = name.split(/\s+/)[0];
@@ -164,19 +181,21 @@ export async function stopRewardsEmails(base: Queryable, code: string): Promise<
 
 export const UNDO_MINUTES = 30;
 
-export type MemberRow = { id: string; name: string; email: string; punches: number; free_waiting: number; last_visit_at: string | null; created_at: string };
+export type MemberRow = { id: string; name: string; email: string | null; phone: string | null; punches: number; free_waiting: number; last_visit_at: string | null; created_at: string };
 export type Member = MemberRow & {
+  square_linked: boolean; square_status: string | null;
   card_code: string; birth_month: number | null; birth_day: number | null; birthday_used_year: number | null; emails_ok: boolean;
   birthday: { year: number; from: string; to: string; used: boolean } | null;
-  events: { id: string; kind: string; qty: number; created_at: string; by: string | null; mine: boolean; recent: boolean }[];
+  events: { id: string; kind: string; qty: number; created_at: string; by: string | null; mine: boolean; recent: boolean; square: boolean }[];
 };
 
 export async function findMembers(db: Queryable, companyId: string, q: string, limit = 25): Promise<MemberRow[]> {
   const s = q.trim();
   return (await db.query<MemberRow>(
-    `select id, name, email, punches, free_waiting, last_visit_at::text, created_at::text from rewards_members
-      where company_id = $1 and ($2 = '' or name ilike '%' || $2 || '%' or email ilike '%' || $2 || '%')
-      order by ($2 = '') desc, last_visit_at desc nulls last, created_at desc limit $3`, [companyId, s.replace(/[%_\\]/g, (c) => `\\${c}`), limit])).rows;
+    `select id, name, email, phone, punches, free_waiting, last_visit_at::text, created_at::text from rewards_members
+      where company_id = $1 and ($2 = '' or name ilike '%' || $2 || '%' or email ilike '%' || $2 || '%'
+             or (length($4) >= 4 and regexp_replace(coalesce(phone, ''), '\D', '', 'g') like '%' || $4 || '%'))
+      order by ($2 = '') desc, last_visit_at desc nulls last, created_at desc limit $3`, [companyId, s.replace(/[%_\\]/g, (c) => `\\${c}`), limit, s.replace(/\D/g, "")])).rows;
 }
 /** the card's code, from a scanned QR code (the card's address) or typed */
 export function codeFromScan(text: string): string | null {
@@ -188,17 +207,18 @@ export async function memberIdByCode(db: Queryable, companyId: string, code: str
 }
 export async function getMember(db: Queryable, companyId: string, id: string, today: string, userId: string): Promise<Member | null> {
   const m = (await db.query<Omit<Member, "birthday" | "events">>(
-    `select id, name, email, punches, free_waiting, last_visit_at::text, created_at::text, card_code, birth_month, birth_day, birthday_used_year, emails_ok
+    `select id, name, email, phone, punches, free_waiting, last_visit_at::text, created_at::text, card_code, birth_month, birth_day, birthday_used_year, emails_ok,
+            square_customer_id is not null as square_linked, square_status
        from rewards_members where id = $1 and company_id = $2`, [id, companyId])).rows[0];
   if (!m) return null;
   const p = await rewardsProgram(db, companyId);
   const w = p?.birthday_enabled ? birthdayWindow(today, m.birth_month, m.birth_day) : null;
-  const events = (await db.query<{ id: string; kind: string; qty: number; created_at: string; created_by: string | null; recent: boolean }>(
-    `select id, kind, qty, created_at::text, created_by, created_at > now() - make_interval(mins => $2) as recent
+  const events = (await db.query<{ id: string; kind: string; qty: number; created_at: string; created_by: string | null; recent: boolean; square: boolean }>(
+    `select id, kind, qty, created_at::text, created_by, created_at > now() - make_interval(mins => $2) as recent, external_ref is not null as square
        from rewards_events where member_id = $1 order by created_at desc limit 12`, [id, UNDO_MINUTES])).rows;
   return {
     ...m, birthday: w ? { year: w.year, from: w.from, to: w.to, used: m.birthday_used_year === w.year } : null,
-    events: events.map((e) => ({ id: e.id, kind: e.kind, qty: e.qty, created_at: e.created_at, by: e.created_by, mine: e.created_by === userId, recent: e.recent })),
+    events: events.map((e) => ({ id: e.id, kind: e.kind, qty: e.qty, created_at: e.created_at, by: e.created_by, mine: e.created_by === userId, recent: e.recent, square: e.square })),
   };
 }
 
@@ -269,6 +289,19 @@ export async function undoLast(ctx: Ctx, id: string): Promise<string> {
   return e.kind;
   });
 }
+/** the counter adds or changes a member's mobile number */
+export async function setMemberPhone(db: Queryable, companyId: string, id: string, raw: string): Promise<string | null> {
+  const phone = raw.trim() ? normalizePhone(raw) : null;
+  if (raw.trim() && !phone) throw new UserError("Enter a mobile number like (555) 123-4567", "phone");
+  if (phone && (await db.query(`select 1 from rewards_members where company_id = $1 and phone = $2 and id <> $3`, [companyId, phone, id])).rows.length)
+    throw new UserError("Another card has that number", "phone");
+  // a new number: look for them in Square again
+  const r = await db.query(`update rewards_members set phone = $3, square_customer_id = case when phone is distinct from $3 then null else square_customer_id end,
+                              square_status = case when phone is distinct from $3 then null else square_status end
+                             where id = $1 and company_id = $2 returning id`, [id, companyId, phone]);
+  if (!r.rows.length) throw new UserError("That card is no longer in the club");
+  return phone;
+}
 export async function removeMember(db: Queryable, companyId: string, id: string): Promise<void> {
   await db.query(`delete from rewards_members where id = $1 and company_id = $2`, [id, companyId]);
 }
@@ -295,7 +328,7 @@ export async function runBirthdays(base: BaseDb, opts: { now?: Date } & Deps = {
     const months = [...new Set([Number(today.slice(5, 7)), Number(addDays(today, BIRTHDAY_BEFORE).slice(5, 7))])];
     const due = (await base.query<{ id: string; name: string; email: string; card_code: string; birth_month: number; birth_day: number; birthday_sent_year: number | null }>(
       `select id, name, email, card_code, birth_month, birth_day, birthday_sent_year from rewards_members
-        where company_id = $1 and emails_ok and birth_month = any($2::int[])`, [p.company_id, months])).rows;
+        where company_id = $1 and emails_ok and email is not null and birth_month = any($2::int[])`, [p.company_id, months])).rows;
     for (const m of due) {
       const w = birthdayWindow(today, m.birth_month, m.birth_day);
       if (!w || today > w.date || m.birthday_sent_year === w.year) continue;   // from 3 days before, up to the day itself

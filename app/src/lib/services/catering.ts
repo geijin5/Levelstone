@@ -32,6 +32,8 @@ export const orderInput = z.object({
   guests: z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number().int().min(1).max(100000).nullable()).optional(),
   notes: z.string().trim().max(4000).optional(),
   deposit: dollars.optional(),
+  /** a reminder email to the customer the day before */
+  remindCustomer: z.boolean().default(true),
   lines: z.array(z.object({
     itemId: z.string().uuid("Choose a product or service"),
     description: z.string().trim().max(300).optional(),
@@ -56,18 +58,19 @@ export async function saveOrder(db: Pick<Db, "transaction">, companyId: string, 
     if (v.lines.some((l) => !items.has(l.itemId))) throw new UserError("A product on this order no longer exists");
     const stock = new Set((await tx.query<{ id: string }>(`select id from stock_items where company_id = $1 and id = any($2::uuid[])`, [companyId, v.stock.map((s) => s.stockItemId)])).rows.map((r) => r.id));
     if (v.stock.some((s) => !stock.has(s.stockItemId))) throw new UserError("A stock item on this order no longer exists");
-    const vals = [customerId, v.locationId ?? null, v.title, v.eventDate, v.startTime || null, v.place || null, v.guests ?? null, v.notes || null, v.deposit ?? 0];
+    const vals = [customerId, v.locationId ?? null, v.title, v.eventDate, v.startTime || null, v.place || null, v.guests ?? null, v.notes || null, v.deposit ?? 0, v.remindCustomer];
     if (id) {
       const r = await tx.query(
-        `update catering_orders set customer_id = $3, location_id = $4, title = $5, event_date = $6, start_time = $7, place = $8, guests = $9, notes = $10, deposit_cents = $11, updated_at = now()
+        `update catering_orders set customer_id = $3, location_id = $4, title = $5, event_date = $6, start_time = $7, place = $8, guests = $9, notes = $10, deposit_cents = $11, remind_customer = $12,
+                team_reminded_on = case when event_date = $6::date then team_reminded_on end, customer_reminded_on = case when event_date = $6::date then customer_reminded_on end, updated_at = now()
           where id = $1 and company_id = $2 returning id`, [id, companyId, ...vals]);
       if (!r.rows.length) throw new UserError("That order no longer exists");
       await tx.query(`delete from catering_lines where order_id = $1`, [id]);
       await tx.query(`delete from catering_stock where order_id = $1`, [id]);
     } else {
       id = (await tx.query<{ id: string }>(
-        `insert into catering_orders (company_id, customer_id, location_id, title, event_date, start_time, place, guests, notes, deposit_cents, created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`, [companyId, ...vals, userId])).rows[0].id;
+        `insert into catering_orders (company_id, customer_id, location_id, title, event_date, start_time, place, guests, notes, deposit_cents, remind_customer, created_by)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`, [companyId, ...vals, userId])).rows[0].id;
       if (v.requestId) {
         const r = await tx.query(`update catering_requests set status = 'booked', order_id = $3 where id = $1 and company_id = $2 and status <> 'booked' returning id`, [v.requestId, companyId, id]);
         if (!r.rows.length) throw new UserError("That request was already booked");
@@ -88,7 +91,7 @@ type Inv = { id: string; doc_number: string | null; total_cents: number; balance
 export type Order = {
   id: string; title: string; event_date: string; start_time: string | null; place: string | null; guests: number | null; notes: string | null; status: "open" | "done" | "cancelled";
   customer_id: string; customer: string; customer_email: string | null; location_id: string | null; location: string | null;
-  deposit_cents: number; total_cents: number;
+  deposit_cents: number; total_cents: number; remind_customer: boolean; customer_reminded_on: string | null;
   lines: { item_id: string; item: string; description: string | null; qty: number; rate_cents: number; amount_cents: number }[];
   stock: { stock_item_id: string; name: string; unit: string; qty: number; on_hand: number }[];
   deposit_invoice: Inv; final_invoice: Inv;
@@ -104,7 +107,7 @@ async function invoice(db: Queryable, id: string | null): Promise<Inv> {
 export async function getOrder(db: Queryable, companyId: string, id: string): Promise<Order | null> {
   const o = (await db.query<Omit<Order, "lines" | "stock" | "deposit_invoice" | "final_invoice" | "total_cents" | "deposit_cents"> & { deposit_cents: string; deposit_invoice_id: string | null; final_invoice_id: string | null }>(
     `select o.id, o.title, o.event_date::text, to_char(o.start_time, 'HH24:MI') as start_time, o.place, o.guests, o.notes, o.status, o.customer_id, c.display_name as customer, c.emails[1] as customer_email,
-            o.location_id, l.name as location, o.deposit_cents::text, o.deposit_invoice_id, o.final_invoice_id
+            o.location_id, l.name as location, o.deposit_cents::text, o.deposit_invoice_id, o.final_invoice_id, o.remind_customer, o.customer_reminded_on::text
        from catering_orders o join contacts c on c.id = o.customer_id left join locations l on l.id = o.location_id where o.id = $1 and o.company_id = $2`, [id, companyId])).rows[0];
   if (!o) return null;
   const lines = (await db.query<{ item_id: string; item: string; description: string | null; qty: string; rate_cents: string }>(

@@ -33,6 +33,7 @@ export function CostsSetup({ plan }: { plan: MoneyPlan }) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [pct, setPct] = React.useState(plan.variable_pct != null ? String(plan.variable_pct) : "");
   const [aside, setAside] = React.useState<number | null>(plan.set_aside_cents || null);
+  const [behind, setBehind] = React.useState<number | null>(plan.alert_behind_cents);
   const done = async (k: string, p: Promise<{ ok: boolean; message?: string; field?: string }>, title: string) => {
     setBusy(k);
     const r = await p;
@@ -81,14 +82,16 @@ export function CostsSetup({ plan }: { plan: MoneyPlan }) {
         </section>
       )}
 
-      <form aria-label="Costs that rise with sales" className="flex flex-col gap-3" onSubmit={(ev) => { ev.preventDefault(); void done("pct", savePlanSettingsAction({ variablePct: pct, setAside: (aside ?? 0) / 100 }), "Saved"); }}>
-        <h3 className="font-semibold">Costs that rise with sales</h3>
+      <form aria-label="Costs that rise with sales" className="flex flex-col gap-3" onSubmit={(ev) => { ev.preventDefault(); void done("pct", savePlanSettingsAction({ variablePct: pct, setAside: (aside ?? 0) / 100, alertBehind: behind == null ? null : behind / 100 }), "Saved"); }}>
+        <h3 className="font-semibold">Costs that rise with sales, savings and alerts</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Share of each sale spent on stock, cups and card fees (%)" error={e("variablePct")}
             help={plan.suggested_pct != null ? `Your books say about ${plan.suggested_pct}% over the last year. Leave it empty to use that.` : "Leave it empty if you’re not sure: it’s counted as 0%."}>
             <Input type="number" inputMode="decimal" min={0} max={95} step="0.1" value={pct} onChange={(ev) => setPct(ev.target.value)} placeholder={plan.suggested_pct != null ? String(plan.suggested_pct) : "30"} />
           </Field>
           <Field label="Cash already set aside for the off-season" help="For the off-season planner"><MoneyInput value={aside} onValueChange={setAside} /></Field>
+          <Field label="Alert me when a shop is this far behind for the month (optional)" error={e("alertBehind")}
+            help="Checked each morning, at most once a week per shop. Choose how you hear in Stock → Alerts."><MoneyInput value={behind} onValueChange={setBehind} placeholder="500.00" /></Field>
         </div>
         <Button type="submit" variant="secondary" size="sm" className="self-start" loading={busy === "pct"}>Save</Button>
       </form>

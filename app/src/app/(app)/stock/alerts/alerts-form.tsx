@@ -8,7 +8,7 @@ import { pushKeyAction, savePrefsAction, subscribeAction, testAlertAction, unsub
 type Support = "checking" | "yes" | "no" | "ios-install" | "insecure";
 const b64 = (s: string) => { const p = (s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(p), (c) => c.charCodeAt(0)); };
 
-export function AlertsForm({ initial, email }: { initial: AlertPrefs & { devices: number }; email: string }) {
+export function AlertsForm({ initial, email, money = true }: { initial: AlertPrefs & { devices: number }; email: string; money?: boolean }) {
   const toast = useToast();
   const [p, setP] = React.useState<AlertPrefs>(initial);
   const [support, setSupport] = React.useState<Support>("checking");
@@ -76,6 +76,8 @@ export function AlertsForm({ initial, email }: { initial: AlertPrefs & { devices
           {box("runningLow", "Something gets low", "An item reaches its running-low level")}
           {box("readings", "A checklist reading is off", "Like a freezer warmer than it should be")}
           {box("requests", "A catering request comes in", "From the booking form on your website")}
+          {box("catering", "A catering order is tomorrow", "The day before, with the time, place and stock to bring")}
+          {money && box("breakEven", "A shop falls behind its break-even", "When it’s further behind for the month than you set on Break-even; at most once a week")}
         </div>
       </Card>
       <Card title="How">

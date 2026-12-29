@@ -16,7 +16,8 @@ const HOSTS: Record<string, string> = { production: "https://connect.squareup.co
 const VERSION = "2025-01-23";
 // ITEMS_READ and ORDERS_READ: which items sold, for Stock. A connection made before they were asked
 // for keeps working for money and is asked to sign in again for items (services/stock-square.ts).
-export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ", "ITEMS_READ", "ORDERS_READ"];
+// CUSTOMERS_*: the rewards club finds and adds customers, and writes their rewards on their profile
+export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYOUTS_READ", "ITEMS_READ", "ORDERS_READ", "CUSTOMERS_READ", "CUSTOMERS_WRITE"];
 
 export const squareConfigured = () => !!(process.env.SQUARE_APPLICATION_ID?.trim() && process.env.SQUARE_APPLICATION_SECRET?.trim());
 export const squareRedirectUri = () => `${appUrl()}/api/square/callback`;
@@ -56,7 +57,8 @@ type OrderLine = {
   modifiers?: { uid?: string; catalog_object_id?: string; name?: string; quantity?: string; total_price_money?: Money }[];
 };
 export type SquareOrder = {
-  id: string; location_id?: string; closed_at?: string; state?: string;
+  id: string; location_id?: string; closed_at?: string; state?: string; customer_id?: string;
+  total_money?: Money; discounts?: { name?: string; applied_money?: Money }[];
   line_items?: OrderLine[];
   returns?: { return_line_items?: (Omit<OrderLine, "modifiers"> & { return_modifiers?: OrderLine["modifiers"] })[] }[];
 };
@@ -66,6 +68,18 @@ export type SquareStockApi = {
   catalog(token: string): Promise<SquareCatalogEntry[]>;
   /** completed orders closed in [begin, end), oldest first */
   orders(token: string, locationIds: string[], begin: string, end: string): Promise<SquareOrder[]>;
+};
+
+export type SquareCustomer = { id: string; given_name?: string; family_name?: string; email_address?: string; phone_number?: string };
+export type SquareCustomersApi = {
+  refresh(refreshToken: string): Promise<SquareTokens>;
+  get(token: string, id: string): Promise<SquareCustomer | null>;
+  findByPhone(token: string, phone: string): Promise<SquareCustomer | null>;
+  findByEmail(token: string, email: string): Promise<SquareCustomer | null>;
+  create(token: string, c: { givenName: string; familyName: string | null; email: string | null; phone: string | null; referenceId: string; idempotencyKey: string }): Promise<SquareCustomer>;
+  /** makes the "Rewards" field on customer profiles, once */
+  defineRewardsField(token: string): Promise<void>;
+  setRewards(token: string, customerId: string, text: string): Promise<void>;
 };
 
 export type SquareApi = {
@@ -206,4 +220,41 @@ export const square: SquareApi = {
   refunds: (token, location_id, begin_time, end_time) => all<SquareRefund>("/v2/refunds", "refunds", token, { location_id, begin_time, end_time, sort_order: "ASC", limit: "100" }),
   payouts: (token, location_id, begin_time, end_time) => all<SquarePayout>("/v2/payouts", "payouts", token, { location_id, begin_time, end_time, sort_order: "ASC", limit: "100" }),
   payoutEntries: (token, payoutId) => all<SquarePayoutEntry>(`/v2/payouts/${encodeURIComponent(payoutId)}/payout-entries`, "payout_entries", token, { limit: "100" }),
+};
+
+/** the profile field the rewards are written in. Read-only to the seller, so the register shows it */
+export const REWARDS_FIELD = "levelstone_rewards";
+async function findOne(token: string, filter: Record<string, unknown>): Promise<SquareCustomer | null> {
+  const r = await call<{ customers?: SquareCustomer[] }>("/v2/customers/search", { token, body: { limit: 2, query: { filter } } });
+  return r.customers?.[0] ?? null;
+}
+export const squareCustomers: SquareCustomersApi = {
+  refresh: (t) => squareStock.refresh(t),
+  async get(token, id) {
+    try { return (await call<{ customer?: SquareCustomer }>(`/v2/customers/${encodeURIComponent(id)}`, { token })).customer ?? null; }
+    catch (e) { if (e instanceof SquareError && e.status === 404) return null; throw e; }
+  },
+  findByPhone: (token, phone) => findOne(token, { phone_number: { exact: phone } }),
+  findByEmail: (token, email) => findOne(token, { email_address: { exact: email } }),
+  async create(token, c) {
+    const r = await call<{ customer: SquareCustomer }>("/v2/customers", { token, body: {
+      idempotency_key: c.idempotencyKey, given_name: c.givenName, ...(c.familyName ? { family_name: c.familyName } : {}),
+      ...(c.email ? { email_address: c.email } : {}), ...(c.phone ? { phone_number: c.phone } : {}), reference_id: c.referenceId, note: "Rewards club member (Levelstone)",
+    } });
+    return r.customer;
+  },
+  async defineRewardsField(token) {
+    try {
+      await call("/v2/customers/custom-attribute-definitions", { token, body: { custom_attribute_definition: {
+        key: REWARDS_FIELD, name: "Rewards", description: "Punches and treats from the rewards club. Kept up to date by Levelstone.",
+        visibility: "VISIBILITY_READ_ONLY", schema: { $ref: "https://developer-production-s.squarecdn.com/schemas/v1/common.json#squareup.common.String" },
+      } } });
+    } catch (e) {
+      // already there from an earlier run
+      if (!(e instanceof SquareError && (e.status === 409 || e.code === "CONFLICT"))) throw e;
+    }
+  },
+  async setRewards(token, customerId, text) {
+    await call(`/v2/customers/${encodeURIComponent(customerId)}/custom-attributes/${REWARDS_FIELD}`, { token, body: { custom_attribute: { value: text.slice(0, 1000) } } });
+  },
 };

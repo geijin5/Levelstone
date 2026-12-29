@@ -12,7 +12,7 @@ import { UserError } from "./lists";
 
 export type FixedCost = { id: string; location_id: string | null; location: string | null; name: string; monthly_cents: number; months: number[] };
 export type Season = { location_id: string; name: string; open_months: number[]; days_a_week: number };
-export type MoneyPlan = { variable_pct: number | null; suggested_pct: number | null; set_aside_cents: number; costs: FixedCost[]; shops: Season[] };
+export type MoneyPlan = { variable_pct: number | null; suggested_pct: number | null; set_aside_cents: number; alert_behind_cents: number | null; costs: FixedCost[]; shops: Season[] };
 
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -20,7 +20,7 @@ const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(
 
 export async function moneyPlan(db: Queryable, companyId: string, today: string): Promise<MoneyPlan> {
   const [settings, costs, shops, mix] = await Promise.all([
-    db.query<{ variable_pct: string | null; set_aside_cents: string }>(`select variable_pct::text, set_aside_cents::text from money_plans where company_id = $1`, [companyId]),
+    db.query<{ variable_pct: string | null; set_aside_cents: string; alert_behind_cents: string | null }>(`select variable_pct::text, set_aside_cents::text, alert_behind_cents::text from money_plans where company_id = $1`, [companyId]),
     db.query<FixedCost & { monthly_cents: string }>(
       `select f.id, f.location_id, l.name as location, f.name, f.monthly_cents::text, f.months from fixed_costs f left join locations l on l.id = f.location_id
         where f.company_id = $1 order by l.name nulls first, lower(f.name)`, [companyId]),
@@ -39,7 +39,7 @@ export async function moneyPlan(db: Queryable, companyId: string, today: string)
   return {
     variable_pct: s?.variable_pct != null ? Number(s.variable_pct) : null,
     suggested_pct: income > 0 && cogs > 0 ? Math.round((cogs / income) * 1000) / 10 : null,
-    set_aside_cents: Number(s?.set_aside_cents ?? 0),
+    set_aside_cents: Number(s?.set_aside_cents ?? 0), alert_behind_cents: s?.alert_behind_cents == null ? null : Number(s.alert_behind_cents),
     costs: costs.rows.map((c) => ({ ...c, monthly_cents: Number(c.monthly_cents), months: c.months.map(Number) })),
     shops: shops.rows.map((x) => ({ ...x, open_months: x.open_months.map(Number), days_a_week: Number(x.days_a_week) })),
   };
@@ -80,11 +80,14 @@ export async function saveSeason(db: Queryable, companyId: string, locationId: s
 export const planSettingsInput = z.object({
   variablePct: z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number({ message: "Give a percentage" }).min(0).max(95, "95% at most").nullable()),
   setAside: z.union([z.string(), z.number()]).optional().transform((v) => (v == null || v === "" ? 0 : typeof v === "number" ? Math.round(v * 100) : parseMoney(v) ?? 0)),
+  /** alert when a shop is this many dollars behind for the month; empty: no alert */
+  alertBehind: z.union([z.string(), z.number()]).nullable().optional().transform((v) => (v == null || v === "" ? null : typeof v === "number" ? Math.round(v * 100) : parseMoney(v) ?? null))
+    .refine((v) => v == null || v > 0, "Enter an amount above 0, or leave it empty"),
 });
 export async function savePlanSettings(db: Queryable, companyId: string, raw: z.input<typeof planSettingsInput>): Promise<void> {
   const v = planSettingsInput.parse(raw);
-  await db.query(`insert into money_plans (company_id, variable_pct, set_aside_cents) values ($1,$2,$3)
-                  on conflict (company_id) do update set variable_pct = $2, set_aside_cents = $3`, [companyId, v.variablePct, Math.max(0, v.setAside)]);
+  await db.query(`insert into money_plans (company_id, variable_pct, set_aside_cents, alert_behind_cents) values ($1,$2,$3,$4)
+                  on conflict (company_id) do update set variable_pct = $2, set_aside_cents = $3, alert_behind_cents = $4`, [companyId, v.variablePct, Math.max(0, v.setAside), v.alertBehind ?? null]);
 }
 
 // ── the numbers ─────────────────────────────────────────────────────────────────────────────

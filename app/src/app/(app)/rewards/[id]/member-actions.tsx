@@ -2,9 +2,10 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Cake, Gift, Undo2 } from "lucide-react";
-import { Button, useToast } from "@/components/ui";
+import { Button, Field, Input, useToast } from "@/components/ui";
+import { showPhone } from "@/lib/phone";
 import { useStored } from "@/components/app/use-stored";
-import { punchAction, removeMemberAction, undoAction, giveBirthdayAction, giveFreeAction } from "../actions";
+import { punchAction, removeMemberAction, undoAction, giveBirthdayAction, giveFreeAction, setPhoneAction } from "../actions";
 
 /** the shop this phone was last scanning at (the same choice as Stock's scan screen) */
 const LOC_KEY = "levelstone_stock_location";
@@ -68,4 +69,38 @@ export function RemoveMember({ id, name }: { id: string; name: string }) {
     if (!r.ok) return toast({ tone: "danger", title: r.message });
     router.push("/rewards");
   }}>Remove from the club</Button>;
+}
+
+/** the member's mobile number: how the Square register finds them */
+export function PhoneControl({ id, phone }: { id: string; phone: string | null }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [editing, setEditing] = React.useState(false);
+  const [v, setV] = React.useState(showPhone(phone));
+  const [error, setError] = React.useState<string | null>(null);
+  const [pending, start] = React.useTransition();
+  if (!editing)
+    return (
+      <p className="text-sm">
+        {phone ? <>Mobile {showPhone(phone)} </> : <span className="text-muted">No mobile number. </span>}
+        <button type="button" className="text-accent underline" onClick={() => setEditing(true)}>{phone ? "Change" : "Add one"}</button>
+      </p>
+    );
+  return (
+    <form className="flex flex-wrap items-end gap-2" aria-label="Mobile number" onSubmit={(e) => {
+      e.preventDefault();
+      setError(null);
+      start(async () => {
+        const r = await setPhoneAction(id, v);
+        if (!r.ok) return setError(r.message);
+        toast({ tone: "success", title: r.data ? `Saved ${showPhone(r.data)}` : "Number removed" });
+        setEditing(false);
+        router.refresh();
+      });
+    }}>
+      <Field label="Mobile number" error={error ?? undefined} className="w-56"><Input type="tel" value={v} autoFocus maxLength={30} onChange={(e) => setV(e.target.value)} placeholder="(555) 123-4567" /></Field>
+      <Button type="submit" size="sm" loading={pending}>Save</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+    </form>
+  );
 }

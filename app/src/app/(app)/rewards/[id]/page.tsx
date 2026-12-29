@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/util/periods";
 import { getMember, rewardsProgram } from "@/lib/services/rewards";
 import { Banner, formatDate } from "@/components/ui";
 import { PageBody, TableSkeleton } from "@/components/app/page-header";
-import { MemberActions, RemoveMember } from "./member-actions";
+import { MemberActions, PhoneControl, RemoveMember } from "./member-actions";
 
 export const metadata: Metadata = { title: "Rewards member" };
 const KIND: Record<string, string> = { joined: "Joined", punch: "Punched", free_used: "Free treat", birthday_used: "Birthday treat" };
@@ -27,7 +27,9 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
       <Link href="/rewards/scan" className="text-sm text-accent underline">Scan another card</Link>
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{m.name}</h1>
-        <p className="text-sm text-muted">{m.email} · member since {formatDate(m.created_at.slice(0, 10))}{m.birth_month ? ` · birthday ${MONTHS[m.birth_month - 1]} ${m.birth_day}` : ""}</p>
+        <p className="text-sm text-muted">{m.email ?? "Joined at the register (no email yet)"} · member since {formatDate(m.created_at.slice(0, 10))}{m.birth_month ? ` · birthday ${MONTHS[m.birth_month - 1]} ${m.birth_day}` : ""}</p>
+        <PhoneControl id={m.id} phone={m.phone} />
+        {m.square_linked && <p className="text-xs text-muted">On the Square register as: {m.square_status ?? "updating…"}</p>}
       </header>
       {!p.enabled && <Banner tone="info" title="The club is paused. You can still punch cards and give treats." />}
       {m.birthday && !m.birthday.used && p.birthday_enabled && <Banner tone="success" title={`Birthday treat time: ${p.birthday_reward}, through ${formatDate(m.birthday.to)}`} />}
@@ -39,7 +41,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
       <section aria-labelledby="hist" className="flex flex-col gap-2">
         <h2 id="hist" className="text-sm font-semibold">Recent</h2>
         <ul className="flex flex-col divide-y divide-border text-sm">
-          {m.events.map((e) => <li key={e.id} className="flex justify-between py-1.5"><span>{KIND[e.kind] ?? e.kind}{e.kind === "punch" && e.qty > 1 ? ` ×${e.qty}` : ""}</span><span className="text-muted">{when(e.created_at, company.timezone)}</span></li>)}
+          {m.events.map((e) => <li key={e.id} className="flex justify-between py-1.5"><span>{KIND[e.kind] ?? e.kind}{e.kind === "punch" && e.qty > 1 ? ` ×${e.qty}` : ""}{e.square ? " · Square sale" : ""}</span><span className="text-muted">{when(e.created_at, company.timezone)}</span></li>)}
         </ul>
       </section>
       {can(company.role, "write") && <RemoveMember id={m.id} name={m.name} />}

@@ -8,7 +8,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 export function JoinForm({ token, birthday, shops }: { token: string; birthday: string | null; shops: { id: string; name: string }[] }) {
   const router = useRouter();
-  const [v, setV] = React.useState({ name: "", email: "", birthMonth: "", birthDay: "", locationId: "", website: "" });
+  const [v, setV] = React.useState({ name: "", email: "", phone: "", birthMonth: "", birthDay: "", locationId: "", website: "" });
   const [error, setError] = React.useState<{ message: string; field?: string } | null>(null);
   const [sent, setSent] = React.useState(false);
   const [pending, start] = React.useTransition();
@@ -27,9 +27,10 @@ export function JoinForm({ token, birthday, shops }: { token: string; birthday: 
         setSent(true);
       });
     }}>
-      {error && !["name", "email", "birthMonth", "birthDay"].includes(error.field ?? "") && <Banner tone="danger" title={error.message} />}
+      {error && !["name", "email", "phone", "birthMonth", "birthDay"].includes(error.field ?? "") && <Banner tone="danger" title={error.message} />}
       <Field label="Your name" error={err("name")}><Input value={v.name} maxLength={80} autoComplete="given-name" onChange={(e) => set("name", e.target.value)} required /></Field>
       <Field label="Email" help="We send your card here" error={err("email")}><Input type="email" value={v.email} autoComplete="email" maxLength={254} onChange={(e) => set("email", e.target.value)} required /></Field>
+      <Field label="Mobile number (optional)" help="So the counter can find your card by your number at checkout" error={err("phone")}><Input type="tel" value={v.phone} autoComplete="tel" maxLength={30} onChange={(e) => set("phone", e.target.value)} /></Field>
       {birthday && (
         <fieldset className="flex flex-col gap-1">
           <legend className="text-xs text-muted">Birthday (optional): {birthday} on your birthday. No year needed.</legend>

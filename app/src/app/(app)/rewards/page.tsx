@@ -9,6 +9,8 @@ import { findMembers, rewardsProgram, rewardsStats } from "@/lib/services/reward
 import { qrSvg } from "@/lib/services/feedback";
 import { Card, EmptyState, StatusPill, buttonStyles } from "@/components/ui";
 import { CopyText } from "@/components/app/copy-text";
+import { rewardsSquareState } from "@/lib/services/rewards-square";
+import { SquareRewards } from "./square-card";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
 import { MemberSearch } from "./counter";
 import { LinkControls, ProgramForm, TurnOnRewards } from "./setup";
@@ -54,6 +56,7 @@ async function Body() {
               </div>
             </Card>
             <Card title="The deal"><ProgramForm p={p} /></Card>
+            <Card title="On the Square register"><SquareRewards s={await rewardsSquareState(db, company.id)} canWrite={can(company.role, "write")} /></Card>
           </div>
         )}
       </div>

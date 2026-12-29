@@ -81,7 +81,7 @@ test("EX-3 a customer joins the rewards club on their phone; the counter punches
   await them.close();
 
   await page.goto("/rewards/scan", { waitUntil: "networkidle" });
-  await page.getByPlaceholder("Name or email").fill(name);
+  await page.getByPlaceholder("Name, email or phone").fill(name);
   await page.getByRole("list", { name: "Members" }).getByRole("link", { name: new RegExp(name) }).click();
   await page.waitForURL(/\/rewards\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
@@ -138,5 +138,73 @@ test("EX-5 flavor of the week with its post, the flavor planner and the price ch
 
   await page.goto("/stock/prices", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Price check", level: 1 })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("EX-6 what a recipe costs to make; the break-even alert setting and the new alert choices", async ({ page }) => {
+  const name = `Cost test ${uniq()}`;
+  await page.goto("/recipes/new", { waitUntil: "networkidle" });
+  await label(page, "Name").fill(name);
+  await page.getByRole("button", { name: "Add card" }).click();
+  await page.waitForURL(/\/recipes\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "Add what it costs to make" }).click();
+  await page.waitForURL(/\/cost$/);
+  const line = page.getByRole("list", { name: "What it costs to make" }).getByRole("listitem").first();
+  await line.getByLabel("What").fill("24 oz cup and lid");
+  await line.getByLabel("How many").fill("1");
+  await line.getByLabel("Cost each").fill("0.50");
+  await page.getByRole("button", { name: "Add a line" }).click();
+  const second = page.getByRole("list", { name: "What it costs to make" }).getByRole("listitem").nth(1);
+  await second.getByLabel("What").fill("Syrup");
+  await second.getByLabel("How many").fill("1/4");
+  await second.getByLabel("Cost each").fill("2.00");
+  await label(page, "It sells for").fill("5.00");
+  await expect(page.getByRole("status").filter({ hasText: "to make" })).toContainText("Costs $1.00 to make, leaving $4.00 (80%)");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Save the costs" }).click();
+  await page.waitForURL(/\/recipes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("region", { name: /Cost to make/ })).toContainText("$4.00 (80%)");
+
+  await page.goto("/recipes/costs", { waitUntil: "networkidle" });
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("80%");
+  await expectAccessible(page);
+
+  await page.goto("/reports/break-even", { waitUntil: "networkidle" });
+  await label(page, /Alert me when a shop is this far behind/).fill("500");
+  await page.getByRole("form", { name: "Costs that rise with sales" }).getByRole("button", { name: "Save" }).click();
+  await expect(seen(page, "Saved")).toBeVisible();
+  await page.goto("/stock/alerts", { waitUntil: "networkidle" });
+  await expect(page.getByRole("checkbox", { name: "A catering order is tomorrow" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "A shop falls behind its break-even" })).toBeVisible();
+});
+
+test("EX-7 a mobile number on sign-up and at the counter, and the Square register section", async ({ page, browser }) => {
+  await page.goto("/rewards", { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { name: "On the Square register" })).toBeVisible();
+  const link = (await page.getByLabel("Sign-up link").textContent())!;
+  const them = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  const p = await them.newPage();
+  await p.goto(link);
+  const name = `Jordan ${uniq()}`;
+  await label(p, "Your name").fill(name);
+  await label(p, "Email").fill(freshEmail("jordan"));
+  await label(p, "Mobile number (optional)").fill("555 12");
+  await p.getByRole("button", { name: "Get my card" }).click();
+  await expect(seen(p, "Enter a mobile number like (555) 123-4567")).toBeVisible();
+  const digits = String(Math.floor(1000000 + Math.random() * 8999999));
+  await label(p, "Mobile number (optional)").fill(`(555) ${digits.slice(0, 3)}-${digits.slice(3)}`);
+  await p.getByRole("button", { name: "Get my card" }).click();
+  await p.waitForURL(/\/card\//);
+  await them.close();
+
+  await page.goto("/rewards/scan", { waitUntil: "networkidle" });
+  await page.getByPlaceholder("Name, email or phone").fill(digits.slice(0, 3) + digits.slice(3));
+  await page.getByRole("list", { name: "Members" }).getByRole("link", { name: new RegExp(name) }).click();
+  await page.waitForURL(/\/rewards\/[0-9a-f-]{36}$/);
+  await expect(page.getByText(`Mobile (555) ${digits.slice(0, 3)}-${digits.slice(3)}`)).toBeVisible();
+  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("form", { name: "Mobile number" }).getByLabel("Mobile number").fill("");
+  await page.getByRole("form", { name: "Mobile number" }).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("No mobile number.")).toBeVisible();
   await expectAccessible(page);
 });

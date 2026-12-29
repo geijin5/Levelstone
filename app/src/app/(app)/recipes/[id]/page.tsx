@@ -7,7 +7,8 @@ import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/util/periods";
 import { getRecipe } from "@/lib/services/recipes";
-import { Banner, buttonStyles } from "@/components/ui";
+import { recipeCost, type RecipeCost } from "@/lib/services/recipe-costs";
+import { Banner, buttonStyles, formatMoney } from "@/components/ui";
 import { PageBody, TableSkeleton } from "@/components/app/page-header";
 import { AllergenPills } from "../allergen-pills";
 import { CardActions, PhotoControl } from "../recipe-controls";
@@ -21,6 +22,7 @@ async function Card({ params }: { params: Promise<{ id: string }> }) {
   const r = await getRecipe(db, company.id, id);
   if (!r) notFound();
   const owner = can(company.role, "write");
+  const cost = company.role === "staff" ? null : await recipeCost(db, company.id, id);
   const ingredients = lines(r.ingredients), steps = lines(r.steps).map((s) => s.replace(/^\d+[.)]\s*/, ""));
   return (
     <article className="mx-auto flex max-w-2xl flex-col gap-5">
@@ -52,8 +54,37 @@ async function Card({ params }: { params: Promise<{ id: string }> }) {
         </section>
       )}
       {r.notes && <p className="whitespace-pre-wrap rounded-lg bg-surface-sunken p-3 text-sm">{r.notes}</p>}
+      {cost && <CostSection id={r.id} c={cost} owner={owner} />}
       {owner && <CardActions id={r.id} name={r.name} active={r.is_active} />}
     </article>
+  );
+}
+
+const amt = (c: number) => formatMoney(Math.round(c));
+const qty = (n: number) => { const d = Math.round(1 / n); return n < 1 && Math.abs(1 / d - n) < 1e-6 ? `1/${d}` : String(n); };
+function CostSection({ id, c, owner }: { id: string; c: RecipeCost; owner: boolean }) {
+  if (!c.lines.length && c.price_cents == null)
+    return owner ? <p className="text-sm print:hidden"><Link href={`/recipes/${id}/cost`} className="text-accent underline">Add what it costs to make</Link> to see its margin. Staff won’t see it.</p> : null;
+  return (
+    <section aria-labelledby="cost" className="flex flex-col gap-2 rounded-lg border border-border p-4 print:hidden">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="cost" className="font-semibold">Cost to make <span className="text-xs font-normal text-muted">(staff don’t see this)</span></h2>
+        {owner && <Link href={`/recipes/${id}/cost`} className="text-sm text-accent underline">Change</Link>}
+      </div>
+      <ul className="flex flex-col gap-1 text-sm">
+        {c.lines.map((l) => (
+          <li key={l.id} className="flex justify-between gap-3">
+            <span>{qty(l.qty)} {l.unit ? `${l.unit} ` : "× "}{l.name}</span>
+            <span className="tabular-nums">{l.cost_cents == null ? <span className="text-warning">no cost yet</span> : amt(l.cost_cents)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-border pt-2 text-sm">
+        Costs <strong>{amt(c.cost_cents)}</strong>{!c.complete && c.lines.length > 0 && " so far"}
+        {c.price_cents != null && <>, sells for <strong>{formatMoney(c.price_cents)}</strong></>}
+        {c.margin_pct != null && <>: <strong className={c.margin_pct < 60 ? "text-danger" : ""}>{formatMoney(c.profit_cents!)} ({c.margin_pct}%)</strong> left on each</>}
+      </p>
+    </section>
   );
 }
 

@@ -2,14 +2,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
-import { Banner, Button, Card, Field, Input, Select, Textarea, formatMoney } from "@/components/ui";
+import { Banner, Button, Card, Field, Input, Select, Textarea, formatMoney, Checkbox } from "@/components/ui";
 import { saveOrderAction } from "./actions";
 
 type Opt = { id: string; name: string };
 type Product = Opt & { price_cents: number | null };
 type StockOpt = Opt & { unit: string };
 export type OrderDraft = {
-  customerId: string; locationId: string; title: string; eventDate: string; startTime: string; place: string; guests: string; notes: string; deposit: string;
+  customerId: string; locationId: string; title: string; eventDate: string; startTime: string; place: string; guests: string; notes: string; deposit: string; remindCustomer?: boolean;
   lines: { itemId: string; description: string; qty: string; rate: string }[];
   stock: { stockItemId: string; qty: string }[];
 };
@@ -34,7 +34,7 @@ export function OrderForm({ id, initial, customers, locations, products, stockIt
       e.preventDefault(); setBusy(true); setError(null);
       const r = await saveOrderAction(id, {
         customerId: newCustomer ? null : v.customerId || null, newCustomer: newCustomer ? nc : null,
-        locationId: v.locationId || null, title: v.title, eventDate: v.eventDate, startTime: v.startTime, place: v.place, guests: v.guests, notes: v.notes, deposit: v.deposit,
+        locationId: v.locationId || null, title: v.title, eventDate: v.eventDate, startTime: v.startTime, place: v.place, guests: v.guests, notes: v.notes, deposit: v.deposit, remindCustomer: v.remindCustomer ?? true,
         lines: v.lines.filter((l) => l.itemId), stock: v.stock.filter((s) => s.stockItemId && s.qty), requestId,
       });
       setBusy(false);
@@ -111,6 +111,10 @@ export function OrderForm({ id, initial, customers, locations, products, stockIt
           <Field label="Deposit to book it (optional)" error={err("deposit")} help="You can send it as an invoice from the order, and it’s taken off the final invoice." className="max-w-56">
             <Input inputMode="decimal" value={v.deposit} placeholder="0.00" onChange={(e) => set("deposit", e.target.value)} />
           </Field>
+          <div>
+            <Checkbox checked={v.remindCustomer ?? true} onCheckedChange={(c) => set("remindCustomer", c === true)} label="Email the customer a reminder the day before" />
+            <p className="ml-7 text-sm text-muted">If they have an email address. Your team hears the day before too, if they’ve turned on catering alerts.</p>
+          </div>
         </div>
       </Card>
 

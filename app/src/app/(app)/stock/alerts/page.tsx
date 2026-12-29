@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Alerts" };
 async function Body() {
   const { db, company, user } = await appContext();
   const p = await alertPrefs(db, company.id, user.id);
-  return <AlertsForm initial={p} email={user.email} />;
+  return <AlertsForm initial={p} email={user.email} money={company.role !== "staff"} />;
 }
 
 export default function AlertsPage() {
