@@ -79,7 +79,8 @@ export async function connectSquare(base: BaseDb, db: Db, companyId: string, cod
       throw new UserError("That’s a different Square account from the one connected here. Sign in with the same one, or disconnect it and connect the other.", "other_account");
     }
     await base.query(`update bank_connection_secrets set access_token_enc = $2, updated_at = now() where connection_id = $1`, [existing.id, saveTokens(t)]);
-    await base.query(`update bank_connections set status = 'ok', error_code = null, orders_error = null where id = $1`, [existing.id]);
+    // a new sign-in carries the permissions asked for now (customers for rewards, items for stock)
+    await base.query(`update bank_connections set status = 'ok', error_code = null, orders_error = null, customers_error = null, rewards_field_at = null where id = $1`, [existing.id]);
     return existing.id;
   }
   if (existing) {

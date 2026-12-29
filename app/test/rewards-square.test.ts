@@ -148,8 +148,17 @@ describe("rewards on the Square register", () => {
     expect(await syncRewardsSquare(base, conn, { api: sq.api })).toMatchObject({ skipped: "needs_scopes" });
     expect((await rewardsSquareState(owner, co)).connection).toMatchObject({ needs_sign_in: true });
     expect(await syncAllRewardsSquare(base, { api: sq.api })).toEqual({ written: 0, punches: 0, failures: 0 });   // skipped until then
-    await base.query(`update bank_connections set customers_error = null where id = $1`, [conn]);
+    // signing in to Square again clears it, and the 15-minute sync picks the account up again
     sq.scopes = false;
+    const again: SquareApi = {
+      authorizeUrl: () => "", async exchange() { return { ...tok, merchantId: "M9" }; }, async refresh() { return tok; }, async revoke() {},
+      async merchant() { return { id: "M9", name: "Cones", currency: "USD" }; }, async locations() { return []; },
+      async payments() { return []; }, async refunds() { return []; }, async payouts() { return []; }, async payoutEntries() { return []; },
+    };
+    await connectSquare(base, owner, co, "c2", { startDate: "2026-12-01", target: "new", connectionId: conn }, again);
+    expect((await rewardsSquareState(owner, co)).connection).toMatchObject({ needs_sign_in: false });
+    expect((await syncAllRewardsSquare(base, { api: sq.api })).failures).toBe(0);
+    expect(sq.defined).toBeGreaterThan(0);
     // Pat's customer was deleted in Square: unlinked, then found or added again
     await base.query(`update rewards_members set square_status = 'old' where email = 'pat@example.test'`);
     await syncRewardsSquare(base, conn, { api: sq.api });
