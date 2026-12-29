@@ -20,6 +20,8 @@ async function pick(page: Page, combo: string, option: string) {
 async function turnOff(page: Page) {
   await page.goto("/taxes/setup");
   const box = page.getByRole("checkbox", { name: /Charge sales tax on invoices/ });
+  // the page streams in: wait for the box before deciding there's nothing to turn off
+  await box.waitFor({ timeout: 15_000 }).catch(() => {});
   if (await box.count() && await box.isChecked()) {
     await box.uncheck();
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
