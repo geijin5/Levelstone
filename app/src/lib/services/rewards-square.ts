@@ -24,6 +24,13 @@ type M = { id: string; name: string; email: string | null; phone: string | null;
 const COLS = `id, name, email, phone, punches, free_waiting, birth_month, birth_day, birthday_used_year, square_customer_id, square_status, extract(epoch from created_at)::float8 as joined`;
 
 const shortDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+export const TREAT_GROUP = "Rewards: treat ready";
+/** a free treat or birthday treat is waiting */
+export function treatReady(m: Pick<M, "free_waiting" | "birth_month" | "birth_day" | "birthday_used_year">, p: Prog, today: string): boolean {
+  if (m.free_waiting > 0) return true;
+  const w = p.birthday_enabled ? birthdayWindow(today, m.birth_month, m.birth_day) : null;
+  return !!w && m.birthday_used_year !== w.year;
+}
 /** what the register shows, e.g. "6 of 9 punches · 1 free treat ready (a free single scoop)" */
 export function rewardsText(m: Pick<M, "punches" | "free_waiting" | "birth_month" | "birth_day" | "birthday_used_year">, p: Prog, today: string): string {
   const parts = [`${m.punches} of ${p.punches_needed} punches`];
@@ -33,7 +40,7 @@ export function rewardsText(m: Pick<M, "punches" | "free_waiting" | "birth_month
   return parts.join(" · ");
 }
 
-type Conn = { id: string; company_id: string; status: string; access_token_enc: string | null; rewards_field_at: string | null };
+type Conn = { id: string; company_id: string; status: string; access_token_enc: string | null; rewards_field_at: string | null; rewards_group_id: string | null };
 
 async function scopesMissing(base: Queryable, id: string, e: unknown): Promise<RewardsSquareResult> {
   const err = e instanceof SquareError ? e : new SquareError("UNREACHABLE", (e as Error).message, 0);
@@ -47,7 +54,7 @@ async function scopesMissing(base: Queryable, id: string, e: unknown): Promise<R
 export async function syncRewardsSquare(base: BaseDb, connectionId: string, opts: { api?: SquareCustomersApi; now?: Date; only?: string[]; transport?: Transport; backoffMs?: number[] } = {}): Promise<RewardsSquareResult> {
   const api = opts.api ?? squareCustomers, now = opts.now ?? new Date();
   const c = (await base.query<Conn>(
-    `select c.id, c.company_id, c.status, s.access_token_enc, c.rewards_field_at::text from bank_connections c left join bank_connection_secrets s on s.connection_id = c.id
+    `select c.id, c.company_id, c.status, s.access_token_enc, c.rewards_field_at::text, c.rewards_group_id from bank_connections c left join bank_connection_secrets s on s.connection_id = c.id
       where c.id = $1 and c.provider = 'square'`, [connectionId])).rows[0];
   if (!c || c.status === "disconnected") return { skipped: "disconnected" };
   const p = (await base.query<Prog>(
@@ -135,13 +142,18 @@ export async function syncRewardsSquare(base: BaseDb, connectionId: string, opts
     const linked = (await base.query<M>(
       `select ${COLS} from rewards_members where company_id = $1 and square_customer_id is not null and ($2::uuid[] is null or id = any($2::uuid[]))
         order by square_synced_at nulls first limit $3`, [c.company_id, opts.only ?? null, opts.only ? PER_RUN : 1000])).rows;
-    let writes = 0;
+    let writes = 0, groupId: string | null = null;
     for (const m of linked) {
       const text = rewardsText(m, p, today);
       if (text === m.square_status) continue;
       if (writes++ >= PER_RUN) break;
       try {
         await api.setRewards(token, m.square_customer_id!, text);
+        // Square keeps that field out of sight, so the note and a group carry it where staff look
+        await api.setNoteLine(token, m.square_customer_id!, text);
+        groupId ??= c.rewards_group_id ?? await api.group(token, TREAT_GROUP);
+        if (groupId !== c.rewards_group_id) { await base.query(`update bank_connections set rewards_group_id = $2 where id = $1`, [c.id, groupId]); c.rewards_group_id = groupId; }
+        await api.setInGroup(token, m.square_customer_id!, groupId, treatReady(m, p, today));
         await base.query(`update rewards_members set square_status = $2, square_synced_at = now() where id = $1`, [m.id, text]);
         out.written++;
       } catch (e) {

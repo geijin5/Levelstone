@@ -70,7 +70,7 @@ export type SquareStockApi = {
   orders(token: string, locationIds: string[], begin: string, end: string): Promise<SquareOrder[]>;
 };
 
-export type SquareCustomer = { id: string; given_name?: string; family_name?: string; email_address?: string; phone_number?: string };
+export type SquareCustomer = { id: string; given_name?: string; family_name?: string; email_address?: string; phone_number?: string; note?: string; version?: number };
 export type SquareCustomersApi = {
   refresh(refreshToken: string): Promise<SquareTokens>;
   get(token: string, id: string): Promise<SquareCustomer | null>;
@@ -80,6 +80,11 @@ export type SquareCustomersApi = {
   /** makes the "Rewards" field on customer profiles, once */
   defineRewardsField(token: string): Promise<void>;
   setRewards(token: string, customerId: string, text: string): Promise<void>;
+  /** the "Rewards: …" line in the customer's note, which Square shows on the profile; the rest of the note is kept */
+  setNoteLine(token: string, customerId: string, line: string): Promise<void>;
+  /** the id of the customer group with this name, made if it isn't there */
+  group(token: string, name: string): Promise<string>;
+  setInGroup(token: string, customerId: string, groupId: string, on: boolean): Promise<void>;
 };
 
 export type SquareApi = {
@@ -257,4 +262,32 @@ export const squareCustomers: SquareCustomersApi = {
   async setRewards(token, customerId, text) {
     await call(`/v2/customers/${encodeURIComponent(customerId)}/custom-attributes/${REWARDS_FIELD}`, { token, body: { custom_attribute: { value: text.slice(0, 1000) } } });
   },
+  async setNoteLine(token, customerId, line) {
+    const c = (await call<{ customer?: SquareCustomer }>(`/v2/customers/${encodeURIComponent(customerId)}`, { token })).customer;
+    if (!c) throw new SquareError("NOT_FOUND", "customer gone", 404);
+    const note = withRewardsLine(c.note ?? "", line);
+    if (note === (c.note ?? "")) return;
+    await call(`/v2/customers/${encodeURIComponent(customerId)}`, { token, method: "PUT", body: { note, ...(c.version != null ? { version: c.version } : {}) } });
+  },
+  async group(token, name) {
+    let cursor: string | undefined;
+    do {
+      const r = await call<{ groups?: { id: string; name: string }[]; cursor?: string }>(`/v2/customers/groups${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { token });
+      const g = r.groups?.find((x) => x.name === name);
+      if (g) return g.id;
+      cursor = r.cursor;
+    } while (cursor);
+    return (await call<{ group: { id: string } }>("/v2/customers/groups", { token, body: { idempotency_key: `levelstone-group-${name}`, group: { name } } })).group.id;
+  },
+  async setInGroup(token, customerId, groupId, on) {
+    try { await call(`/v2/customers/${encodeURIComponent(customerId)}/groups/${encodeURIComponent(groupId)}`, { token, method: on ? "PUT" : "DELETE" }); }
+    catch (e) { if (!(e instanceof SquareError && e.status === 404 && !on)) throw e; }
+  },
 };
+
+/** a customer note with Levelstone's one "Rewards: …" line put in (or replaced), everything else left as it was */
+export function withRewardsLine(note: string, line: string): string {
+  const rest = note.split(/\r?\n/).filter((l) => !/^Rewards: /.test(l) && l.trim() !== "Rewards club member (Levelstone)");
+  while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
+  return [`Rewards: ${line}`, ...rest].join("\n").slice(0, 500);
+}

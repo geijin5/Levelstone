@@ -25,7 +25,7 @@ export function SquareRewards({ s, canWrite }: { s: RewardsSquareState; canWrite
             if (!r.ok) return toast({ tone: "danger", title: r.message });
             router.refresh();
           }} />
-        <p className="ml-7 text-muted">Each member is found in Square by their mobile number or email, or added, and their punches and treats show in a <strong>Rewards</strong> field on their Square profile.</p>
+        <p className="ml-7 text-muted">Each member is found in Square by their mobile number or email, or added, and their punches and treats show in the note on their Square profile, as a line starting “Rewards:”. Members with a treat waiting are also in the group <strong>Rewards: treat ready</strong>.</p>
       </div>
       {s.on && (
         <div>
@@ -54,7 +54,7 @@ export function SquareRewards({ s, canWrite }: { s: RewardsSquareState; canWrite
         <details className="rounded-md bg-surface p-3">
           <summary className="cursor-pointer font-medium">At the register</summary>
           <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
-            <li>On the sale, tap <strong>Add customer</strong> and type their mobile number (or name). Their profile shows <strong>Rewards</strong>, like “6 of 9 punches”.</li>
+            <li>On the sale, tap <strong>Add customer</strong> and type their mobile number (or name). Their note shows “Rewards: 6 of 9 punches”, and the group <strong>Rewards: treat ready</strong> when a treat is waiting.</li>
             <li>Finish the sale as normal: it adds a punch on its own, within 15 minutes.</li>
             <li>A free treat ready? Add a discount named <strong>Rewards</strong> to the sale. A birthday treat? A discount named <strong>Birthday</strong>. Make those two discounts once, in Square’s Items → Discounts.</li>
             <li>Someone new? Add them to the sale with their mobile number. {s.auto_join ? "They join the club with that sale." : "Once they join the club with the same number or email, their sales count (or switch on signing them up above)."}</li>

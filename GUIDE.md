@@ -608,8 +608,9 @@ one named **Rewards** and one named **Birthday**, each taking the treat's price 
 item). From then on:
 - Each member is found in Square by their mobile number or email, or added, within 15 minutes.
   Customers can give a mobile number when they join; staff can add one on the member's page.
-- At checkout, tap **Add customer** on the sale and type their number. Their profile shows a
-  **Rewards** field, like "6 of 9 punches · 1 free treat ready".
+- At checkout, tap **Add customer** on the sale and type their number. Their profile's note starts
+  with a line like "Rewards: 6 of 9 punches · 1 free treat ready" (anything else in the note stays).
+  Members with a treat waiting are also in the customer group **Rewards: treat ready**.
 - Each finished Square sale with a member on it adds a punch, within 15 minutes. A sale that came to
   $0 doesn't.
 - With a free treat ready, add the **Rewards** discount to the sale and the treat is used. In their

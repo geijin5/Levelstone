@@ -8,7 +8,7 @@ import { syncSquareStock } from "@/lib/services/stock-square";
 import { joinRewards, rewardsProgram, saveProgram, setMemberPhone, turnOnRewards, findMembers, getMember } from "@/lib/services/rewards";
 import { rewardsSquareState, rewardsText, syncAllRewardsSquare, syncRewardsSquare } from "@/lib/services/rewards-square";
 import { normalizePhone, showPhone } from "@/lib/phone";
-import { SquareError, type SquareApi, type SquareCustomer, type SquareCustomersApi, type SquareOrder, type SquareStockApi } from "@/lib/banking/square";
+import { SquareError, withRewardsLine, type SquareApi, type SquareCustomer, type SquareCustomersApi, type SquareOrder, type SquareStockApi } from "@/lib/banking/square";
 
 const mail = captureTransport();
 let base: BaseDb, owner: Db, staff: Db, me: string, staffId: string, co: string, walnut: string, conn: string, token: string;
@@ -19,7 +19,8 @@ const tok = { access: "tok", refresh: "r", expiresAt: "2099-01-01T00:00:00Z" };
 function fakeCustomers(start: SquareCustomer[] = []) {
   const people = new Map(start.map((c) => [c.id, c]));
   const fields = new Map<string, string>();
-  let defined = 0, scopes = false;
+  let defined = 0, scopes = false, groupsMade = 0;
+  const inGroup = new Map<string, Set<string>>();
   const api: SquareCustomersApi = {
     async refresh() { return tok; },
     async get(_t, id) { return people.get(id) ?? null; },
@@ -28,8 +29,11 @@ function fakeCustomers(start: SquareCustomer[] = []) {
     async create(_t, c) { const p = { id: `C-NEW${++made}`, given_name: c.givenName, family_name: c.familyName ?? undefined, email_address: c.email ?? undefined, phone_number: c.phone ?? undefined }; people.set(p.id, p); return p; },
     async defineRewardsField() { if (scopes) throw new SquareError("INSUFFICIENT_SCOPES", "no", 403); defined++; },
     async setRewards(_t, id, text) { if (!people.has(id)) throw new SquareError("NOT_FOUND", "gone", 404); fields.set(id, text); },
+    async setNoteLine(_t, id, line) { const c = people.get(id); if (!c) throw new SquareError("NOT_FOUND", "gone", 404); c.note = withRewardsLine(c.note ?? "", line); },
+    async group(_t, name) { groupsMade++; return `G-${name}`; },
+    async setInGroup(_t, id, g, on) { const set = inGroup.get(g) ?? new Set<string>(); if (on) set.add(id); else set.delete(id); inGroup.set(g, set); },
   };
-  return { api, people, fields, get defined() { return defined; }, set scopes(v: boolean) { scopes = v; } };
+  return { api, people, fields, inGroup, get groupsMade() { return groupsMade; }, get defined() { return defined; }, set scopes(v: boolean) { scopes = v; } };
 }
 const soon = (min = 1) => new Date(Date.now() + min * 60_000).toISOString();
 const sale = (order: string, customer: string, a: { total?: number; discounts?: string[]; at?: string } = {}) => base.query(
@@ -166,6 +170,27 @@ describe("rewards on the Square register", () => {
     await syncRewardsSquare(base, conn, { api: sq.api });
     expect((await member("pat@example.test")).square_customer_id).toMatch(/^C-NEW/);
     expect((await rewardsSquareState(owner, co)).connection).toMatchObject({ needs_sign_in: false });
+  });
+
+  it("puts the rewards in the customer's note and the treat-ready group, keeping the rest of the note", async () => {
+    expect(withRewardsLine("", "1 of 3 punches")).toBe("Rewards: 1 of 3 punches");
+    expect(withRewardsLine("Rewards: 0 of 3 punches\nLikes mango\n", "1 of 3 punches")).toBe("Rewards: 1 of 3 punches\nLikes mango");
+    expect(withRewardsLine("Rewards club member (Levelstone)", "2 of 3 punches")).toBe("Rewards: 2 of 3 punches");
+    await base.query(`update bank_connections set rewards_group_id = null where id = $1`, [conn]);
+    const sq = fakeCustomers([{ id: "C-NOTE", given_name: "Noa", email_address: "noa@example.test", note: "Allergic to nuts" }]);
+    await join({ name: "Noa Field", email: "noa@example.test" }, "10.0.0.7");
+    await syncRewardsSquare(base, conn, { api: sq.api });
+    expect(sq.people.get("C-NOTE")!.note).toBe("Rewards: 0 of 3 punches\nAllergic to nuts");
+    expect(sq.inGroup.get("G-Rewards: treat ready")?.has("C-NOTE") ?? false).toBe(false);
+    // a free treat waiting: in the group; used: out again. The group is made once
+    await base.query(`update rewards_members set free_waiting = 1 where email = 'noa@example.test'`);
+    await syncRewardsSquare(base, conn, { api: sq.api });
+    expect(sq.people.get("C-NOTE")!.note).toMatch(/^Rewards: 0 of 3 punches · 1 free treat ready/);
+    expect(sq.inGroup.get("G-Rewards: treat ready")!.has("C-NOTE")).toBe(true);
+    await base.query(`update rewards_members set free_waiting = 0 where email = 'noa@example.test'`);
+    await syncRewardsSquare(base, conn, { api: sq.api });
+    expect(sq.inGroup.get("G-Rewards: treat ready")!.has("C-NOTE")).toBe(false);
+    expect(sq.groupsMade).toBe(1);
   });
 
   it("signs up customers added to a Square sale, when switched on, and a later sign-up fills in their card", async () => {
