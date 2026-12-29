@@ -3,7 +3,7 @@ import * as React from "react";
 import { BellRing } from "lucide-react";
 import { Banner, Button, Card, Checkbox, useToast } from "@/components/ui";
 import type { AlertPrefs } from "@/lib/services/alerts";
-import { pushKeyAction, savePrefsAction, subscribeAction, testAlertAction, unsubscribeAction } from "./actions";
+import { pushKeyAction, pushRegisteredAction, savePrefsAction, subscribeAction, testAlertAction, unsubscribeAction } from "./actions";
 
 type Support = "checking" | "yes" | "no" | "ios-install" | "insecure";
 const b64 = (s: string) => { const p = (s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(p), (c) => c.charCodeAt(0)); };
@@ -22,7 +22,10 @@ export function AlertsForm({ initial, email, money = true }: { initial: AlertPre
       const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setSupport(ios && !installed ? "ios-install" : "no");
       const reg = await navigator.serviceWorker.getRegistration("/");
-      setHere((await reg?.pushManager.getSubscription()) ?? null);
+      const sub = (await reg?.pushManager.getSubscription()) ?? null;
+      // the phone may still hold a subscription the server has dropped: then it isn't "on" here
+      const known = sub ? await pushRegisteredAction(sub.endpoint) : null;
+      setHere(sub && known?.ok && known.data ? sub : null);
       setSupport("yes");
     })();
   }, []);
@@ -41,6 +44,8 @@ export function AlertsForm({ initial, email, money = true }: { initial: AlertPre
       if (!key.ok) { toast({ tone: "danger", title: key.message }); return; }
       const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
+      // always a fresh subscription with the server's current key: an old one may be dead or made with another key
+      await (await reg.pushManager.getSubscription())?.unsubscribe().catch(() => false);
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key.data!) });
       const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
       const r = await subscribeAction({ endpoint: json.endpoint, keys: json.keys, label: navigator.userAgent.slice(0, 100) });
@@ -102,8 +107,14 @@ export function AlertsForm({ initial, email, money = true }: { initial: AlertPre
       <Button variant="secondary" className="self-start" onClick={async () => {
         const r = await testAlertAction();
         if (!r.ok) return toast({ tone: "danger", title: r.message });
-        if (r.data!.none) return toast({ tone: "danger", title: "Turn on email or phone notifications first" });
-        toast({ tone: "success", title: `Test sent${r.data!.emails ? " by email" : ""}${r.data!.emails && r.data!.pushes ? " and" : ""}${r.data!.pushes ? ` to ${r.data!.pushes} ${r.data!.pushes === 1 ? "phone" : "phones"}` : ""}` });
+        const d = r.data!;
+        if (d.none) return toast({ tone: "danger", title: "Turn on email or phone notifications first" });
+        if (p.byPush && d.phones === 0 && !d.emails) return toast({ tone: "danger", title: "No phone is set up yet. Tap “Turn on for this phone” first." });
+        if (d.problems.length) {
+          if (d.removed) setHere(null);
+          return toast({ tone: "danger", title: `${d.pushes ? `Sent to ${d.pushes}, but not` : "Not sent"} to ${d.problems.length} ${d.problems.length === 1 ? "phone" : "phones"}: ${d.problems.join("; ")}.${d.removed ? " Tap “Turn on for this phone” to set it up again." : ""}` });
+        }
+        toast({ tone: "success", title: `Test sent${d.emails ? " by email" : ""}${d.emails && d.pushes ? " and" : ""}${d.pushes ? ` to ${d.pushes} ${d.pushes === 1 ? "phone" : "phones"}` : ""}` });
       }}>Send me a test</Button>
     </div>
   );

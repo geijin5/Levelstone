@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { actionContext } from "@/lib/context";
 import { getBaseDb } from "@/lib/db/client";
 import { toResult, type ActionResult } from "@/lib/actions/result";
-import { removePushSubscription, saveAlertPrefs, savePushSubscription, testAlert, vapidKeys, type prefsInput, type subscriptionInput } from "@/lib/services/alerts";
+import { pushRegistered, removePushSubscription, saveAlertPrefs, type TestResult, savePushSubscription, testAlert, vapidKeys, type prefsInput, type subscriptionInput } from "@/lib/services/alerts";
 
 const run = async <T,>(fn: () => Promise<T>): Promise<ActionResult<T>> => {
   try { const data = await fn(); revalidatePath("/stock/alerts"); return { ok: true, data }; } catch (e) { return toResult(e); }
@@ -23,6 +23,10 @@ export async function subscribeAction(input: z.input<typeof subscriptionInput>):
 export async function unsubscribeAction(endpoint: string): Promise<ActionResult<undefined>> {
   return run(async () => { const { db } = await actionContext("self"); await removePushSubscription(db, endpoint.slice(0, 1000)); return undefined; });
 }
-export async function testAlertAction(): Promise<ActionResult<{ emails: number; pushes: number; none: boolean }>> {
+export async function testAlertAction(): Promise<ActionResult<TestResult>> {
   return run(async () => { const { companyId, user } = await actionContext("self"); return testAlert(await getBaseDb(), companyId, user.id); });
+}
+/** whether the server still has this phone; a phone it dropped is offered "Turn on" again */
+export async function pushRegisteredAction(endpoint: string): Promise<ActionResult<boolean>> {
+  try { const { db, user } = await actionContext("self"); return { ok: true, data: await pushRegistered(db, user.id, endpoint.slice(0, 1000)) }; } catch (e) { return toResult(e); }
 }

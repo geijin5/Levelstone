@@ -5,7 +5,7 @@ import { createCompany } from "@/lib/services/company";
 import { saveLocation, setTransactionLocation } from "@/lib/services/locations";
 import { createJournalEntry } from "@/lib/services/accounting";
 import { createStockItem, recordMove } from "@/lib/services/stock";
-import { alertPrefs, checkStockAlerts, notify, saveAlertPrefs, savePushSubscription, testAlert, vapidKeys, type PushSend } from "@/lib/services/alerts";
+import { alertPrefs, checkStockAlerts, notify, saveAlertPrefs, savePushSubscription, testAlert, vapidKeys, pushRegistered, type PushSend } from "@/lib/services/alerts";
 import { addStarterLists, checklistHistory, checklistsToday, finishRun, getRun, listChecklists, moveChecklistItem, openRun, saveChecklistItem, setCheck } from "@/lib/services/checklists";
 import { fetchForecast, fetchObserved, headsUp, salesWithWeather, savePlace, syncPlace, weatherDays, type Fetch } from "@/lib/services/weather";
 
@@ -70,7 +70,22 @@ describe("stock alerts", () => {
     expect(await notify(base, co, "sold_out", { title: "x", lines: ["x"], href: "/" }, { transport: mail, push })).toEqual({ emails: 0, pushes: 0 });
     expect(await notify(base, co, "readings", { title: "Reading off", lines: ["Freezer: 18°F"], href: "/" }, { transport: mail, push })).toEqual({ emails: 1, pushes: 0 });
     expect(mail.sent.at(-1)!.to).toBe("owner@example.test");
-    expect(await testAlert(base, co, me, { transport: mail, push })).toEqual({ emails: 1, pushes: 0, none: false });
+    expect(await testAlert(base, co, me, { transport: mail, push })).toMatchObject({ emails: 1, pushes: 0, none: false, problems: [] });
+  });
+
+  it("a test tells what the phone's service said, keeps a phone that only failed, and drops one that's gone", async () => {
+    await saveAlertPrefs(db, co, me, { byEmail: false, byPush: true, soldOut: true, runningLow: false, readings: true });
+    await base.query(`delete from push_subscriptions where user_id = $1`, [me]);
+    await savePushSubscription(db, me, { endpoint: "https://web.push.apple.com/QOK", keys: { p256dh: "BKkeykeykeykey", auth: "auth1234" } });
+    await savePushSubscription(db, me, { endpoint: "https://fcm.googleapis.com/fcm/send/BUSY", keys: { p256dh: "BKkeykeykeykey", auth: "auth1234" } });
+    await savePushSubscription(db, me, { endpoint: "https://web.push.apple.com/DEAD", keys: { p256dh: "BKkeykeykeykey", auth: "auth1234" } });
+    const send: PushSend = async (s) => s.endpoint.endsWith("DEAD") ? { result: "gone", detail: "410 Unregistered" } : s.endpoint.endsWith("BUSY") ? { result: "failed", detail: "403 the key doesn't match" } : "ok";
+    expect(await testAlert(base, co, me, { push: send })).toEqual({ emails: 0, pushes: 1, none: false, phones: 3, removed: 1,
+      problems: ["Google said 403 the key doesn't match", "Apple said 410 Unregistered"] });
+    expect((await base.query<{ endpoint: string }>(`select endpoint from push_subscriptions where user_id = $1 order by endpoint`, [me])).rows.map((r) => r.endpoint))
+      .toEqual(["https://fcm.googleapis.com/fcm/send/BUSY", "https://web.push.apple.com/QOK"]);
+    expect(await pushRegistered(db, me, "https://web.push.apple.com/QOK")).toBe(true);
+    expect(await pushRegistered(db, me, "https://web.push.apple.com/DEAD")).toBe(false);
   });
 
   it("makes the push keys once and keeps them", async () => {

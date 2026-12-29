@@ -54,6 +54,10 @@ export async function savePushSubscription(db: Queryable, userId: string, raw: z
      on conflict (endpoint) do update set user_id = $1, p256dh = $3, auth = $4, label = $5`,
     [userId, s.endpoint, s.keys.p256dh, s.keys.auth, s.label?.slice(0, 100) ?? null]);
 }
+/** is this browser's subscription one the server will send to? */
+export async function pushRegistered(db: Queryable, userId: string, endpoint: string): Promise<boolean> {
+  return (await db.query(`select 1 from push_subscriptions where user_id = $1 and endpoint = $2`, [userId, endpoint])).rows.length > 0;
+}
 export async function removePushSubscription(db: Queryable, endpoint: string): Promise<void> {
   await db.query(`delete from push_subscriptions where endpoint = $1`, [endpoint]);
 }
@@ -68,7 +72,10 @@ export async function vapidKeys(base: Queryable): Promise<{ publicKey: string; p
 }
 
 export type PushMessage = { title: string; body: string; url: string; tag: string };
-export type PushSend = (sub: { endpoint: string; p256dh: string; auth: string }, msg: PushMessage) => Promise<"ok" | "gone" | "failed">;
+export type PushResult = "ok" | "gone" | "failed";
+/** a sender answers "ok", "gone" (the phone's subscription no longer exists) or "failed", with what the push service said */
+export type PushSend = (sub: { endpoint: string; p256dh: string; auth: string }, msg: PushMessage) => Promise<PushResult | { result: PushResult; detail: string }>;
+const outcome = (r: PushResult | { result: PushResult; detail: string }) => (typeof r === "string" ? { result: r, detail: "" } : r);
 
 /** the real sender: through the phone maker's push service, signed with the server's keys */
 export function webPushSender(keys: { publicKey: string; privateKey: string }): PushSend {
@@ -81,10 +88,11 @@ export function webPushSender(keys: { publicKey: string; privateKey: string }): 
         { vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: "high", timeout: 10_000 });
       return "ok";
     } catch (e) {
-      const status = (e as { statusCode?: number }).statusCode;
-      if (status === 404 || status === 410) return "gone";
-      console.error(`push failed: ${status ?? ""} ${(e as Error).message}`);
-      return "failed";
+      const err = e as { statusCode?: number; body?: string; message: string };
+      const status = err.statusCode;
+      const detail = `${status ?? "no answer"}${err.body ? ` ${String(err.body).slice(0, 200).trim()}` : ""}` || err.message;
+      console.error(`push to ${new URL(sub.endpoint).host} failed: ${detail} (${err.message})`);
+      return { result: status === 404 || status === 410 ? "gone" : "failed", detail };
     }
   };
 }
@@ -127,7 +135,7 @@ export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a
       const send = deps.push ?? webPushSender(await vapidKeys(base));
       const body = a.lines.slice(0, 4).join("\n") + (a.lines.length > 4 ? `\n+${a.lines.length - 4} more` : "");
       for (const s of subs.filter((x) => pushEndpointAllowed(x.endpoint))) {
-        const r = await send(s, { title: a.title, body, url: a.href, tag: `levelstone-${kind}` });
+        const r = outcome(await send(s, { title: a.title, body, url: a.href, tag: `levelstone-${kind}` })).result;
         if (r === "ok") { pushes++; await base.query(`update push_subscriptions set last_sent_at = now() where id = $1`, [s.id]); }
         if (r === "gone") await base.query(`delete from push_subscriptions where id = $1`, [s.id]);
       }
@@ -174,25 +182,29 @@ export async function stockAlertsQuietly(base: BaseDb, companyId: string): Promi
 }
 
 /** a test to just this person, by every way they've turned on */
-export async function testAlert(base: BaseDb, companyId: string, userId: string, deps: Deps = {}): Promise<{ emails: number; pushes: number; none: boolean }> {
+export type TestResult = { emails: number; pushes: number; none: boolean; phones: number; problems: string[]; removed: number };
+export async function testAlert(base: BaseDb, companyId: string, userId: string, deps: Deps = {}): Promise<TestResult> {
   const p = (await base.query<{ by_email: boolean; by_push: boolean; email: string }>(
     `select p.by_email, p.by_push, u.email::text as email from alert_prefs p join app_auth.users u on u.id = p.user_id where p.company_id = $1 and p.user_id = $2`, [companyId, userId])).rows[0];
-  if (!p || (!p.by_email && !p.by_push)) return { emails: 0, pushes: 0, none: true };
-  let emails = 0, pushes = 0;
+  if (!p || (!p.by_email && !p.by_push)) return { emails: 0, pushes: 0, none: true, phones: 0, problems: [], removed: 0 };
+  let emails = 0, pushes = 0, removed = 0;
+  const problems: string[] = [];
   const title = "Test alert from Levelstone";
   const line = "Alerts are working. You’ll hear about stock that runs out here.";
   if (p.by_email) {
     const d = await deliverEach(deps.transport ?? getTransport(), [p.email], { subject: title, text: `${line}\n\nChange your alerts: ${appUrl()}/stock/alerts`, html: `<p>${escapeHtml(line)}</p>`, tag: "stock_alert" }, deps.backoffMs);
     emails = d.delivered.length;
   }
-  if (p.by_push) {
-    const subs = (await base.query<{ id: string; endpoint: string; p256dh: string; auth: string }>(`select id, endpoint, p256dh, auth from push_subscriptions where user_id = $1`, [userId])).rows;
-    const send = subs.length ? deps.push ?? webPushSender(await vapidKeys(base)) : null;
-    for (const s of subs.filter((x) => pushEndpointAllowed(x.endpoint))) {
-      const r = await send!(s, { title, body: line, url: "/stock/alerts", tag: "levelstone-test" });
-      if (r === "ok") pushes++;
-      if (r === "gone") await base.query(`delete from push_subscriptions where id = $1`, [s.id]);
+  const subs = p.by_push ? (await base.query<{ id: string; endpoint: string; p256dh: string; auth: string }>(`select id, endpoint, p256dh, auth from push_subscriptions where user_id = $1`, [userId])).rows.filter((x) => pushEndpointAllowed(x.endpoint)) : [];
+  if (subs.length) {
+    const send = deps.push ?? webPushSender(await vapidKeys(base));
+    for (const s of subs) {
+      const r = outcome(await send(s, { title, body: line, url: "/stock/alerts", tag: "levelstone-test" }));
+      if (r.result === "ok") { pushes++; continue; }
+      const host = new URL(s.endpoint).host.includes("apple") ? "Apple" : new URL(s.endpoint).host.includes("google") ? "Google" : "The phone’s notification service";
+      problems.push(`${host} said ${r.detail || "no"}`);
+      if (r.result === "gone") { removed++; await base.query(`delete from push_subscriptions where id = $1`, [s.id]); }
     }
   }
-  return { emails, pushes, none: false };
+  return { emails, pushes, none: false, phones: subs.length, problems, removed };
 }
