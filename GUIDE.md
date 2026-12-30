@@ -601,6 +601,34 @@ margin to keep (like 70%) and how to round (25¢, or $x.49/$x.99). Cards under t
 price that would bring them back up. **Use** changes the price on the card only, so change it in
 Square too.
 
+**33. A menu board on the shop TV.** **Stock → Website menu → TV menu boards.** Name the board (like
+"Walnut TV"), choose the shop whose stock it shows, and whether sold-out items are hidden or crossed
+out, then **Add a board**. Open its link in the TV's web browser (or a Fire TV Stick with Silk, or a
+small computer plugged into the TV) and make it full screen. It shows the items ticked under **What's
+on the website**, in the same sections, with the flavor of the week, and updates by itself within 30
+seconds as things sell out. **New link** stops the old link working; **Turn off** shows "This menu
+board is off".
+
+**34. Take-home pint and quart labels.** **Stock → Print labels → Take-home pint labels.** Pick the flavor,
+the container and the label size (76 × 51 mm fits a pint lid). Type the ingredients once, largest
+amount first, and tap **Save the ingredients on the card**; next time they're filled in. The label
+prints the flavor, size, ingredients, the allergens marked on its recipe card ("Contains: Milk,
+Eggs."), the made-on and best-by dates, "Keep frozen", and "Made by Miller's Workz, Anaconda, MT"
+(from the address in **Settings → Company**). **Print** sends it to the Nelko; on a phone, **Save as
+an image** opens the share sheet for the Nelko app. Check Montana's rules for food you package
+yourself before you sell.
+
+**35. The inspection pack.** **Checklists → History → Inspection pack** prints a month (or **Last 90 days**) of
+checklists and freezer temperatures for one shop, the days no daily checklist was done, and the
+allergen chart from your recipe cards. Untick **Allergen chart** to leave it out. Print it or save it
+as a PDF when the health department visits.
+
+**36. Fundraiser nights.** **Fundraisers → Add a fundraiser.** Say who it's for, the day and times,
+the share (like 20%) and the shop (or both). Staff see it on their Home that day so they can thank
+customers. Afterwards, the fundraiser shows that evening's Square sales (before tax and tips, refunds
+taken off) and what to give. When you've paid, enter the date and how (like "Check #1042") and tap
+**Mark paid**. The page has a short thank-you note with the totals to print for the group.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

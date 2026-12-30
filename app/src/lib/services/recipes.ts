@@ -110,3 +110,20 @@ export async function cardsFromStock(db: Queryable, companyId: string): Promise<
      on conflict (company_id, name) do nothing returning id`, [companyId]);
   return r.rows.length;
 }
+
+// ── take-home labels ─────────────────────────────────────────────────────────────────────────
+
+export type LabelCard = { id: string; name: string; category: string; size: string | null; allergens: string[]; may_contain: string[]; label_ingredients: string | null; shelf_days: number | null };
+/** the cards a pint or quart label can be printed for, with the use-by days of the stock item each makes */
+export async function labelCards(db: Queryable, companyId: string): Promise<LabelCard[]> {
+  return (await db.query<LabelCard>(
+    `select r.id, r.name, r.category, r.size, r.allergens, r.may_contain, r.label_ingredients, s.shelf_days
+       from recipes r left join stock_items s on s.id = r.stock_item_id
+      where r.company_id = $1 and r.is_active order by lower(r.category), lower(r.name)`, [companyId])).rows;
+}
+export async function saveLabelIngredients(db: Queryable, companyId: string, id: string, text: string): Promise<void> {
+  const v = text.replace(/\s+/g, " ").trim();
+  if (v.length > 1000) throw new UserError("Keep the ingredients under 1,000 characters", "ingredients");
+  const r = await db.query(`update recipes set label_ingredients = $3 where id = $1 and company_id = $2 returning id`, [id, companyId, v || null]);
+  if (!r.rows.length) throw new UserError("That card no longer exists");
+}

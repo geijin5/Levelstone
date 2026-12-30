@@ -9,7 +9,7 @@ export const PATH_HEADER = "x-levelstone-path";
 const ID = "[0-9a-fA-F-]{36}";
 const STAFF_PAGES = [
   /^\/$/,
-  new RegExp(`^/stock(/(scan|shopping|alerts|labels|count(/${ID})?|${ID}))?$`),
+  new RegExp(`^/stock(/(scan|shopping|alerts|labels(/take-home)?|count(/${ID})?|${ID}))?$`),
   new RegExp(`^/checklists(/(history|readings|report|runs/${ID}))?$`),
   new RegExp(`^/catering(/(new|${ID}(/edit)?))?$`),
   /^\/feedback$/,

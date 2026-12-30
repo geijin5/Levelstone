@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { actionContext } from "@/lib/context";
 import { toResult, type ActionResult } from "@/lib/actions/result";
-import { cardsFromStock, deleteRecipe, removeRecipePhoto, saveRecipe, setRecipeActive, setRecipePhoto, type recipeInput } from "@/lib/services/recipes";
+import { cardsFromStock, deleteRecipe, removeRecipePhoto, saveRecipe, setRecipeActive, setRecipePhoto, type recipeInput, saveLabelIngredients } from "@/lib/services/recipes";
 import { UserError } from "@/lib/services/lists";
 import { saveRecipeCost, type costInput, setRecipePrice } from "@/lib/services/recipe-costs";
 
@@ -40,4 +40,7 @@ export async function saveRecipeCostAction(id: string, input: z.input<typeof cos
 }
 export async function setRecipePriceAction(id: string, priceCents: number): Promise<ActionResult<undefined>> {
   return run(async () => { const { db, companyId } = await actionContext("write"); await setRecipePrice(db, companyId, id, priceCents); return undefined; });
+}
+export async function saveLabelIngredientsAction(id: string, text: string): Promise<ActionResult<undefined>> {
+  return run(async () => { const { db, companyId } = await actionContext("write"); await saveLabelIngredients(db, companyId, id, text); return undefined; });
 }

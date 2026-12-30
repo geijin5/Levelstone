@@ -16,7 +16,7 @@ export type MenuSettings = { token: string | null; enabled: boolean; location_id
 const token = () => randomBytes(24).toString("base64url");
 
 /** in stock when there's any left at the shop the menu shows (or across all of them) */
-async function items(db: Queryable, companyId: string, locationId: string | null, onlyMenu: boolean): Promise<MenuItem[]> {
+export async function menuItems(db: Queryable, companyId: string, locationId: string | null, onlyMenu: boolean): Promise<MenuItem[]> {
   const r = await db.query<Omit<MenuItem, "on_hand" | "available"> & { on_hand: string }>(
     `select i.id, i.name, i.unit, i.on_menu, i.menu_name, i.menu_group,
             coalesce((select sum(m.qty) from stock_moves m where m.stock_item_id = i.id and ($2::uuid is null or m.location_id = $2::uuid)), 0)::text as on_hand
@@ -29,7 +29,7 @@ export async function menuSettings(db: Queryable, companyId: string): Promise<Me
   const m = (await db.query<{ token: string; enabled: boolean; location_id: string | null; feature_name: string | null; feature_note: string | null; feature_until: string | null }>(
     `select token, enabled, location_id, feature_name, feature_note, feature_until::text from stock_menus where company_id = $1`, [companyId])).rows[0];
   return {
-    token: m?.token ?? null, enabled: m?.enabled ?? false, location_id: m?.location_id ?? null, items: await items(db, companyId, m?.location_id ?? null, false),
+    token: m?.token ?? null, enabled: m?.enabled ?? false, location_id: m?.location_id ?? null, items: await menuItems(db, companyId, m?.location_id ?? null, false),
     feature: m?.feature_name && m.feature_until ? { name: m.feature_name, note: m.feature_note, until: m.feature_until } : null,
   };
 }
@@ -75,7 +75,7 @@ export async function publicMenu(base: BaseDb, tok: string): Promise<PublicMenu 
        from stock_menus s join companies c on c.id = s.company_id where s.token = $1 and s.enabled`, [tok])).rows[0];
   if (!m) return null;
   const groups = new Map<string, { name: string; available: boolean }[]>();
-  for (const i of await items(base, m.company_id, m.location_id, true)) {
+  for (const i of await menuItems(base, m.company_id, m.location_id, true)) {
     const g = i.menu_group ?? "";
     groups.set(g, [...(groups.get(g) ?? []), { name: i.menu_name ?? i.name, available: i.available }]);
   }

@@ -2,14 +2,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, Gift, GraduationCap, Boxes, CalendarCheck, CalendarDays, Star, CheckSquare, ClipboardCheck, FileText, Home, Landmark, ListTree, Menu, Package, Percent, Plus, Receipt, Search, Settings, Truck, Users, X } from "lucide-react";
+import { BarChart3, BookOpen, Gift, GraduationCap, Boxes, CalendarCheck, CalendarDays, Star, CheckSquare, ClipboardCheck, FileText, HandHeart, Home, Landmark, ListTree, Menu, Package, Percent, Plus, Receipt, Search, Settings, Truck, Users, X } from "lucide-react";
 import { Button, CreateMenuPanel, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Sidebar, SidebarGroup, cn, focusRing } from "@/components/ui";
 import { CREATE_MENU, NAV, STAFF_NAV } from "@/lib/screens";
 import { IN_BETA } from "@/lib/brand";
 
 const ICONS: Record<string, React.ReactNode> = {
   home: <Home />, bank: <Landmark />, receipt: <Receipt />, users: <Users />, file: <FileText />,
-  chart: <BarChart3 />, list: <ListTree />, check: <CheckSquare />, percent: <Percent />, close: <CalendarCheck />, package: <Package />, boxes: <Boxes />, clipboard: <ClipboardCheck />, calendar: <CalendarDays />, star: <Star />, truck: <Truck />, gift: <Gift />, book: <BookOpen />, school: <GraduationCap />,
+  chart: <BarChart3 />, list: <ListTree />, check: <CheckSquare />, percent: <Percent />, close: <CalendarCheck />, package: <Package />, boxes: <Boxes />, clipboard: <ClipboardCheck />, calendar: <CalendarDays />, star: <Star />, truck: <Truck />, gift: <Gift />, heart: <HandHeart />, book: <BookOpen />, school: <GraduationCap />,
 };
 
 type NavGroups = typeof NAV;

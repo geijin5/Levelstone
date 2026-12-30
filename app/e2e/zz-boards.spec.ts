@@ -1,0 +1,122 @@
+import { test, expect, asDemo, seen, label, expectAccessible, expectNoSideScroll } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+test.use(asDemo);
+const uniq = () => Math.random().toString(36).slice(2, 7);
+
+test("BF-1 a TV menu board: made on the Website menu page, shown full screen, turned off", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const name = `Lobby TV ${uniq()}`;
+  await page.goto("/stock/menu", { waitUntil: "networkidle" });
+  const form = page.getByRole("form", { name: "Add a TV menu board" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Sold-out items").selectOption("cross");
+  await form.getByRole("button", { name: "Add a board" }).click();
+  await expect(seen(page, "Board made: open its link on the TV")).toBeVisible();
+  const card = page.getByRole("list", { name: "Menu boards" }).getByRole("listitem").filter({ hasText: name });
+  await expect(card).toContainText("sold out crossed out");
+  await expectAccessible(page);
+  const url = (await card.getByLabel(`Link for ${name}`).textContent())!.trim();
+  expect(url).toMatch(/\/board\/[A-Za-z0-9_-]{30,}$/);
+
+  // the TV is not signed in
+  const tv = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const screen = await tv.newPage();
+  await screen.goto(url, { waitUntil: "networkidle" });
+  await expect(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoSideScroll(screen);
+  const feed = await screen.request.get(`${url}/data`);
+  expect(feed.status()).toBe(200);
+  expect(await feed.json()).toMatchObject({ sold_out: "cross" });
+
+  await card.getByRole("button", { name: "Turn off" }).click();
+  await expect(seen(page, "The board is off")).toBeVisible();
+  await screen.reload({ waitUntil: "networkidle" });
+  await expect(screen.getByText("This menu board is off")).toBeVisible();
+  expect((await screen.request.get(`${url}/data`)).status()).toBe(404);
+  await tv.close();
+
+  page.once("dialog", (d) => void d.accept());
+  await card.getByRole("button", { name: `Remove ${name}` }).click();
+  await expect(seen(page, "Board removed")).toBeVisible();
+});
+
+test("BF-2 take-home pint labels: ingredients saved on the card, allergens and dates on the label", async ({ page }) => {
+  const name = `Huckleberry ${uniq()}`;
+  await page.goto("/recipes/new", { waitUntil: "networkidle" });
+  await label(page, "Name").fill(name);
+  await label(page, "Kind").fill("Ice cream");
+  await page.getByRole("radiogroup", { name: "Milk" }).getByText("Contains", { exact: true }).click();
+  await page.getByRole("button", { name: "Add card" }).click();
+  await page.waitForURL(/\/recipes\/[0-9a-f-]{36}$/);
+
+  await page.goto("/stock/labels", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Take-home pint labels" }).click();
+  await page.waitForURL("/stock/labels/take-home");
+  await label(page, "Flavor").selectOption({ label: name });
+  await label(page, "Made on").fill("2027-06-01");
+  await label(page, "Best within (days)").fill("30");
+  await label(page, "Ingredients, as they go on the label").fill("Cream, milk, sugar, huckleberries");
+  await page.getByRole("button", { name: "Save the ingredients on the card" }).click();
+  await expect(seen(page, `Saved on the ${name} card`)).toBeVisible();
+  const img = page.getByRole("img", { name: `Take-home label for ${name}` });
+  // the label's lines, joined, as a person reads them
+  const svg = [...decodeURIComponent((await img.getAttribute("src"))!).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).join(" ");
+  for (const s of ["Ingredients: Cream, milk, sugar, huckleberries", "Contains: Milk.", "Made 06/01 · Best by 07/01", "Keep frozen", "1 pint (16 fl oz)"]) expect(svg).toContain(s);
+  await expectAccessible(page);
+
+  // the ingredients come back next time
+  await page.reload({ waitUntil: "networkidle" });
+  await label(page, "Flavor").selectOption({ label: name });
+  await expect(label(page, "Ingredients, as they go on the label")).toHaveValue("Cream, milk, sugar, huckleberries");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoSideScroll(page);
+});
+
+test("BF-3 the inspection pack: last 90 days, days with no checklist, and the allergen chart", async ({ page }) => {
+  await page.goto("/checklists/report", { waitUntil: "networkidle" });
+  await page.getByLabel("Period").selectOption("90");
+  await page.getByRole("button", { name: "Show" }).click();
+  await page.waitForURL(/month=90/);
+  await expect(page.getByText(/Checklists and temperature records, the last 90 days/).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Allergens" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("checkbox", { name: "Allergen chart" }).uncheck();
+  await page.getByRole("button", { name: "Show" }).click();
+  await page.waitForURL(/allergens=0/);
+  await expect(page.getByRole("heading", { name: "Allergens" })).toHaveCount(0);
+});
+
+test("BF-4 a fundraiser night: added, shown with its totals, marked paid, deleted", async ({ page }) => {
+  const name = `Lincoln PTA ${uniq()}`;
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Fundraisers" }).first().click();
+  await page.waitForURL("/fundraisers");
+  await expectAccessible(page);
+  const form = page.getByRole("form", { name: "New fundraiser" });
+  await form.getByLabel("Who it’s for").fill(name);
+  await form.getByLabel("Day").fill("2026-01-15");
+  await form.getByLabel("Share of sales they get (%)").fill("15");
+  await form.getByRole("button", { name: "Add the fundraiser" }).click();
+  await page.waitForURL(/\/fundraisers\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+  await expect(page.getByText(/15% of sales/)).toBeVisible();
+  await expect(page.getByText("To give (15%)")).toBeVisible();
+  await expect(page.getByText(/we sold \$[\d,.]+, and 15% of that/)).toBeVisible();
+  await expectAccessible(page);
+
+  const pay = page.getByRole("form", { name: "Record the payment" });
+  await pay.getByLabel("How (optional)").fill("Check #1042");
+  await pay.getByRole("button", { name: "Mark paid" }).click();
+  await expect(seen(page, "Marked paid")).toBeVisible();
+  await expect(page.getByText("Check #1042")).toBeVisible();
+
+  await page.goto("/fundraisers", { waitUntil: "networkidle" });
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Paid");
+  await page.getByRole("link", { name }).click();
+  await page.waitForURL(/\/fundraisers\/[0-9a-f-]{36}$/);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.waitForURL("/fundraisers");
+  await expect(page.getByRole("link", { name })).toHaveCount(0);
+});

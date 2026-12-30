@@ -7,6 +7,7 @@ import { listOrders } from "@/lib/services/catering";
 import { lowStock } from "@/lib/services/stock";
 import { myTraining } from "@/lib/services/training";
 import { openNotes } from "@/lib/services/shift-notes";
+import { fundraisersOn } from "@/lib/services/fundraisers";
 import { ShiftNotes } from "./shift-notes";
 import { Card, buttonStyles, cn, formatDate } from "@/components/ui";
 
@@ -18,12 +19,13 @@ export async function StaffHome() {
   const { db, company, today, user } = await appContext();
   const locations = (await listLocations(db, company.id)).filter((l) => l.is_active);
   const shops = locations.length ? locations.map((l) => ({ id: l.id as string | null, name: l.name })) : [{ id: null, name: "" }];
-  const [lists, orders, low, training, notes] = await Promise.all([
+  const [lists, orders, low, training, notes, fundraisers] = await Promise.all([
     Promise.all(shops.map(async (s) => ({ shop: s, lists: await checklistsToday(db, company.id, { locationId: s.id, date: today }) }))),
     listOrders(db, company.id, { from: today, to: shift(today, 7) }),
     lowStock(db, company.id),
     myTraining(db, company.id, user.id),
     openNotes(db, company.id, user.id, { recentDone: true }),
+    fundraisersOn(db, company.id, today),
   ]);
   const trained = training.filter((t) => t.done_at).length;
   const big = cn(buttonStyles({ variant: "secondary" }), "h-14 text-base");
@@ -44,6 +46,12 @@ export async function StaffHome() {
         </Link>
       )}
 
+      {fundraisers.map((f) => (
+        <div key={f.id} role="note" className="rounded-lg border border-accent bg-accent-subtle p-4">
+          <p className="font-semibold">Fundraiser today: {f.name}</p>
+          <p className="text-sm">{time(f.start_time).slice(4)} to {time(f.end_time).slice(4)}{f.location ? ` at ${f.location}` : ""}. {f.percent}% of sales in that time go to them. Thank customers who mention it.</p>
+        </div>
+      ))}
       <Card title="Notes from the last shift">
         <ShiftNotes notes={notes} shops={locations.map((l) => ({ id: l.id, name: l.name }))} timezone={company.timezone} canDeleteAny={false} />
       </Card>

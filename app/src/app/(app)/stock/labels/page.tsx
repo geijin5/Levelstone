@@ -21,7 +21,7 @@ async function Loaded({ searchParams }: { searchParams: SP }) {
 export default function LabelsPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Print labels" description="Barcode labels for your Nelko printer: one on each tub, jug or box, scanned when it comes in or goes out" />
+      <PageHeader title="Print labels" description={<>Barcode labels for your Nelko printer: one on each tub, jug or box, scanned when it comes in or goes out. <Link href="/stock/labels/take-home" className="underline">Take-home pint labels</Link></>} />
       <PageBody><Suspense><Loaded searchParams={searchParams} /></Suspense></PageBody>
     </>
   );
