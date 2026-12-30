@@ -16,7 +16,7 @@ import { AlertTriangle, ArrowRight, Camera, ClipboardCheck, ScanLine, Info, Serv
 import { serverSetupFor } from "@/lib/services/server-request";
 import { progress } from "@/lib/services/server-setup";
 import { headsUp } from "@/lib/services/weather";
-import { Amount, cn, formatDate } from "@/components/ui";
+import { Amount, cn, formatDate, formatMoney } from "@/components/ui";
 import { GetStartedCard } from "./get-started";
 import { StaffHome } from "./staff-home";
 import { BreakEvenCard } from "./break-even-card";
@@ -61,6 +61,7 @@ async function HeadsUpCard() {
           <li key={`${i.place_id}:${i.day}`} className="flex flex-col gap-0.5 text-sm">
             <span><strong>{i.when}{shops > 1 && i.shop ? ` at ${i.shop}` : ""}:</strong> {i.high != null ? `${Math.round(i.high)}°F` : ""}{i.summary ? `, ${i.summary.toLowerCase()}` : ""}{i.rain_chance ? ` · ${i.rain_chance}% rain` : ""}</span>
             {i.line && <span className={i.tone === "busier" ? "text-success" : "text-danger"}>{i.line}</span>}
+            {i.expect_cents != null && company.role !== "staff" && <span className="text-muted">Expect about {formatMoney(i.expect_cents)} in sales.</span>}
           </li>
         ))}
       </ul>

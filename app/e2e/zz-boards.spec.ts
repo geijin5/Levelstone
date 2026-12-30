@@ -2,6 +2,7 @@ import { test, expect, asDemo, seen, label, expectAccessible, expectNoSideScroll
 
 test.describe.configure({ mode: "serial" });
 test.use(asDemo);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89]);
 const uniq = () => Math.random().toString(36).slice(2, 7);
 
 test("BF-1 a TV menu board: made on the Website menu page, shown full screen, turned off", async ({ page, browser }) => {
@@ -28,6 +29,21 @@ test("BF-1 a TV menu board: made on the Website menu page, shown full screen, tu
   const feed = await screen.request.get(`${url}/data`);
   expect(feed.status()).toBe(200);
   expect(await feed.json()).toMatchObject({ sold_out: "cross" });
+
+  // a special across the top, and a photo between the menu
+  const special = page.getByRole("form", { name: `Special for ${name}` });
+  await special.getByLabel("Special (optional)").fill("Free sprinkles today");
+  await special.getByRole("button", { name: "Save the special" }).click();
+  await expect(seen(page, "The special is on the TV")).toBeVisible();
+  await page.getByLabel(`Photo for ${name}`).setInputFiles({ name: "sundae.png", mimeType: "image/png", buffer: PNG });
+  await expect(seen(page, /Photo added/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Change the photo" })).toBeVisible();
+  await expectAccessible(page);
+  const now = await (await screen.request.get(`${url}/data`)).json();
+  expect(now).toMatchObject({ special: "Free sprinkles today" });
+  expect((await screen.request.get(now.photo)).headers()["content-type"]).toBe("image/png");
+  await screen.reload({ waitUntil: "networkidle" });
+  await expect(screen.getByRole("status")).toHaveText("Free sprinkles today");
 
   await card.getByRole("button", { name: "Turn off" }).click();
   await expect(seen(page, "The board is off")).toBeVisible();
@@ -105,6 +121,24 @@ test("BF-4 a fundraiser night: added, shown with its totals, marked paid, delete
   await expect(page.getByText(/we sold \$[\d,.]+, and 15% of that/)).toBeVisible();
   await expectAccessible(page);
 
+  // the flyer: public by its link, with a QR code
+  await page.getByRole("button", { name: "Make the flyer" }).click();
+  await expect(seen(page, "Flyer made")).toBeVisible();
+  const flyerForm = page.getByRole("form", { name: "Flyer note" });
+  await flyerForm.getByLabel("A line for supporters (optional)").fill("Mention the PTA at the register");
+  await flyerForm.getByRole("button", { name: "Save the line" }).click();
+  await expect(seen(page, "Saved on the flyer")).toBeVisible();
+  const flyerUrl = (await page.getByLabel("Flyer link").textContent())!.trim();
+  const guest = await page.context().browser()!.newContext();
+  const flyer = await guest.newPage();
+  await flyer.goto(flyerUrl, { waitUntil: "networkidle" });
+  await expect(flyer.getByRole("heading", { name: `Support ${name}`, level: 1 })).toBeVisible();
+  await expect(flyer.getByText("15%")).toBeVisible();
+  await expect(flyer.getByText("Mention the PTA at the register")).toBeVisible();
+  await expect(flyer.getByRole("img", { name: "QR code for this flyer" })).toBeVisible();
+  await expectAccessible(flyer);
+  await guest.close();
+
   const pay = page.getByRole("form", { name: "Record the payment" });
   await pay.getByLabel("How (optional)").fill("Check #1042");
   await pay.getByRole("button", { name: "Mark paid" }).click();
@@ -119,4 +153,17 @@ test("BF-4 a fundraiser night: added, shown with its totals, marked paid, delete
   await page.getByRole("button", { name: "Delete" }).click();
   await page.waitForURL("/fundraisers");
   await expect(page.getByRole("link", { name })).toHaveCount(0);
+});
+
+test("BF-5 best sellers: orders an hour, and add-ons with each item", async ({ page }) => {
+  await page.goto("/reports/best-sellers?period=90", { waitUntil: "networkidle" });
+  const busy = page.getByRole("navigation", { name: "Busy times show" });
+  if (await busy.count()) {
+    await busy.getByRole("link", { name: "Orders an hour" }).click();
+    await page.waitForURL(/busy=orders/);
+    await expect(page.getByText(/average number of orders in each hour/)).toBeVisible();
+    await expectAccessible(page);
+  } else {
+    await expect(page.getByRole("heading", { name: "Best sellers", level: 1 })).toBeVisible();
+  }
 });

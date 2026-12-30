@@ -5,11 +5,13 @@ import { createCompany } from "@/lib/services/company";
 import { saveLocation } from "@/lib/services/locations";
 import { createStockItem } from "@/lib/services/stock";
 import { setMenuItem } from "@/lib/services/stock-menu";
-import { addBoard, listBoards, newBoardLink, publicBoard, removeBoard, updateBoard } from "@/lib/services/menu-boards";
-import { fundraiserTotals, fundraisersOn, getFundraiser, listFundraisers, removeFundraiser, saveFundraiser, setPaid } from "@/lib/services/fundraisers";
+import { addBoard, boardPhoto, listBoards, newBoardLink, publicBoard, removeBoard, removeBoardPhoto, setBoardPhoto, setSpecial, updateBoard } from "@/lib/services/menu-boards";
+import { flyerState, fundraiserTotals, fundraisersOn, getFundraiser, listFundraisers, publicFlyer, removeFundraiser, saveFundraiser, setPaid, shareFundraiser, stopSharing } from "@/lib/services/fundraisers";
+import { addOnsByItem } from "@/lib/services/sales-insights";
 import { labelCards, saveLabelIngredients, saveRecipe } from "@/lib/services/recipes";
 import { pintLabelSvg, wrap } from "@/lib/stock/pint-label";
 
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89]);
 let base: BaseDb, owner: Db, staff: Db, other: Db, me: string, co: string, walnut: string, park: string;
 
 beforeAll(async () => {
@@ -126,5 +128,64 @@ describe("take-home labels", () => {
     const long = pintLabelSvg({ ...spec, ingredients: "Cream, milk, sugar, ".repeat(25), w: 50, h: 30 });
     const ys = [...long.matchAll(/ y="([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(Math.max(...ys)).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("board specials, fundraiser flyers and add-ons by item", () => {
+  it("a board shows its special until its last day, and a photo by its own link", async () => {
+    const id = await addBoard(owner, co, { name: "Specials TV", locationId: walnut });
+    const tok = (await listBoards(owner, co)).find((b) => b.id === id)!.token;
+    await setSpecial(owner, co, id, { text: "Free sprinkles today", until: "2999-01-01" });
+    expect(await publicBoard(base, tok)).toMatchObject({ special: "Free sprinkles today", photo: null });
+    await setSpecial(owner, co, id, { text: "Old news", until: "2020-01-01" });
+    expect((await publicBoard(base, tok))!.special).toBeNull();
+    await expect(setSpecial(staff, co, id, { text: "Mine" })).rejects.toThrow();
+
+    await expect(setBoardPhoto(owner, co, id, new TextEncoder().encode("not a picture"), "x.txt")).rejects.toThrow(/JPEG, PNG or WebP/);
+    await setBoardPhoto(owner, co, id, PNG, "p.png");
+    const shown = (await publicBoard(base, tok))!;
+    expect(shown.photo).toMatch(new RegExp(`^/board/${tok}/photo\\?v=`));
+    expect((await boardPhoto(base, tok))?.mime).toBe("image/png");
+    expect((await listBoards(owner, co)).find((b) => b.id === id)!.has_photo).toBe(true);
+    await removeBoardPhoto(owner, co, id);
+    expect(await boardPhoto(base, tok)).toBeNull();
+    await removeBoard(owner, co, id);
+  });
+
+  it("a fundraiser's flyer is public by its link, with the shop's address, until sharing stops", async () => {
+    await owner.query(`update companies set address = $2 where id = $1`, [co, { line1: "416 Walnut St", city: "Anaconda", region: "MT", postal: "59711" }]);
+    const id = await saveFundraiser(owner, co, null, { name: "Anaconda Little League", locationId: walnut, eventDate: "2999-05-02", startTime: "16:00", endTime: "19:30", percent: 25 });
+    expect(await flyerState(owner, co, id)).toEqual({ token: null, note: null });
+    const tok = await shareFundraiser(owner, co, id);
+    expect(await shareFundraiser(owner, co, id, "  Mention   the team at the register  ")).toBe(tok);   // the same link
+    expect(await publicFlyer(base, tok)).toEqual({
+      name: "Anaconda Little League", business: "Cones & Tea", shop: "Walnut", address: "416 Walnut St, Anaconda, MT 59711",
+      event_date: "2999-05-02", start_time: "16:00", end_time: "19:30", percent: 25, note: "Mention the team at the register", past: false,
+    });
+    await expect(shareFundraiser(staff, co, id)).rejects.toThrow();
+    await stopSharing(owner, co, id);
+    expect(await publicFlyer(base, tok)).toBeNull();
+    expect(await publicFlyer(base, "nope")).toBeNull();
+    await removeFundraiser(owner, co, id);
+  });
+
+  it("matches each add-on to the drink it was added to, not just the same order", async () => {
+    const conn = (await base.query<{ id: string }>(`select id from bank_connections where company_id = $1 and provider = 'square'`, [co])).rows[0].id;
+    const line = (ref: string, kind: string, name: string, cents: number, qty = 1) => base.query(
+      `insert into square_sales (company_id, connection_id, ref, order_id, location_id, closed_at, kind, name, qty, gross_cents) values ($1,$2,$3,'o9',$4,'2027-03-10T20:00:00Z',$5,$6,$7,$8)`,
+      [co, conn, ref, walnut, kind, name, qty, cents]);
+    // one order: a tea with two add-ons, a tea with none, and a cone with sprinkles
+    await line("square:o9:a", "item", "Loaded tea", 600);
+    await line("square:o9:a:mx", "addon", "Extra Lift Off", 150);
+    await line("square:o9:a:my", "addon", "Whipped cream", 50);
+    await line("square:o9:b", "item", "Loaded tea", 600);
+    await line("square:o9:c", "item", "Cone", 400);
+    await line("square:o9:c:mz", "addon", "Sprinkles", 50);
+    await line("square:ret:o9:0:c", "item", "Cone", -400, -1);   // a refund: left out
+    const rows = await addOnsByItem(owner, co, { from: "2027-03-10", to: "2027-03-10", tz: "America/Denver", locationId: walnut });
+    expect(rows).toEqual([
+      { name: "Loaded tea", lines: 2, with_addon: 1, addon_cents: 200, top: [{ name: "Extra Lift Off", times: 1 }, { name: "Whipped cream", times: 1 }] },
+      { name: "Cone", lines: 1, with_addon: 1, addon_cents: 50, top: [{ name: "Sprinkles", times: 1 }] },
+    ]);
   });
 });

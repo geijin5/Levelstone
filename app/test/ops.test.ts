@@ -213,6 +213,9 @@ describe("weather", () => {
     const short = await salesWithWeather(db, co, { placeId: place, locationId: walnut, from: "2026-06-01", to: "2026-12-26", today: "2026-12-26" });
     expect(short.forecast.every((f) => f.hint === null)).toBe(true);
     expect(w.forecast.map((f) => [f.day, f.hint])).toEqual([["2026-12-26", "busier"], ["2026-12-27", "quieter"]]);
+    // a usual Saturday ($1,000) moved up by hot days' +50%; no Sundays on record, so no estimate
+    expect(w.forecast.map((f) => f.expect_cents)).toEqual([150_000, null]);
+    expect(short.forecast.every((f) => f.expect_cents === null)).toBe(true);
     // Park's sales aren't Walnut's
     const all = await salesWithWeather(db, co, { placeId: place, locationId: park, from: "2026-06-01", to: "2026-12-26", today: "2026-12-26" });
     expect(all.open_days).toBe(0);

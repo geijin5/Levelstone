@@ -20,7 +20,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ feature?: string
   return (
     <div className="flex flex-col gap-6">
       <FeatureCard feature={settings.feature} suggest={sp.feature?.slice(0, 60) ?? null} business={company.name} shops={shops} today={today} canWrite={can(company.role, "write")} live={settings.enabled} />
-      <BoardsCard boards={boards} shops={locations.filter((l) => l.is_active).map((l) => ({ id: l.id, name: l.name }))} origin={appUrl()} canWrite={can(company.role, "write")} menuItems={settings.items.filter((i) => i.on_menu).length} />
+      <BoardsCard boards={boards} shops={locations.filter((l) => l.is_active).map((l) => ({ id: l.id, name: l.name }))} origin={appUrl()} canWrite={can(company.role, "write")} menuItems={settings.items.filter((i) => i.on_menu).length} today={today} />
       <MenuSetup settings={settings} locations={locations.map((l) => ({ id: l.id, name: l.name }))} origin={appUrl()} canWrite={can(company.role, "write")} />
     </div>
   );

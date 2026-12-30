@@ -98,6 +98,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                 <span className="text-lg font-semibold">{deg(f.high)}<span className="text-sm font-normal text-muted"> / {deg(f.low)}</span></span>
                 <span className="text-xs text-muted">{f.summary}{f.rain_chance ? ` · ${f.rain_chance}% rain` : ""}</span>
                 {f.hint && <span className={cn("text-xs font-semibold", f.hint === "busier" ? "text-success" : "text-danger")}>Likely {f.hint} than usual</span>}
+                {f.expect_cents != null && <span className="num text-xs">About {money(f.expect_cents)}</span>}
               </li>
             ))}
           </ul>
@@ -126,7 +127,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                   <TBody>{[w.rain.dry, w.rain.wet].map((b) => <Tr key={b.key}><Td>{b.label}</Td><Td numeric>{b.days}</Td><Td numeric>{b.days ? money(b.avg_cents) : "—"}</Td><Td numeric>{b.days ? vs(b) : "—"}</Td></Tr>)}</TBody>
                 </Table>
               </div>
-              <p className="text-xs text-muted">“Against a usual day” compares each day with your average for that day of the week, so busy weekends don’t get credited to the weather. Days with no sales are left out.</p>
+              <p className="text-xs text-muted">The week ahead’s “About” is a usual day for that day of the week, moved up or down by what days with that weather have done, rounded to the dollar. It shows once there are 30 days of sales with weather. “Against a usual day” compares each day with your average for that day of the week, so busy weekends don’t get credited to the weather. Days with no sales are left out.</p>
             </section>
           </div>
 

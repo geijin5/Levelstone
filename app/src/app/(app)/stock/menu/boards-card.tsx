@@ -5,10 +5,11 @@ import { ExternalLink, Monitor, Trash2 } from "lucide-react";
 import { Banner, Button, Card, Field, IconButton, Input, Select, StatusPill, buttonStyles, cn, useToast } from "@/components/ui";
 import { CopyText } from "@/components/app/copy-text";
 import type { Board } from "@/lib/services/menu-boards";
+import { BoardSpecial } from "./board-special";
 import { addBoardAction, newBoardLinkAction, removeBoardAction, updateBoardAction } from "./board-actions";
 
 /** TV menu boards: one link for each TV, showing that shop's stock */
-export function BoardsCard({ boards, shops, origin, canWrite, menuItems }: { boards: Board[]; shops: { id: string; name: string }[]; origin: string; canWrite: boolean; menuItems: number }) {
+export function BoardsCard({ boards, shops, origin, canWrite, menuItems, today }: { boards: Board[]; shops: { id: string; name: string }[]; origin: string; canWrite: boolean; menuItems: number; today: string }) {
   const router = useRouter();
   const toast = useToast();
   const [name, setName] = React.useState(shops[0] ? `${shops[0].name} TV` : "Shop TV");
@@ -53,6 +54,8 @@ export function BoardsCard({ boards, shops, origin, canWrite, menuItems }: { boa
                       <IconButton label={`Remove ${b.name}`} variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { if (confirm(`Remove ${b.name}? Its TV stops showing the menu.`)) void act(`r${b.id}`, () => removeBoardAction(b.id), "Board removed"); }} />
                     </>}
                   </div>
+                  {canWrite && <BoardSpecial board={b} today={today} />}
+                  {!canWrite && b.special && <p className="text-sm">Special: {b.special}</p>}
                 </li>
               );
             })}

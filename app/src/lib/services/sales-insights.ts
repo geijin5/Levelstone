@@ -136,3 +136,27 @@ export async function seasonal(db: Queryable, companyId: string, opts: { year: n
     through: { this: thisEnd, last: lastEnd },
   };
 }
+
+export type AddOnRow = { name: string; lines: number; with_addon: number; addon_cents: number; top: { name: string; times: number }[] };
+
+/**
+ * Which add-ons go with which drinks, from Square's order lines between two dates. An add-on's line
+ * is kept under its drink's line ("<drink line>:m<id>"), so each add-on is matched to the drink it
+ * was added to, not just the same order. Refunds are left out.
+ */
+export async function addOnsByItem(db: Queryable, companyId: string, opts: { from: string; to: string; tz: string; locationId?: string | null }): Promise<AddOnRow[]> {
+  const where = `s.company_id = $1 and s.closed_at >= ($2::date)::timestamp at time zone $4 and s.closed_at < ($3::date + 1)::timestamp at time zone $4
+                 and ($5::uuid is null or s.location_id = $5::uuid) and s.qty > 0`;
+  const args = [companyId, opts.from, opts.to, opts.tz, opts.locationId ?? null];
+  const r = await db.query<{ item: string; lines: number; with_addon: number; addon_cents: string; top: { name: string; times: number }[] | null }>(
+    `with items as (select s.ref, s.name from square_sales s where ${where} and s.kind = 'item'),
+          adds as (select regexp_replace(s.ref, ':m[^:]*$', '') as parent, s.name, s.gross_cents from square_sales s where ${where} and s.kind = 'addon'),
+          per_line as (select i.ref, i.name, count(a.parent)::int as n, coalesce(sum(a.gross_cents), 0) as cents from items i left join adds a on a.parent = i.ref group by i.ref, i.name),
+          pairs as (select i.name as item, a.name, count(*)::int as times, row_number() over (partition by i.name order by count(*) desc, a.name) as rk
+                      from items i join adds a on a.parent = i.ref group by i.name, a.name)
+     select p.name as item, count(*)::int as lines, count(*) filter (where p.n > 0)::int as with_addon, sum(p.cents)::text as addon_cents,
+            (select json_agg(json_build_object('name', x.name, 'times', x.times) order by x.rk) from pairs x where x.item = p.name and x.rk <= 3) as top
+       from per_line p group by p.name having count(*) filter (where p.n > 0) > 0
+      order by count(*) filter (where p.n > 0) desc, count(*) desc limit 20`, args);
+  return r.rows.map((x) => ({ name: x.item, lines: x.lines, with_addon: x.with_addon, addon_cents: Number(x.addon_cents), top: x.top ?? [] }));
+}

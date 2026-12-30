@@ -607,7 +607,9 @@ out, then **Add a board**. Open its link in the TV's web browser (or a Fire TV S
 small computer plugged into the TV) and make it full screen. It shows the items ticked under **What's
 on the website**, in the same sections, with the flavor of the week, and updates by itself within 30
 seconds as things sell out. **New link** stops the old link working; **Turn off** shows "This menu
-board is off".
+board is off". Under each board, type a **Special** like "Free sprinkles today" (with a last day if you
+like) and it runs across the top of the TV. **Add a photo** (a sundae, this week's flavor) and the TV
+shows it for 8 seconds after every 30 seconds of menu.
 
 **34. Take-home pint and quart labels.** **Stock → Print labels → Take-home pint labels.** Pick the flavor,
 the container and the label size (76 × 51 mm fits a pint lid). Type the ingredients once, largest
@@ -628,6 +630,15 @@ the share (like 20%) and the shop (or both). Staff see it on their Home that day
 customers. Afterwards, the fundraiser shows that evening's Square sales (before tax and tips, refunds
 taken off) and what to give. When you've paid, enter the date and how (like "Check #1042") and tap
 **Mark paid**. The page has a short thank-you note with the totals to print for the group.
+Before the night, tap **Make the flyer**: it's a page with the group's name, the day, times, the share,
+your address and a QR code. Add a line for supporters, then copy the link to send the group, or open it
+and print it for them to hand out. **Stop sharing** turns the link off.
+
+**37. Busy hours, add-ons and the sales estimate.** **Reports → Best sellers → Busy times → Orders an
+hour** shows the average number of orders in each hour of each weekday, for planning who works when.
+**Add-ons with each item** shows how often each drink gets an add-on, what the add-ons bring in, and
+the ones added most. On **Reports → Sales and weather** (and the weather card on Home), each forecast
+day has an estimate like "About $1,450", once there are 30 days of sales with weather.
 
 ## Part 8. The monthly routine
 

@@ -1,6 +1,7 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import type { Queryable } from "@/lib/db/core";
+import type { BaseDb, Queryable } from "@/lib/db/core";
 import { UserError } from "./lists";
 
 /**
@@ -73,4 +74,41 @@ export async function fundraiserTotals(db: Queryable, companyId: string, ids: st
 /** today's or tonight's fundraisers, for the counter */
 export async function fundraisersOn(db: Queryable, companyId: string, date: string): Promise<Fundraiser[]> {
   return (await db.query<Fundraiser>(`select ${COLS} from fundraisers f left join locations l on l.id = f.location_id where f.company_id = $1 and f.event_date = $2 order by f.start_time`, [companyId, date])).rows;
+}
+
+// ── the flyer: a public page the group can share or print ─────────────────────────────────────
+
+/** makes (or keeps) the flyer's link, and its line for supporters */
+export async function shareFundraiser(db: Queryable, companyId: string, id: string, note?: string | null): Promise<string> {
+  const v = note === undefined ? undefined : (note ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  const r = (await db.query<{ share_token: string }>(
+    `update fundraisers set share_token = coalesce(share_token, $3)${v === undefined ? "" : ", flyer_note = $4"} where id = $1 and company_id = $2 returning share_token`,
+    v === undefined ? [id, companyId, randomBytes(18).toString("base64url")] : [id, companyId, randomBytes(18).toString("base64url"), v])).rows[0];
+  if (!r) throw new UserError("That fundraiser is gone");
+  return r.share_token;
+}
+export async function stopSharing(db: Queryable, companyId: string, id: string): Promise<void> {
+  await db.query(`update fundraisers set share_token = null where id = $1 and company_id = $2`, [id, companyId]);
+}
+export async function flyerState(db: Queryable, companyId: string, id: string): Promise<{ token: string | null; note: string | null }> {
+  const r = (await db.query<{ share_token: string | null; flyer_note: string | null }>(`select share_token, flyer_note from fundraisers where id = $1 and company_id = $2`, [id, companyId])).rows[0];
+  return { token: r?.share_token ?? null, note: r?.flyer_note ?? null };
+}
+
+export type Flyer = { name: string; business: string; shop: string | null; address: string | null; event_date: string; start_time: string; end_time: string; percent: number; note: string | null; past: boolean };
+/** what the flyer shows, by its link; null when the link is wrong or was stopped. Server only */
+export async function publicFlyer(base: BaseDb, tok: string): Promise<Flyer | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(tok)) return null;
+  const f = (await base.query<Flyer & { company_address: Record<string, string> | null; place: string | null }>(
+    `select f.name, c.name as business, l.name as shop, f.event_date::text, to_char(f.start_time, 'HH24:MI') as start_time, to_char(f.end_time, 'HH24:MI') as end_time,
+            f.percent::float8 as percent, f.flyer_note as note, f.event_date < (now() at time zone c.timezone)::date as past, c.address as company_address,
+            (select p.label from weather_places p where p.company_id = f.company_id and p.location_id = f.location_id limit 1) as place
+       from fundraisers f join companies c on c.id = f.company_id left join locations l on l.id = f.location_id
+      where f.share_token = $1`, [tok])).rows[0];
+  if (!f) return null;
+  const a = f.company_address;
+  const companyAddress = a ? [a.line1, a.line2, [a.city, [a.region, a.postal].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ") : "";
+  // a shop's own address (from where its weather is) when it has one; the business's otherwise
+  const address = f.place || companyAddress || null;
+  return { name: f.name, business: f.business, shop: f.shop, address, event_date: f.event_date, start_time: f.start_time, end_time: f.end_time, percent: f.percent, note: f.note, past: f.past };
 }

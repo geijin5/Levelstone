@@ -245,7 +245,8 @@ export type SalesWeather = {
   days: DayRow[];
   bands: Band[];
   rain: { dry: Band; wet: Band };
-  forecast: (WeatherDay & { hint: "busier" | "quieter" | null; band_vs_usual: number | null })[];
+  /** expect_cents: a usual day of that weekday, moved by what days with that weather have done; null until there's enough history */
+  forecast: (WeatherDay & { hint: "busier" | "quieter" | null; band_vs_usual: number | null; expect_cents: number | null })[];
   open_days: number;
 };
 
@@ -294,14 +295,16 @@ export async function salesWithWeather(db: Queryable, companyId: string, a: { pl
       const b = f.high == null ? null : bands.find((x) => x.key === bandOf(f.high!))?.vs_usual ?? null;
       const wet = (f.rain_chance ?? 0) >= 60 ? rain.wet.vs_usual : null;
       const v = open.length < MIN_OPEN ? null : wet != null && (b == null || wet < b) ? wet : b;
-      return { ...f, band_vs_usual: v, hint: v == null ? null : v >= 0.15 ? "busier" : v <= -0.15 ? "quieter" : null };
+      const u = usual(f.day);
+      const expect_cents = open.length >= MIN_OPEN && u > 0 ? Math.round((u * (1 + (v ?? 0))) / 100) * 100 : null;
+      return { ...f, band_vs_usual: v, expect_cents, hint: v == null ? null : v >= 0.15 ? "busier" : v <= -0.15 ? "quieter" : null };
     }),
   };
 }
 
 // ── the morning heads-up on Home ──────────────────────────────────────────────────────────────
 
-export type HeadsUp = { place_id: string; shop: string | null; day: string; when: "Today" | "Tomorrow"; high: number | null; summary: string | null; rain_chance: number | null; line: string | null; tone: "busier" | "quieter" | null };
+export type HeadsUp = { place_id: string; shop: string | null; day: string; when: "Today" | "Tomorrow"; high: number | null; summary: string | null; rain_chance: number | null; line: string | null; tone: "busier" | "quieter" | null; expect_cents: number | null };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** today's and tomorrow's weather at each shop, and what days like it have meant for sales */
@@ -323,7 +326,7 @@ export async function headsUp(db: Queryable, companyId: string, today: string): 
           ? `Rainy days have run ${pct}% ${f.band_vs_usual < 0 ? "below" : "above"} a usual ${weekday}.`
           : `Days around ${Math.round(f.high!)}°F have run ${pct}% ${f.band_vs_usual < 0 ? "below" : "above"} a usual ${weekday}.`;
       }
-      out.push({ place_id: p.id, shop: p.location, day, when, high: f.high, summary: f.summary, rain_chance: f.rain_chance, line, tone: f.hint });
+      out.push({ place_id: p.id, shop: p.location, day, when, high: f.high, summary: f.summary, rain_chance: f.rain_chance, line, tone: f.hint, expect_cents: f.expect_cents });
     }
   }
   return out;

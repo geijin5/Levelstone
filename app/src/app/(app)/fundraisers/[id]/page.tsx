@@ -6,12 +6,13 @@ import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/util/periods";
 import { listLocations } from "@/lib/services/locations";
-import { fundraiserTotals, getFundraiser } from "@/lib/services/fundraisers";
+import { flyerState, fundraiserTotals, getFundraiser } from "@/lib/services/fundraisers";
+import { appUrl } from "@/lib/auth/session";
 import { Card, StatusPill, formatDate, formatMoney } from "@/components/ui";
 import { NoAccess } from "@/components/app/missing";
 import { PrintButton } from "@/components/app/print-button";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
-import { EditFundraiser, PaidControl } from "./fundraiser-controls";
+import { EditFundraiser, FlyerControl, PaidControl } from "./fundraiser-controls";
 
 export const metadata: Metadata = { title: "Fundraiser" };
 const clock = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`; };
@@ -22,7 +23,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   if (!isUuid(id)) notFound();
   const f = await getFundraiser(db, company.id, id);
   if (!f) notFound();
-  const [t, locations] = await Promise.all([fundraiserTotals(db, company.id, [f.id]).then((m) => m.get(f.id)!), listLocations(db, company.id)]);
+  const [t, locations, flyer] = await Promise.all([fundraiserTotals(db, company.id, [f.id]).then((m) => m.get(f.id)!), listLocations(db, company.id), flyerState(db, company.id, f.id)]);
   const shops = locations.filter((l) => l.is_active).map((l) => ({ id: l.id, name: l.name }));
   const upcoming = f.event_date > today;
   const tz = company.timezone || "UTC";
@@ -36,6 +37,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         {f.contact && <p className="text-sm text-muted">{f.contact}</p>}
         {f.notes && <p className="text-sm whitespace-pre-wrap">{f.notes}</p>}
       </header>
+
+      {write && <Card title="Flyer"><FlyerControl id={f.id} token={flyer.token} note={flyer.note} origin={appUrl()} /></Card>}
 
       {upcoming ? <Card><p className="text-sm">It hasn’t happened yet. Afterwards, the evening’s Square sales and what to give show here.</p></Card> : (
         <Card title="The evening">

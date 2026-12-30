@@ -6,6 +6,15 @@ import type { PublicBoard } from "@/lib/services/menu-boards";
 export function BoardView({ token, initial }: { token: string; initial: PublicBoard }) {
   const [b, setB] = React.useState(initial);
   const [off, setOff] = React.useState(false);
+  // with a photo, the TV shows the menu for 30 seconds, then the photo for 8
+  const [showPhoto, setShowPhoto] = React.useState(false);
+  React.useEffect(() => {
+    if (!b.photo) return;
+    let t: ReturnType<typeof setTimeout>;
+    const loop = (photo: boolean) => { setShowPhoto(photo); t = setTimeout(() => loop(!photo), photo ? 8_000 : 30_000); };
+    t = setTimeout(() => loop(true), 30_000);
+    return () => { clearTimeout(t); setShowPhoto(false); };
+  }, [b.photo]);
   React.useEffect(() => {
     const tick = async () => {
       try {
@@ -20,6 +29,13 @@ export function BoardView({ token, initial }: { token: string; initial: PublicBo
     return () => { clearInterval(t); clearTimeout(night); };
   }, [token]);
 
+  if (b.photo && showPhoto) return (
+    <div className="relative flex h-dvh items-center justify-center bg-fg">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the shop's own photo, by the board's link */}
+      <img src={b.photo} alt={b.special ?? `From ${b.business}`} className="max-h-full max-w-full object-contain" />
+      {b.special && <p className="absolute inset-x-0 bottom-0 bg-accent px-[3vw] py-[2vh] text-center text-5xl font-bold text-on-accent">{b.special}</p>}
+    </div>
+  );
   if (off) return <div className="flex h-dvh items-center justify-center bg-fg text-bg"><p className="text-4xl">Menu coming soon</p></div>;
   const all = b.groups.reduce((n, g) => n + g.items.length, 0);
   // bigger type when there's less on the menu
@@ -30,6 +46,7 @@ export function BoardView({ token, initial }: { token: string; initial: PublicBo
         <h1 className="text-6xl font-bold">{b.business.replace(/\.$/, "")}</h1>
         {b.shop && <p className="text-3xl opacity-80">{b.shop}</p>}
       </header>
+      {b.special && <p role="status" className="mt-[2vh] rounded-2xl bg-warning-fill px-[2vw] py-[1.5vh] text-center text-4xl font-bold text-fg">{b.special}</p>}
       {b.feature && (
         <div className="mt-[2vh] rounded-2xl bg-accent px-[2vw] py-[1.5vh] text-on-accent">
           <p className="text-2xl uppercase tracking-widest opacity-90">Flavor of the week</p>
