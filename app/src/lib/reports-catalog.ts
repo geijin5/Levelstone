@@ -10,6 +10,7 @@ export const REPORTS: { group: string; items: { key: string; title: string; abou
     { key: "weather", title: "Sales and weather", about: "Each day's weather next to its sales, how hot and rainy days compare, and the week ahead", built: true },
     { key: "break-even", title: "Break-even", about: "What each shop needs to sell each day to cover its costs, and how this month is going", built: true },
     { key: "off-season", title: "Off-season planner", about: "What the slow months will cost, and how much to set aside in the busy ones", built: true },
+    { key: "events", title: "Events calendar", about: "Fairs, parades and school days: on Home the week before, and their sales against a usual day afterwards", built: true },
     { key: "best-sellers", title: "Best sellers", about: "What sells most from Square, at each shop, and your busiest days and hours", built: true },
   ] },
   { group: "Who owes whom", items: [

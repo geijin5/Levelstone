@@ -640,6 +640,21 @@ hour** shows the average number of orders in each hour of each weekday, for plan
 the ones added most. On **Reports → Sales and weather** (and the weather card on Home), each forecast
 day has an estimate like "About $1,450", once there are 30 days of sales with weather.
 
+**38. Catering quotes the customer accepts.** Open a catering order and find **Quote for the
+customer**. **Email the quote** sends the customer a link to a page with the date, place, guests,
+what's included, the total and the deposit (your notes on the order stay private). They type their
+name and tap **Accept the quote** or **Decline**, with an optional note. You get a Catering alert,
+and the order shows who answered, when, and at what total. If you change the order afterwards, it
+says so; **Email it again** asks them to accept the new one. No email for the customer? **Make a link
+to send yourself** and text it. After they accept, make and send the deposit invoice as usual.
+
+**39. Events calendar.** **Reports → Events calendar.** Add fairs, parades, school days and big games,
+with the days, the shop they're near and whether it happens every year. The week before, they show on
+Home (staff see them too), and they're named beside each day on **Sales and weather**. Afterwards,
+**How they went** shows each event's sales against a usual day (the same weekdays over the eight weeks
+before), like "+65%". **Add it next year** copies it onto the same weekdays next year, and yearly
+events not on the calendar yet are listed at the top.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.

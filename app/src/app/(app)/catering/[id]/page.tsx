@@ -8,6 +8,9 @@ import { getOrder } from "@/lib/services/catering";
 import { Banner, Card, StatusPill, Table, TBody, Td, TFoot, Th, THead, Tr, buttonStyles, cn, formatDate, formatMoney } from "@/components/ui";
 import { PageBody, TableSkeleton } from "@/components/app/page-header";
 import { OrderButtons } from "./order-buttons";
+import { QuoteCard } from "./quote-card";
+import { quoteState } from "@/lib/services/catering-quotes";
+import { appUrl } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Catering order" };
 const time = (t: string | null) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
@@ -23,6 +26,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const fin = o.final_invoice && !o.final_invoice.voided ? o.final_invoice : null;
   const short = o.stock.filter((s) => s.qty > s.on_hand);
   const days = Math.round((Date.parse(o.event_date) - Date.parse(today)) / 86400000);
+  const quote = canInvoice ? await quoteState(db, company.id, o.id) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -48,6 +52,9 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
       </header>
 
       {o.status === "open" && days < 0 && !fin && <Banner tone="info" title={canInvoice ? "The event has passed. Make the final invoice when you’re ready to bill it." : "The event has passed. Let the owner know it’s ready to bill."} />}
+      {quote && o.status !== "cancelled" && (o.lines.length > 0 || quote.token) && (
+        <Card title="Quote for the customer"><QuoteCard id={o.id} q={quote} origin={appUrl()} total={o.total_cents} hasEmail={!!o.customer_email} canQuote={o.status === "open" && days >= 0} /></Card>
+      )}
       {o.notes && <Card title="Notes"><p className="text-sm whitespace-pre-wrap">{o.notes}</p></Card>}
 
       <div className="grid gap-6 lg:grid-cols-2">

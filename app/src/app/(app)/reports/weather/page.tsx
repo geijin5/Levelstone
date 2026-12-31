@@ -7,6 +7,7 @@ import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
 import { getBaseDb } from "@/lib/db/client";
 import { listLocations } from "@/lib/services/locations";
+import { listEvents } from "@/lib/services/local-events";
 import { salesWithWeather, syncAllWeather, weatherPlaces, type Band } from "@/lib/services/weather";
 import { Banner, Card, EmptyState, Table, TBody, Td, Th, THead, Tr, cn, formatDate } from "@/components/ui";
 import { PageBody, PageHeader, TableSkeleton } from "@/components/app/page-header";
@@ -66,7 +67,11 @@ async function Body({ searchParams }: { searchParams: SP }) {
   const place = places.find((p) => p.id === sp.place) ?? places[0];
   const period = PERIODS.some((p) => p.key === sp.period) ? sp.period! : "365";
   const { from, to } = range(period, today);
-  const w = await salesWithWeather(db, company.id, { placeId: place.id, locationId: place.location_id, from, to, today });
+  const [w, events] = await Promise.all([
+    salesWithWeather(db, company.id, { placeId: place.id, locationId: place.location_id, from, to, today }),
+    listEvents(db, company.id, { from, to }),
+  ]);
+  const eventsOn = (d: string) => events.filter((e) => e.start_date <= d && e.end_date >= d && (!e.location_id || !place.location_id || e.location_id === place.location_id)).map((e) => e.name);
   const href = (p: { place?: string; period?: string; all?: boolean }) => {
     const q = new URLSearchParams({ place: p.place ?? place.id, period: p.period ?? period });
     if (p.all) q.set("all", "1");
@@ -141,7 +146,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
                   {shown.map((d) => (
                     <Tr key={d.day}>
                       <Td className="whitespace-nowrap">{weekday(d.day)} {formatDate(d.day)}</Td>
-                      <Td><span className="flex items-center gap-2"><Icon summary={d.summary ?? (d.precip != null && d.precip >= 0.1 ? "Rain" : null)} high={d.high} />{d.summary ?? (d.precip != null && d.precip >= 0.1 ? "Rain" : "")}</span></Td>
+                      <Td><span className="flex items-center gap-2"><Icon summary={d.summary ?? (d.precip != null && d.precip >= 0.1 ? "Rain" : null)} high={d.high} />{d.summary ?? (d.precip != null && d.precip >= 0.1 ? "Rain" : "")}</span>{eventsOn(d.day).length > 0 && <span className="block text-xs font-semibold text-accent">{eventsOn(d.day).join(", ")}</span>}</Td>
                       <Td numeric className="whitespace-nowrap">{deg(d.high)} / {deg(d.low)}</Td>
                       <Td numeric className="hidden sm:table-cell">{d.precip == null ? "—" : `${d.precip.toFixed(2)}"`}</Td>
                       <Td numeric>{d.cents ? money(d.cents) : <span className="text-muted">—</span>}</Td>

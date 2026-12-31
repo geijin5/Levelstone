@@ -8,6 +8,7 @@ import { lowStock } from "@/lib/services/stock";
 import { myTraining } from "@/lib/services/training";
 import { openNotes } from "@/lib/services/shift-notes";
 import { fundraisersOn } from "@/lib/services/fundraisers";
+import { EventsCard } from "./events-card";
 import { ShiftNotes } from "./shift-notes";
 import { Card, buttonStyles, cn, formatDate } from "@/components/ui";
 
@@ -46,6 +47,7 @@ export async function StaffHome() {
         </Link>
       )}
 
+      <EventsCard />
       {fundraisers.map((f) => (
         <div key={f.id} role="note" className="rounded-lg border border-accent bg-accent-subtle p-4">
           <p className="font-semibold">Fundraiser today: {f.name}</p>

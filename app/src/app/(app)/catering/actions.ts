@@ -1,4 +1,6 @@
 "use server";
+import { quoteLink, sendQuote, stopQuote } from "@/lib/services/catering-quotes";
+import { appUrl } from "@/lib/auth/session";
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { actionContext } from "@/lib/context";
@@ -55,3 +57,14 @@ export async function saveFormNoteAction(note: string) { return formRun((db, co)
 export async function saveBookedAction(perDay: number, show: boolean) { return formRun((db, co) => saveBookedSettings(db, co, perDay, !!show)); }
 export async function declineRequestAction(id: string) { return formRun((db, co) => declineRequest(db, co, id), "shop"); }
 export async function reopenRequestAction(id: string) { return formRun((db, co) => reopenRequest(db, co, id), "shop"); }
+
+// ── quotes ──
+export async function quoteLinkAction(id: string): Promise<ActionResult<string>> {
+  try { const { db, companyId } = await actionContext("write"); const t = await quoteLink(db, companyId, id); revalidatePath(`/catering/${id}`); return { ok: true, data: t }; } catch (e) { return toResult(e); }
+}
+export async function sendQuoteAction(id: string): Promise<ActionResult<string>> {
+  try { const { db, companyId } = await actionContext("write"); const to = await sendQuote(db, companyId, id, appUrl()); revalidatePath(`/catering/${id}`); return { ok: true, data: to }; } catch (e) { return toResult(e); }
+}
+export async function stopQuoteAction(id: string): Promise<ActionResult<undefined>> {
+  try { const { db, companyId } = await actionContext("write"); await stopQuote(db, companyId, id); revalidatePath(`/catering/${id}`); return { ok: true, data: undefined }; } catch (e) { return toResult(e); }
+}
