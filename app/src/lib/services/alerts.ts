@@ -6,6 +6,9 @@ import type { BaseDb, Queryable } from "@/lib/db/core";
 import { appUrl } from "@/lib/auth/session";
 import { getTransport, type Transport } from "@/lib/email/transport";
 import { deliverEach, recordDelivery } from "@/lib/email/deliver";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { maskPhone, normalizePhone, smsConfigured, twilioSend, type SmsSend } from "@/lib/sms/send";
+import { UserError } from "./lists";
 
 // a CommonJS package: its functions sit on the module or on its default, depending on the bundler
 const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }).default ?? webpushModule) as typeof webpushModule;
@@ -18,23 +21,29 @@ const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }
  */
 
 export type AlertKind = "sold_out" | "running_low" | "readings" | "requests" | "catering" | "break_even";
-export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean(), requests: z.boolean().default(true), catering: z.boolean().default(true), breakEven: z.boolean().default(true) });
+export const prefsInput = z.object({ byEmail: z.boolean(), byPush: z.boolean(), soldOut: z.boolean(), runningLow: z.boolean(), readings: z.boolean(), requests: z.boolean().default(true), catering: z.boolean().default(true), breakEven: z.boolean().default(true), bySms: z.boolean().default(false) });
 export type AlertPrefs = z.infer<typeof prefsInput>;
-const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true, requests: true, catering: true, breakEven: true };
+const DEFAULTS: AlertPrefs = { byEmail: false, byPush: false, soldOut: true, runningLow: false, readings: true, requests: true, catering: true, breakEven: true, bySms: false };
+export type SmsState = { configured: boolean; phone: string | null; verified: boolean; waiting: boolean };
 
-export async function alertPrefs(db: Queryable, companyId: string, userId: string): Promise<AlertPrefs & { devices: number }> {
-  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean; requests: boolean; catering: boolean; break_even: boolean }>(
-    `select by_email, by_push, sold_out, running_low, readings, requests, catering, break_even from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
+export async function alertPrefs(db: Queryable, companyId: string, userId: string): Promise<AlertPrefs & { devices: number; sms: SmsState }> {
+  const p = (await db.query<{ by_email: boolean; by_push: boolean; sold_out: boolean; running_low: boolean; readings: boolean; requests: boolean; catering: boolean; break_even: boolean;
+    by_sms: boolean; sms_phone: string | null; verified: boolean; waiting: boolean }>(
+    `select by_email, by_push, sold_out, running_low, readings, requests, catering, break_even, by_sms, sms_phone,
+            sms_verified_at is not null as verified, (sms_code_hash is not null and sms_code_expires > now()) as waiting
+       from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
   const devices = (await db.query<{ n: number }>(`select count(*)::int as n from push_subscriptions where user_id = $1`, [userId])).rows[0].n;
-  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings, requests: p.requests, catering: p.catering, breakEven: p.break_even } : DEFAULTS), devices };
+  const sms: SmsState = { configured: smsConfigured(), phone: p?.sms_phone ? maskPhone(p.sms_phone) : null, verified: !!p?.verified, waiting: !!p?.waiting };
+  return { ...(p ? { byEmail: p.by_email, byPush: p.by_push, soldOut: p.sold_out, runningLow: p.running_low, readings: p.readings, requests: p.requests, catering: p.catering, breakEven: p.break_even, bySms: p.by_sms && p.verified } : DEFAULTS), devices, sms };
 }
 
 export async function saveAlertPrefs(db: Queryable, companyId: string, userId: string, raw: z.input<typeof prefsInput>): Promise<void> {
   const p = prefsInput.parse(raw);
   await db.query(
     `insert into alert_prefs (company_id, user_id, by_email, by_push, sold_out, running_low, readings, requests, catering, break_even) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, requests = $8, catering = $9, break_even = $10, updated_at = now()`,
-    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings, p.requests, p.catering, p.breakEven]);
+     on conflict (company_id, user_id) do update set by_email = $3, by_push = $4, sold_out = $5, running_low = $6, readings = $7, requests = $8, catering = $9, break_even = $10,
+       by_sms = $11 and alert_prefs.sms_verified_at is not null, updated_at = now()`,
+    [companyId, userId, p.byEmail, p.byPush, p.soldOut, p.runningLow, p.readings, p.requests, p.catering, p.breakEven, p.bySms]);
 }
 
 /** the browsers' push services. Anything else is refused, so the server only ever sends to them */
@@ -97,17 +106,17 @@ export function webPushSender(keys: { publicKey: string; privateKey: string }): 
   };
 }
 
-export type Deps = { transport?: Transport; push?: PushSend; backoffMs?: number[] };
+export type Deps = { transport?: Transport; push?: PushSend; sms?: SmsSend; backoffMs?: number[] };
 const escapeHtml = (x: string) => x.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const COLUMN: Record<AlertKind, string> = { sold_out: "sold_out", running_low: "running_low", readings: "readings", requests: "requests", catering: "catering", break_even: "break_even" };
 
 /** sends one alert to everyone in the company who wants this kind. Server only (base db) */
-export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a: { title: string; lines: string[]; href: string }, deps: Deps = {}): Promise<{ emails: number; pushes: number }> {
-  const people = (await base.query<{ user_id: string; email: string; by_email: boolean; by_push: boolean }>(
-    `select p.user_id, u.email::text as email, p.by_email, p.by_push
+export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a: { title: string; lines: string[]; href: string }, deps: Deps = {}): Promise<{ emails: number; pushes: number; texts?: number }> {
+  const people = (await base.query<{ user_id: string; email: string; by_email: boolean; by_push: boolean; phone: string | null }>(
+    `select p.user_id, u.email::text as email, p.by_email, p.by_push, case when p.by_sms and p.sms_verified_at is not null then p.sms_phone end as phone
        from alert_prefs p join company_members m on m.company_id = p.company_id and m.user_id = p.user_id and m.status = 'active'
        join app_auth.users u on u.id = p.user_id
-      where p.company_id = $1 and p.${COLUMN[kind]} and (p.by_email or p.by_push)${kind === "break_even" ? " and m.role <> 'staff'" : ""}`, [companyId])).rows;
+      where p.company_id = $1 and p.${COLUMN[kind]} and (p.by_email or p.by_push or (p.by_sms and p.sms_verified_at is not null))${kind === "break_even" ? " and m.role <> 'staff'" : ""}`, [companyId])).rows;
   if (!people.length) return { emails: 0, pushes: 0 };
   const url = appUrl();
   const co = (await base.query<{ name: string }>(`select name from companies where id = $1`, [companyId])).rows[0]?.name ?? "";
@@ -141,7 +150,70 @@ export async function notify(base: BaseDb, companyId: string, kind: AlertKind, a
       }
     }
   }
-  return { emails, pushes };
+  let texts = 0;
+  const phones = [...new Set(people.map((p) => p.phone).filter((x): x is string => !!x))];
+  if (phones.length && (deps.sms || smsConfigured())) {
+    const send = deps.sms ?? twilioSend;
+    const body = smsBody(co, a.title, a.lines, url + a.href);
+    for (const ph of phones) {
+      const r = await send(ph, body);
+      if (r.result === "ok") texts++;
+      // they replied STOP, or the number can't get texts: stop trying it until they set it up again
+      else if (r.result === "stopped" || r.result === "bad_number") await base.query(`update alert_prefs set by_sms = false where company_id = $1 and sms_phone = $2`, [companyId, ph]);
+      else console.error(`alert text ${companyId}: ${r.detail ?? r.result}`);
+    }
+  }
+  return { emails, pushes, texts };
+}
+
+/** one text, short: the business, the title, a line or two, and the link */
+export function smsBody(co: string, title: string, lines: string[], link: string): string {
+  const head = `${co ? `${co}: ` : ""}${title}`;
+  const extra = lines.filter((l) => l !== title).slice(0, 2).join("; ");
+  const more = lines.length > 3 ? ` (+${lines.length - 3} more)` : "";
+  const text = `${head}${extra ? `. ${extra}` : ""}${more}`;
+  return `${text.length > 230 ? `${text.slice(0, 229)}…` : text}\n${link}`;
+}
+
+// ── text messages: a number is checked with a code before anything is sent to it ─────────────
+const codeHash = (userId: string, code: string) => createHash("sha256").update(`${userId}:${code}`).digest("hex");
+
+/** texts a 6-digit code to the number. Server only (base db) */
+export async function startSmsCheck(base: BaseDb, companyId: string, userId: string, raw: string, deps: Deps = {}): Promise<string> {
+  if (!deps.sms && !smsConfigured()) throw new UserError("Texting isn’t set up on this server yet");
+  const phone = normalizePhone(raw);
+  if (!phone) throw new UserError("Enter a phone number like (406) 555-0100");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const r = await (deps.sms ?? twilioSend)(phone, `Your Levelstone code is ${code}. It works for 10 minutes.`);
+  if (r.result === "bad_number") throw new UserError("That number can’t get text messages");
+  if (r.result === "stopped") throw new UserError("That number replied STOP to us. Text START to the Levelstone number, then try again");
+  if (r.result !== "ok") throw new UserError(`The text didn’t go: ${r.detail ?? "try again in a minute"}`);
+  await base.query(
+    `insert into alert_prefs (company_id, user_id, sms_phone, sms_code_hash, sms_code_expires, sms_code_tries, sms_verified_at, by_sms) values ($1,$2,$3,$4, now() + interval '10 minutes', 0, null, false)
+     on conflict (company_id, user_id) do update set sms_phone = $3, sms_code_hash = $4, sms_code_expires = now() + interval '10 minutes', sms_code_tries = 0, sms_verified_at = null, by_sms = false, updated_at = now()`,
+    [companyId, userId, phone, codeHash(userId, code)]);
+  return maskPhone(phone);
+}
+
+/** the code they got: right, and the number is theirs; five wrong tries and they start again */
+export async function confirmSms(db: Queryable, companyId: string, userId: string, raw: string): Promise<void> {
+  const code = raw.replace(/\D/g, "");
+  const p = (await db.query<{ sms_code_hash: string | null; live: boolean; sms_code_tries: number }>(
+    `select sms_code_hash, sms_code_expires > now() as live, sms_code_tries from alert_prefs where company_id = $1 and user_id = $2`, [companyId, userId])).rows[0];
+  if (!p?.sms_code_hash || !p.live) throw new UserError("That code has run out. Send a new one");
+  if (p.sms_code_tries >= 5) throw new UserError("Too many wrong codes. Send a new one");
+  const want = Buffer.from(p.sms_code_hash, "hex"), got = Buffer.from(codeHash(userId, code), "hex");
+  if (code.length !== 6 || !timingSafeEqual(want, got)) {
+    await db.query(`update alert_prefs set sms_code_tries = sms_code_tries + 1 where company_id = $1 and user_id = $2`, [companyId, userId]);
+    throw new UserError("That code isn’t right");
+  }
+  await db.query(`update alert_prefs set sms_verified_at = now(), by_sms = true, sms_code_hash = null, sms_code_expires = null, sms_code_tries = 0, updated_at = now()
+                   where company_id = $1 and user_id = $2`, [companyId, userId]);
+}
+
+export async function removeSms(db: Queryable, companyId: string, userId: string): Promise<void> {
+  await db.query(`update alert_prefs set by_sms = false, sms_phone = null, sms_verified_at = null, sms_code_hash = null, sms_code_expires = null, updated_at = now()
+                   where company_id = $1 and user_id = $2`, [companyId, userId]);
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
@@ -182,12 +254,13 @@ export async function stockAlertsQuietly(base: BaseDb, companyId: string): Promi
 }
 
 /** a test to just this person, by every way they've turned on */
-export type TestResult = { emails: number; pushes: number; none: boolean; phones: number; problems: string[]; removed: number };
+export type TestResult = { emails: number; pushes: number; texts: number; none: boolean; phones: number; problems: string[]; removed: number };
 export async function testAlert(base: BaseDb, companyId: string, userId: string, deps: Deps = {}): Promise<TestResult> {
-  const p = (await base.query<{ by_email: boolean; by_push: boolean; email: string }>(
-    `select p.by_email, p.by_push, u.email::text as email from alert_prefs p join app_auth.users u on u.id = p.user_id where p.company_id = $1 and p.user_id = $2`, [companyId, userId])).rows[0];
-  if (!p || (!p.by_email && !p.by_push)) return { emails: 0, pushes: 0, none: true, phones: 0, problems: [], removed: 0 };
-  let emails = 0, pushes = 0, removed = 0;
+  const p = (await base.query<{ by_email: boolean; by_push: boolean; email: string; phone: string | null }>(
+    `select p.by_email, p.by_push, u.email::text as email, case when p.by_sms and p.sms_verified_at is not null then p.sms_phone end as phone
+       from alert_prefs p join app_auth.users u on u.id = p.user_id where p.company_id = $1 and p.user_id = $2`, [companyId, userId])).rows[0];
+  if (!p || (!p.by_email && !p.by_push && !p.phone)) return { emails: 0, pushes: 0, texts: 0, none: true, phones: 0, problems: [], removed: 0 };
+  let emails = 0, pushes = 0, removed = 0, texts = 0;
   const problems: string[] = [];
   const title = "Test alert from Levelstone";
   const line = "Alerts are working. You’ll hear about stock that runs out here.";
@@ -206,5 +279,10 @@ export async function testAlert(base: BaseDb, companyId: string, userId: string,
       if (r.result === "gone") { removed++; await base.query(`delete from push_subscriptions where id = $1`, [s.id]); }
     }
   }
-  return { emails, pushes, none: false, phones: subs.length, problems, removed };
+  if (p.phone && (deps.sms || smsConfigured())) {
+    const r = await (deps.sms ?? twilioSend)(p.phone, `${title}: texts are working.`);
+    if (r.result === "ok") texts++;
+    else problems.push(`The text didn’t go: ${r.detail ?? r.result}`);
+  }
+  return { emails, pushes, texts, none: false, phones: subs.length, problems, removed };
 }

@@ -128,6 +128,8 @@ export const SCREENS: Screen[] = [
   { id: "S124", title: "Catering quote", path: "/q/:token", purpose: "Public: the customer reads a catering quote and accepts or declines it", milestone: "M8", built: true },
   { id: "S125", title: "Events calendar", path: "/reports/events", purpose: "Local events, coming up and how sales went during them", milestone: "M8", built: true },
   { id: "S126", title: "Fundraiser flyer", path: "/fr/:token", purpose: "Public: a fundraiser night's flyer with a QR code", milestone: "M8", built: true },
+  { id: "S127", title: "Owner pay planner", path: "/reports/owner-pay", purpose: "How much the owner can safely pay themselves now", milestone: "M8", built: true },
+  { id: "S128", title: "Price menu", path: "/stock/price-menu", purpose: "A printable menu with prices from Square, and when to reprint it", milestone: "M8", built: true },
   { id: "S114", title: "Break-even", path: "/reports/break-even", purpose: "Each shop's daily break-even and this month against it; fixed costs and seasons", milestone: "M8", built: true },
   { id: "S115", title: "Off-season planner", path: "/reports/off-season", purpose: "The slow months' shortfall and what to set aside in the busy ones", milestone: "M8", built: true },
   { id: "S107", title: "Training", path: "/training", purpose: "The training list each new person ticks off, and who has finished", milestone: "M8", built: true },

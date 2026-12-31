@@ -22,6 +22,7 @@ import { StaffHome } from "./staff-home";
 import { BreakEvenCard } from "./break-even-card";
 import { ShiftNotesCard } from "./shift-notes-card";
 import { EventsCard } from "./events-card";
+import { PriceMenuCard } from "./price-menu-card";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -191,7 +192,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={null}><EventsCard /></Suspense><Suspense fallback={null}><BreakEvenCard /></Suspense><Suspense fallback={null}><ShiftNotesCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
+      <PageBody><Suspense fallback={null}><ServerSetupCard /></Suspense><Suspense fallback={null}><GetStartedCard /></Suspense><Suspense fallback={null}><HeadsUpCard /></Suspense><Suspense fallback={null}><EventsCard /></Suspense><Suspense fallback={null}><PriceMenuCard /></Suspense><Suspense fallback={null}><BreakEvenCard /></Suspense><Suspense fallback={null}><ShiftNotesCard /></Suspense><Suspense fallback={<DashboardSkeleton />}><Dashboard /></Suspense></PageBody>
     </>
   );
 }

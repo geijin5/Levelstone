@@ -16,6 +16,7 @@ import { appUrl } from "@/lib/auth/session";
 import { setStatus } from "@/lib/services/server-setup";
 import { runCateringReminders } from "@/lib/services/catering-reminders";
 import { runBreakEvenAlerts } from "@/lib/services/break-even-alerts";
+import { refreshMenuPrices } from "@/lib/services/price-menu";
 
 /**
  * Daily housekeeping (vercel.json cron): expired sessions and links, old rate-limit windows,
@@ -89,5 +90,9 @@ export async function GET(req: Request) {
     console.error(`break-even alerts failed: ${e.message}`);
     return { sent: 0, failures: 1 };
   });
-  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly, stock, catering, breakEven });
+  const menuPrices = await refreshMenuPrices(base).catch((e: Error) => {
+    console.error(`menu prices failed: ${e.message}`);
+    return { read: 0, failures: 1 };
+  });
+  return Response.json({ ...cleaned, bankSyncs, bankFailures, yearEnd, reminders, estimatedTax, recurring, lowStock, weekly, stock, catering, breakEven, menuPrices });
 }

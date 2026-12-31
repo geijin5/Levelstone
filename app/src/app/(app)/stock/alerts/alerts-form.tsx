@@ -1,16 +1,19 @@
 "use client";
 import * as React from "react";
 import { BellRing } from "lucide-react";
-import { Banner, Button, Card, Checkbox, useToast } from "@/components/ui";
-import type { AlertPrefs } from "@/lib/services/alerts";
-import { pushKeyAction, pushRegisteredAction, savePrefsAction, subscribeAction, testAlertAction, unsubscribeAction } from "./actions";
+import { useRouter } from "next/navigation";
+import { Banner, Button, Card, Checkbox, Field, Input, useToast } from "@/components/ui";
+import type { AlertPrefs, SmsState } from "@/lib/services/alerts";
+import { confirmSmsAction, pushKeyAction, pushRegisteredAction, removeSmsAction, savePrefsAction, startSmsAction, subscribeAction, testAlertAction, unsubscribeAction } from "./actions";
 
 type Support = "checking" | "yes" | "no" | "ios-install" | "insecure";
 const b64 = (s: string) => { const p = (s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(p), (c) => c.charCodeAt(0)); };
 
-export function AlertsForm({ initial, email, money = true }: { initial: AlertPrefs & { devices: number }; email: string; money?: boolean }) {
+export function AlertsForm({ initial, email, money = true }: { initial: AlertPrefs & { devices: number; sms: SmsState }; email: string; money?: boolean }) {
   const toast = useToast();
-  const [p, setP] = React.useState<AlertPrefs>(initial);
+  const sms = initial.sms;
+  const [p, setP] = React.useState<AlertPrefs>({ byEmail: initial.byEmail, byPush: initial.byPush, soldOut: initial.soldOut, runningLow: initial.runningLow, readings: initial.readings,
+    requests: initial.requests, catering: initial.catering, breakEven: initial.breakEven, bySms: initial.bySms });
   const [support, setSupport] = React.useState<Support>("checking");
   const [here, setHere] = React.useState<PushSubscription | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -103,19 +106,70 @@ export function AlertsForm({ initial, email, money = true }: { initial: AlertPre
             )}
           </div>
         </div>
+        <TextSetup sms={sms} on={p.bySms} onChange={(v) => void save({ ...p, bySms: v })} />
       </Card>
       <Button variant="secondary" className="self-start" onClick={async () => {
         const r = await testAlertAction();
         if (!r.ok) return toast({ tone: "danger", title: r.message });
         const d = r.data!;
-        if (d.none) return toast({ tone: "danger", title: "Turn on email or phone notifications first" });
+        if (d.none) return toast({ tone: "danger", title: "Turn on email, phone notifications or texts first" });
         if (p.byPush && d.phones === 0 && !d.emails) return toast({ tone: "danger", title: "No phone is set up yet. Tap “Turn on for this phone” first." });
         if (d.problems.length) {
           if (d.removed) setHere(null);
           return toast({ tone: "danger", title: `${d.pushes ? `Sent to ${d.pushes}, but not` : "Not sent"} to ${d.problems.length} ${d.problems.length === 1 ? "phone" : "phones"}: ${d.problems.join("; ")}.${d.removed ? " Tap “Turn on for this phone” to set it up again." : ""}` });
         }
-        toast({ tone: "success", title: `Test sent${d.emails ? " by email" : ""}${d.emails && d.pushes ? " and" : ""}${d.pushes ? ` to ${d.pushes} ${d.pushes === 1 ? "phone" : "phones"}` : ""}` });
+        const ways = [d.emails ? "by email" : "", d.pushes ? `to ${d.pushes} ${d.pushes === 1 ? "phone" : "phones"}` : "", d.texts ? "by text" : ""].filter(Boolean);
+        toast({ tone: "success", title: `Test sent ${ways.join(" and ")}`.trim() });
       }}>Send me a test</Button>
+    </div>
+  );
+}
+
+/** a phone number for texts: checked with a code before anything is sent to it */
+function TextSetup({ sms, on, onChange }: { sms: SmsState; on: boolean; onChange: (v: boolean) => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [phone, setPhone] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const [sent, setSent] = React.useState<string | null>(sms.waiting ? sms.phone : null);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [err, setErr] = React.useState<string | null>(null);
+  if (!sms.configured) return <p className="text-sm text-muted">Text messages aren’t set up on this server yet. The owner adds a Twilio account to the server’s settings to turn them on (see the guide, step 41).</p>;
+  if (sms.verified && sms.phone && !sent) return (
+    <div className="flex flex-col gap-2">
+      <Checkbox checked={on} onCheckedChange={(v) => onChange(v === true)} label={`By text to ${sms.phone}`} />
+      <div className="ml-7 flex flex-wrap gap-2 text-sm">
+        <Button size="sm" variant="ghost" onClick={() => setSent("")}>Use another number</Button>
+        <Button size="sm" variant="ghost" onClick={async () => { await removeSmsAction(); toast({ tone: "success", title: "Texts are off and the number is removed" }); router.refresh(); }}>Remove the number</Button>
+      </div>
+      <p className="ml-7 text-sm text-muted">Reply STOP to any text to stop them. Each text costs the business about a cent.</p>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium">By text message</p>
+      {sent == null || sent === "" ? (
+        <form aria-label="Phone for texts" className="flex flex-wrap items-end gap-2" onSubmit={async (ev) => {
+          ev.preventDefault(); setBusy("send");
+          const r = await startSmsAction(phone); setBusy(null);
+          if (!r.ok) return setErr(r.message);
+          setErr(null); setSent(r.data!); setCode("");
+        }}>
+          <Field label="Mobile number" error={err ?? undefined}><Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(406) 555-0100" required /></Field>
+          <Button type="submit" size="sm" loading={busy === "send"}>Text me a code</Button>
+        </form>
+      ) : (
+        <form aria-label="Code from the text" className="flex flex-wrap items-end gap-2" onSubmit={async (ev) => {
+          ev.preventDefault(); setBusy("check");
+          const r = await confirmSmsAction(code); setBusy(null);
+          if (!r.ok) return setErr(r.message);
+          setErr(null); setSent(null); toast({ tone: "success", title: "Texts are on" }); router.refresh();
+        }}>
+          <Field label={`Code sent to ${sent}`} error={err ?? undefined}><Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} required /></Field>
+          <Button type="submit" size="sm" loading={busy === "check"}>Check the code</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => { setSent(""); setErr(null); }}>Change the number</Button>
+        </form>
+      )}
     </div>
   );
 }

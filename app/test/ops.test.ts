@@ -68,7 +68,7 @@ describe("stock alerts", () => {
   it("only tells people what they asked for, and sends a test", async () => {
     await saveAlertPrefs(db, co, me, { byEmail: true, byPush: false, soldOut: false, runningLow: false, readings: true });
     expect(await notify(base, co, "sold_out", { title: "x", lines: ["x"], href: "/" }, { transport: mail, push })).toEqual({ emails: 0, pushes: 0 });
-    expect(await notify(base, co, "readings", { title: "Reading off", lines: ["Freezer: 18°F"], href: "/" }, { transport: mail, push })).toEqual({ emails: 1, pushes: 0 });
+    expect(await notify(base, co, "readings", { title: "Reading off", lines: ["Freezer: 18°F"], href: "/" }, { transport: mail, push })).toEqual({ emails: 1, pushes: 0, texts: 0 });
     expect(mail.sent.at(-1)!.to).toBe("owner@example.test");
     expect(await testAlert(base, co, me, { transport: mail, push })).toMatchObject({ emails: 1, pushes: 0, none: false, problems: [] });
   });
@@ -80,7 +80,7 @@ describe("stock alerts", () => {
     await savePushSubscription(db, me, { endpoint: "https://fcm.googleapis.com/fcm/send/BUSY", keys: { p256dh: "BKkeykeykeykey", auth: "auth1234" } });
     await savePushSubscription(db, me, { endpoint: "https://web.push.apple.com/DEAD", keys: { p256dh: "BKkeykeykeykey", auth: "auth1234" } });
     const send: PushSend = async (s) => s.endpoint.endsWith("DEAD") ? { result: "gone", detail: "410 Unregistered" } : s.endpoint.endsWith("BUSY") ? { result: "failed", detail: "403 the key doesn't match" } : "ok";
-    expect(await testAlert(base, co, me, { push: send })).toEqual({ emails: 0, pushes: 1, none: false, phones: 3, removed: 1,
+    expect(await testAlert(base, co, me, { push: send })).toEqual({ emails: 0, pushes: 1, texts: 0, none: false, phones: 3, removed: 1,
       problems: ["Google said 403 the key doesn't match", "Apple said 410 Unregistered"] });
     expect((await base.query<{ endpoint: string }>(`select endpoint from push_subscriptions where user_id = $1 order by endpoint`, [me])).rows.map((r) => r.endpoint))
       .toEqual(["https://fcm.googleapis.com/fcm/send/BUSY", "https://web.push.apple.com/QOK"]);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { BellRing, Boxes, ListChecks, CircleDollarSign, Globe, Printer, ScanLine, ShoppingCart, TrendingUp, CalendarRange, Tags } from "lucide-react";
+import { BellRing, Boxes, ListChecks, CircleDollarSign, Globe, Printer, ScanLine, ShoppingCart, TrendingUp, CalendarRange, Tags, FileText } from "lucide-react";
 import { NotStaff } from "@/components/app/app-shell";
 import { appContext } from "@/lib/context";
 import { can } from "@/lib/auth/permissions";
@@ -95,6 +95,7 @@ export default function StockPage({ searchParams }: { searchParams: SP }) {
           <Link href="/stock/planner" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><CalendarRange aria-hidden className="size-4" />Flavor planner</Link>
           <Link href="/reports/best-sellers" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><TrendingUp aria-hidden className="size-4" />Best sellers</Link>
           <Link href="/stock/menu" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><Globe aria-hidden className="size-4" />Website menu</Link>
+          <Link href="/stock/price-menu" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><FileText aria-hidden className="size-4" />Price menu</Link>
           </NotStaff>
           <Link href="/stock/alerts" className="flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"><BellRing aria-hidden className="size-4" />Alerts</Link>
         </nav>

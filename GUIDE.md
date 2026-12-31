@@ -655,6 +655,35 @@ Home (staff see them too), and they're named beside each day on **Sales and weat
 before), like "+65%". **Add it next year** copies it onto the same weekdays next year, and yearly
 events not on the calendar yet are listed at the top.
 
+**40. Owner pay planner.** **Reports → Owner pay planner** says how much you can pay yourself today.
+It starts from what's in the bank and takes off the bills and payments due in the next 30 days, the
+sales tax you've collected but not paid, what the slow months ahead will be short (from the
+Off-season planner), and a cushion that always stays in the bank. The cushion starts at a month of
+your fixed costs; type your own under **Settings**. Tick **Count invoices customers owe** if you're
+sure they'll pay in time. It also shows what you've paid yourself this month. Record your pay as
+**Owner draws** (see 7.3) so that number is right.
+
+**41. Text message alerts.** Alerts (step 10: sold out, running low, freezer readings, catering) can also come by
+text. The server needs a texting account first:
+1. Sign up at twilio.com and buy a phone number (about $1 to $2 a month; each text is about a cent).
+   For texts to US phones, Twilio asks you to register the business ("A2P 10DLC" for a local number,
+   or "toll-free verification" for an 800 number). Twilio's site walks you through it; it can take a
+   few days and has small one-time fees.
+2. On the server, add to `/opt/levelstone/app/deploy/.env`: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`
+   and `TWILIO_FROM` (your Twilio number, like +14065550100). If Twilio gave you a Messaging Service
+   (MG...), put it in `TWILIO_MESSAGING_SERVICE_SID` instead of `TWILIO_FROM`.
+3. Restart: `cd /opt/levelstone/app/deploy && docker compose up -d`.
+Then each person opens **Stock → Alerts**, types their mobile number, taps **Text me a code** and
+types the code back. Only a checked number gets texts. Replying STOP to any text turns texts off for
+that number.
+
+**42. Price menu.** **Stock → Price menu** makes a menu to print from your Square items and prices.
+Tap **Read prices from Square**, then under **Choose what's on it** untick what shouldn't show, type a
+section for each item (Ice cream, Loaded tea, Add-ons) and move them up or down. Add-ons start
+hidden. Pick **Letter page** or **Big sign**, tap **Print**, then **I printed it**. From then on,
+Levelstone reads your Square prices every night, and when one changes, the page lists what changed
+and Home says it's time to reprint.
+
 ## Part 8. The monthly routine
 
 1. **Bring everything in:** upload last month's statements for accounts without a live connection.
